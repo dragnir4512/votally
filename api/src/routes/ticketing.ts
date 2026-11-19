@@ -221,7 +221,11 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
 }));
 
 ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
-  await q('SELECT expire_pending_ticket_orders()');
+  await q(
+    \`UPDATE ticket_orders SET status = 'expired'
+      WHERE reference = $1 AND status = 'pending' AND expires_at < now()\`,
+    [req.params.reference],
+  );
   const order = (await q(
     `SELECT o.reference, o.status, o.buyer_name, o.subtotal_xaf, o.fee_xaf,
             o.total_xaf, o.confirmed_at, o.expires_at, c.name AS contest_name, c.slug,
