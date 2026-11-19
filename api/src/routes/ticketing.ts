@@ -224,7 +224,8 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
   await q('SELECT expire_pending_ticket_orders()');
   const order = (await q(
     `SELECT o.reference, o.status, o.buyer_name, o.subtotal_xaf, o.fee_xaf,
-            o.total_xaf, o.confirmed_at, o.expires_at, c.name AS contest_name, c.slug
+            o.total_xaf, o.confirmed_at, o.expires_at, c.name AS contest_name, c.slug,
+            EXISTS (SELECT 1 FROM ticket_payments p WHERE p.order_id = o.id AND p.needs_refund) AS needs_refund
        FROM ticket_orders o JOIN contests c ON c.id = o.contest_id
       WHERE o.reference = $1`,
     [req.params.reference],
