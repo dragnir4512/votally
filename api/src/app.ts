@@ -91,6 +91,7 @@ export function createApp() {
   app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
   app.use('/contests', limiter(120, 60_000, 'contest-ticketing-global'), creatorTicketingRouter);
   app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
+  app.use('/public/contests/:slug/ticket-quote', limiter(30, 60_000, 'public-ticket-quotes'));
   app.use('/public/contests/:slug/ticket-orders', limiter(20, 60_000, 'public-ticket-orders'));
   app.use('/public/ticket-orders', limiter(60, 60_000, 'public-ticket-order-status'));
   app.use('/public', limiter(300, 60_000, 'public-ticketing-global'), ticketingRouter);
