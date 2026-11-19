@@ -263,6 +263,9 @@ BEGIN
   IF pay.status = 'succeeded' AND o.status = 'confirmed' THEN
     RETURN jsonb_build_object('status','already_confirmed','reference',o.reference);
   END IF;
+  IF pay.status = 'succeeded' AND pay.needs_refund THEN
+    RETURN jsonb_build_object('status','needs_refund','reference',o.reference);
+  END IF;
   IF pay.status NOT IN ('initiated','pending','expired','succeeded') THEN
     RAISE EXCEPTION 'Paiement non confirmable';
   END IF;
