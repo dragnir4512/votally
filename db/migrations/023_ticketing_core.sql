@@ -138,6 +138,7 @@ CREATE TABLE tickets (
   order_item_id uuid NOT NULL REFERENCES ticket_order_items(id),
   ticket_type_id uuid NOT NULL REFERENCES ticket_types(id),
   ticket_code text NOT NULL UNIQUE DEFAULT 'VTL-' || upper(encode(gen_random_bytes(8), 'hex')),
+  qr_token text NOT NULL UNIQUE,
   qr_token_hash bytea NOT NULL UNIQUE,
   status text NOT NULL DEFAULT 'valid' CHECK (status IN ('valid','checked_in','cancelled','refunded')),
   checked_in_at timestamptz,
@@ -223,8 +224,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM tickets WHERE order_id=o.id) THEN
     FOR i IN SELECT id, ticket_type_id, quantity FROM ticket_order_items WHERE order_id=o.id LOOP
       FOR v_token IN SELECT encode(gen_random_bytes(32),'hex') FROM generate_series(1,i.quantity) LOOP
-        INSERT INTO tickets(order_id, order_item_id, ticket_type_id, qr_token_hash)
-        VALUES (o.id, i.id, i.ticket_type_id, digest(v_token,'sha256'));
+        INSERT INTO tickets(order_id, order_item_id, ticket_type_id, qr_token, qr_token_hash)
+        VALUES (o.id, i.id, i.ticket_type_id, v_token, digest(v_token,'sha256'));
       END LOOP;
     END LOOP;
   END IF;
