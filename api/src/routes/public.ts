@@ -6,6 +6,7 @@ import { q, withTx, type Db } from '../db.js';
 import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
+import { initiateProviderPayment } from '../payments/payment.service.js';
 
 export const publicRouter = Router();
 
@@ -237,7 +238,7 @@ assertChoiceCount(c, body.choices);
   let authorizationUrl: string | undefined;
 
   try {
-    const { providerReference, authorizationUrl: paymentUrl } = await provider.initiate({
+    const { providerReference, authorizationUrl: paymentUrl } = await initiateProviderPayment(provider, {
   reference: created.order.reference,
   amountXaf: created.total,
   method: body.method as PaymentMethod,
