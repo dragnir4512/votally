@@ -22,7 +22,6 @@ export default function RetourPaiementClient() {
 
   const [payment, setPayment] = useState<PaymentState | null>(null);
   const [error, setError] = useState(false);
-  const [refresh, setRefresh] = useState(0);
   const [checking, setChecking] = useState(false);
   const busy = useRef(false);
 
@@ -70,7 +69,7 @@ export default function RetourPaiementClient() {
       active = false;
       clearInterval(timer);
     };
-  }, [reference, refresh]);
+  }, [reference]);
 
   const verifyWithProvider = async () => {
     if (!reference || checking) return;
@@ -88,14 +87,14 @@ export default function RetourPaiementClient() {
           `/public/ticket-orders/${encodeURIComponent(reference)}/verify`,
           { method: 'POST' },
         );
-        setPayment({
-          kind: 'ticket',
-          order: result.verification.outcome === 'needs_refund'
-            ? { ...result.order, status: 'needs_refund' }
-            : result.order,
-          tickets: [],
-        });
-        setRefresh((v) => v + 1);
+        if (result.verification.outcome === 'needs_refund') {
+          setPayment({ kind: 'ticket', order: { ...result.order, status: 'needs_refund' }, tickets: [] });
+        } else {
+          const refreshed = await api<{ order: Order; tickets: Ticket[] }>(
+            `/public/ticket-orders/${encodeURIComponent(reference)}`,
+          );
+          setPayment({ kind: 'ticket', order: refreshed.order, tickets: refreshed.tickets ?? [] });
+        }
       }
     } catch (e) {
       console.error('[VOTALLY] Vérification du paiement échouée :', e);
