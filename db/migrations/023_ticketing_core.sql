@@ -23,7 +23,7 @@ CREATE TRIGGER trg_ticket_types_updated BEFORE UPDATE ON ticket_types
 
 CREATE TABLE ticket_orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  reference text NOT NULL UNIQUE DEFAULT 'TK-' || upper(replace(substr(gen_random_uuid()::text, 1, 13), '-', '')),
+  reference text NOT NULL UNIQUE DEFAULT 'TK-' || upper(encode(gen_random_bytes(16), 'hex')),
   contest_id uuid NOT NULL REFERENCES contests(id),
   buyer_name text NOT NULL CHECK (length(btrim(buyer_name)) BETWEEN 1 AND 120),
   buyer_phone_hash bytea NOT NULL,
