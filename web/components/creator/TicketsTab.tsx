@@ -12,7 +12,7 @@ type TicketType = {
 type TicketOrder = {
   reference: string; buyerName: string; buyerPhoneMasked: string; status: string;
   subtotalXaf: number; feeXaf: number; totalXaf: number; commissionXaf: number;
-  creatorNetXaf: number; createdAt: string; items: { ticketType: string; quantity: number; unitPriceXaf: number }[];
+  creatorNetXaf: number; needsRefund: boolean; createdAt: string; items: { ticketType: string; quantity: number; unitPriceXaf: number }[];
 };
 
 export default function TicketsTab({ contestId, canEdit, isOwner }: {
@@ -175,7 +175,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner }: {
               {orders.map((order) => (
                 <article key={order.reference} className="ticket-admin-order">
                   <div><strong>{order.buyerName}</strong><span>{order.buyerPhoneMasked} · {order.reference}</span><small>{new Date(order.createdAt).toLocaleString('fr-FR', { timeZone: 'Africa/Douala' })}</small></div>
-                  <div className="ticket-order-amount"><strong>{xaf(order.totalXaf)}</strong><span className={order.status === 'confirmed' ? 'ticket-status active' : 'ticket-status'}>{order.status}</span></div>
+                  <div className="ticket-order-amount"><strong>{xaf(order.totalXaf)}</strong><span className={order.needsRefund ? 'ticket-status refund' : order.status === 'confirmed' ? 'ticket-status active' : 'ticket-status'}>{order.needsRefund ? 'Remboursement à traiter' : order.status}</span></div>
                 </article>
               ))}
             </div>
