@@ -94,7 +94,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
     body: {
       method,
       phone: needsPhone ? phone : undefined,
-      email: email.trim(),
+      email: email.trim() || undefined,
       packId: pack?.id,
       choices,
       locale: lang,
@@ -213,14 +213,13 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               </>
             )}{mode === 'paid' && (
   <label className="field">
-    <span>{lang === 'fr' ? 'Adresse e-mail' : 'Email address'}</span>
+    <span>{lang === 'fr' ? 'Adresse e-mail (facultatif)' : 'Email address (optional)'}</span>
     <input
       type="email"
       autoComplete="email"
       value={email}
       placeholder="exemple@email.com"
       onChange={(e) => setEmail(e.target.value)}
-      required
     />
   </label>
 )}
