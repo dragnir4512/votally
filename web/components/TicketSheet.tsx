@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/client';
-import { formatXaf, validPhone, uuid } from '../lib/format';
+import { formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
 
 type TicketType = {
   id: string;
@@ -216,7 +216,7 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
 
                 <div className="ticket-sheet-form">
                   <label>{isFrench ? 'Nom du titulaire' : 'Ticket holder name'}<input value={buyerName} onChange={(e) => setBuyerName(e.target.value)} maxLength={120} placeholder={isFrench ? 'Nom complet' : 'Full name'} /></label>
-                  <label>{isFrench ? 'Téléphone Mobile Money' : 'Mobile Money phone'}<div className="ticket-phone-field"><span>+237</span><input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, ''))} placeholder="6XX XXX XXX" /></div></label>
+                  <label>{isFrench ? 'Téléphone Mobile Money' : 'Mobile Money phone'}<div className="ticket-phone-field"><span>+237</span><input type="tel" inputMode="tel" value={phone} onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected) setMethod(detected); }} placeholder="6XX XXX XXX" /></div>{inferCameroonPaymentMethod(phone) && <small>{isFrench ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Modifiable si le numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if the number was ported.`}</small>}</label>
                   <label>{isFrench ? 'E-mail (facultatif)' : 'Email (optional)'}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.com" /></label>
                   <fieldset className="ticket-methods"><legend>{isFrench ? 'Moyen de paiement' : 'Payment method'}</legend>
                     <label className={method === 'mtn_momo' ? 'selected' : ''}><input type="radio" checked={method === 'mtn_momo'} onChange={() => setMethod('mtn_momo')} /> MTN MoMo</label>

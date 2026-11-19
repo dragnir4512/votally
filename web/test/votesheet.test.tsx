@@ -105,6 +105,15 @@ describe('VoteSheet — vote payant', () => {
     expect(screen.getByText(/VT-PAY/)).toBeTruthy();
   });
 
+  it('détecte Orange depuis le numéro et met à jour le canal de paiement', async () => {
+    routes = { '/quote': (b) => ({ json: { votes: 1, subtotalXaf: 100, feeXaf: 3, totalXaf: 103 } }) };
+    sheet(contest());
+    fireEvent.click(screen.getByRole('tab', { name: 'Payant' }));
+    fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)?.body.method).toBe('orange_money'));
+    expect(screen.getByText(/Réseau détecté : Orange Money/)).toBeTruthy();
+  });
+
   it('un pack est appliqué quand le total de votes correspond, et une commande échouée propose de réessayer', async () => {
     routes = {
       '/quote': (b) => ({ json: { votes: 10, subtotalXaf: b.packId ? 900 : 1000, feeXaf: 23, totalXaf: (b.packId ? 900 : 1000) + 23 } }),
@@ -116,7 +125,7 @@ describe('VoteSheet — vote payant', () => {
     fireEvent.click(screen.getByRole('button', { name: /10 votes/ }));                  // pack de 10 votes à 900 FCFA
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
-    expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)!.body).toMatchObject({ packId: 'p10', method: 'mtn_momo' });
+    expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)!.body).toMatchObject({ packId: 'p10', method: 'orange_money' });
     const pay = await screen.findByRole('button', { name: /Payer \d.*923 FCFA|Payer .*923/ });
     fireEvent.click(pay);                                                                  // carte : aucun numéro requis
     await screen.findByText('Valide le paiement sur ton téléphone');
