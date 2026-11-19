@@ -16,63 +16,60 @@ export async function reconcileProviderPayment(
   provider: PaymentProvider,
   providerReference: string,
 ) {
-  const pay = (await q(
-    `SELECT id, amount_xaf, status
-     FROM payments
-     WHERE provider = $1 AND provider_reference = $2`,
+  const votePayment = (await q(
+    `SELECT id, amount_xaf, status FROM payments
+      WHERE provider = $1 AND provider_reference = $2`,
     [provider.name, providerReference],
   )).rows[0];
 
-  if (!pay) {
-    throw new Error('Paiement inconnu pour cette référence.');
+  // Flux historique des votes : il reste inchangé dans ses règles SQL et son ledger.
+  if (votePayment) {
+    const verification = await provider.verify(providerReference);
+    if (verification.status === 'succeeded') {
+      if (!Number.isSafeInteger(verification.amountXaf)
+        || verification.amountXaf !== Number(votePayment.amount_xaf)) {
+        throw new Error(`Montant absent ou incohérent : ${verification.amountXaf ?? 'non fourni'} reçu, ${votePayment.amount_xaf} attendu.`);
+      }
+      const result = await withTx(null, (cx) =>
+        cx.query('SELECT confirm_payment_and_votes($1, $2) AS r', [votePayment.id, providerReference]),
+      );
+      return { received: true, outcome: result.rows[0].r.status, paymentStatus: 'succeeded' as const };
+    }
+    if (verification.status === 'failed' || verification.status === 'expired') {
+      await q('SELECT fail_payment($1, $2, $3)', [
+        votePayment.id, `Agrégateur : ${verification.status}`, verification.status === 'expired',
+      ]);
+    }
+    return { received: true, outcome: verification.status, paymentStatus: verification.status };
   }
+
+  // Même fournisseur et même webhook pour la billetterie ; comptabilité et commandes isolées.
+  const ticketPayment = (await q(
+    `SELECT id, amount_xaf, status FROM ticket_payments
+      WHERE provider = $1 AND provider_reference = $2`,
+    [provider.name, providerReference],
+  )).rows[0];
+  if (!ticketPayment) throw new Error('Paiement inconnu pour cette référence.');
 
   const verification = await provider.verify(providerReference);
-
   if (verification.status === 'succeeded') {
-    if (
-      !Number.isSafeInteger(verification.amountXaf)
-      || verification.amountXaf !== Number(pay.amount_xaf)
-    ) {
-      throw new Error(
-        `Montant absent ou incohérent : ${verification.amountXaf ?? 'non fourni'} reçu, ${pay.amount_xaf} attendu.`,
-      );
+    if (!Number.isSafeInteger(verification.amountXaf)
+      || verification.amountXaf !== Number(ticketPayment.amount_xaf)) {
+      throw new Error(`Montant de billet absent ou incohérent : ${verification.amountXaf ?? 'non fourni'} reçu, ${ticketPayment.amount_xaf} attendu.`);
     }
-
     const result = await withTx(null, (cx) =>
-      cx.query(
-        'SELECT confirm_payment_and_votes($1, $2) AS r',
-        [pay.id, providerReference],
-      ),
+      cx.query('SELECT confirm_ticket_payment($1, $2) AS r', [ticketPayment.id, providerReference]),
     );
-
-    return {
-      received: true,
-      outcome: result.rows[0].r.status,
-      paymentStatus: 'succeeded' as const,
-    };
+    return { received: true, outcome: result.rows[0].r.status, paymentStatus: 'succeeded' as const };
   }
-
-  if (
-    verification.status === 'failed'
-    || verification.status === 'expired'
-  ) {
+  if (verification.status === 'failed' || verification.status === 'expired') {
     await q(
-      'SELECT fail_payment($1, $2, $3)',
-      [
-        pay.id,
-        `Agrégateur : ${verification.status}`,
-        verification.status === 'expired',
-      ],
+      `UPDATE ticket_payments SET status = $2, failure_reason = $3, completed_at = now()
+        WHERE id = $1 AND status IN ('initiated','pending')`,
+      [ticketPayment.id, verification.status, `Agrégateur : ${verification.status}`],
     );
   }
-
-  return {
-    received: true,
-    outcome: verification.status,
-
-    paymentStatus: verification.status,
-  };
+  return { received: true, outcome: verification.status, paymentStatus: verification.status };
 }
 
 /**
