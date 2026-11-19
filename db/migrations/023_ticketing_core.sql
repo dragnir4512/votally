@@ -48,7 +48,7 @@ CREATE INDEX idx_ticket_orders_expiry ON ticket_orders(expires_at) WHERE status 
 CREATE TRIGGER trg_ticket_orders_updated BEFORE UPDATE ON ticket_orders
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
-CREATE FUNCTION ticket_orders_guard_update() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION ticket_orders_guard_update() RETURNS trigger LANGUAGE plpgsql AS $ticket_orders_guard$
 BEGIN
   IF NEW.contest_id <> OLD.contest_id OR NEW.buyer_name <> OLD.buyer_name
      OR NEW.buyer_phone_hash IS DISTINCT FROM OLD.buyer_phone_hash
@@ -65,7 +65,7 @@ BEGIN
   END IF;
   IF NEW.status = 'confirmed' THEN NEW.confirmed_at := COALESCE(NEW.confirmed_at, now()); END IF;
   RETURN NEW;
-END $;
+END $ticket_orders_guard$;
 CREATE TRIGGER trg_ticket_orders_guard BEFORE UPDATE ON ticket_orders
   FOR EACH ROW EXECUTE FUNCTION ticket_orders_guard_update();
 CREATE TRIGGER trg_ticket_orders_no_delete BEFORE DELETE ON ticket_orders
@@ -86,7 +86,7 @@ CREATE INDEX idx_ticket_order_items_order ON ticket_order_items(order_id);
 CREATE TRIGGER trg_ticket_order_items_no_mutation BEFORE UPDATE OR DELETE ON ticket_order_items
   FOR EACH ROW EXECUTE FUNCTION block_mutation();
 
-CREATE FUNCTION ticket_order_items_check_total() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION ticket_order_items_check_total() RETURNS trigger LANGUAGE plpgsql AS $ticket_items_total$
 DECLARE v_order uuid; v_expected integer; v_actual bigint; v_count integer;
 BEGIN
   IF TG_TABLE_NAME = 'ticket_orders' THEN v_order := NEW.id; ELSE v_order := NEW.order_id; END IF;
@@ -97,7 +97,7 @@ BEGIN
     RAISE EXCEPTION 'Lignes de billets incohérentes avec le sous-total de la commande' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NULL;
-END $;
+END $ticket_items_total$;
 CREATE CONSTRAINT TRIGGER ctrg_ticket_items_total_order
   AFTER INSERT ON ticket_orders DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION ticket_order_items_check_total();
