@@ -79,6 +79,7 @@ export interface PaymentProvider {
     method: PaymentMethod;
     phone?: string;
     email?: string;
+    name?: string;
   }): Promise<{
     providerReference: string;
     authorizationUrl?: string;
