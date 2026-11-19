@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { ah, HttpError } from '../http.js';
 import { q, withTx } from '../db.js';
 import { getPaymentProvider, type PaymentProvider } from '../providers.js';
+import { verifyProviderPayment } from '../payments/payment.service.js';
 
 export const webhooksRouter = Router();
 
@@ -24,12 +25,8 @@ export async function reconcileProviderPayment(
 
   // Flux historique des votes : il reste inchangé dans ses règles SQL et son ledger.
   if (votePayment) {
-    const verification = await provider.verify(providerReference);
+    const verification = await verifyProviderPayment(provider, providerReference, Number(votePayment.amount_xaf));
     if (verification.status === 'succeeded') {
-      if (!Number.isSafeInteger(verification.amountXaf)
-        || verification.amountXaf !== Number(votePayment.amount_xaf)) {
-        throw new Error(`Montant absent ou incohérent : ${verification.amountXaf ?? 'non fourni'} reçu, ${votePayment.amount_xaf} attendu.`);
-      }
       const result = await withTx(null, (cx) =>
         cx.query('SELECT confirm_payment_and_votes($1, $2) AS r', [votePayment.id, providerReference]),
       );
@@ -51,12 +48,8 @@ export async function reconcileProviderPayment(
   )).rows[0];
   if (!ticketPayment) throw new Error('Paiement inconnu pour cette référence.');
 
-  const verification = await provider.verify(providerReference);
+  const verification = await verifyProviderPayment(provider, providerReference, Number(ticketPayment.amount_xaf));
   if (verification.status === 'succeeded') {
-    if (!Number.isSafeInteger(verification.amountXaf)
-      || verification.amountXaf !== Number(ticketPayment.amount_xaf)) {
-      throw new Error(`Montant de billet absent ou incohérent : ${verification.amountXaf ?? 'non fourni'} reçu, ${ticketPayment.amount_xaf} attendu.`);
-    }
     const result = await withTx(null, (cx) =>
       cx.query('SELECT confirm_ticket_payment($1, $2) AS r', [ticketPayment.id, providerReference]),
     );
