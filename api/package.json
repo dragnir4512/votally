@@ -8,7 +8,8 @@
     "start": "tsx --env-file=../.env src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --env-file=../.env ./node_modules/vitest/vitest.mjs run",
-    "storage:migrate": "tsx --env-file=../.env src/scripts/migrate-storage.ts"
+    "storage:migrate": "tsx --env-file=../.env src/scripts/migrate-storage.ts",
+    "notchpay:sandbox": "tsx --env-file=../.env src/scripts/notchpay-sandbox-smoke.ts"
   },
   "engines": {
     "node": ">=20.6"
