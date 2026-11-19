@@ -23,7 +23,7 @@ CREATE INDEX idx_ticket_types_contest ON ticket_types(contest_id, is_active);
 CREATE TRIGGER trg_ticket_types_updated BEFORE UPDATE ON ticket_types
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
-CREATE FUNCTION ticket_types_guard_update() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION ticket_types_guard_update() RETURNS trigger LANGUAGE plpgsql AS $ticket_types_guard$
 DECLARE v_used bigint;
 BEGIN
   IF NEW.id <> OLD.id OR NEW.contest_id <> OLD.contest_id THEN
@@ -40,7 +40,7 @@ BEGIN
     END IF;
   END IF;
   RETURN NEW;
-END $;
+END $ticket_types_guard$;
 CREATE TRIGGER trg_ticket_types_guard BEFORE UPDATE ON ticket_types
   FOR EACH ROW EXECUTE FUNCTION ticket_types_guard_update();
 CREATE TABLE ticket_orders (
