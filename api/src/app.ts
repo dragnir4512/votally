@@ -15,6 +15,7 @@ import { webhooksRouter } from './routes/webhooks.js';
 import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
 import { mediaRouter } from './routes/media.js';
+import { ticketingRouter } from './routes/ticketing.js';
 
 const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHandler =>
   (req, res, next) => {
@@ -88,6 +89,9 @@ export function createApp() {
   app.use('/contests/:id/banner', limiter(30, 60_000, 'contest-media-banner'));
   app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
   app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
+  app.use('/public/contests/:slug/ticket-orders', limiter(20, 60_000, 'public-ticket-orders'));
+  app.use('/public/ticket-orders', limiter(60, 60_000, 'public-ticket-order-status'));
+  app.use('/public', limiter(300, 60_000, 'public-ticketing-global'), ticketingRouter);
   app.use('/me/kyc/documents', limiter(20, 60_000, 'kyc-documents'));
   app.use('/payouts/otp', limiter(3, 15 * 60_000, 'payouts-otp'));
   app.use('/payouts', limiter(20, 60_000, 'payouts'));
