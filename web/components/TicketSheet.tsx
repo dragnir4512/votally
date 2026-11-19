@@ -14,7 +14,7 @@ type TicketType = {
 type TicketLine = { ticketTypeId: string; quantity: number };
 type Quote = { subtotalXaf: number; feeXaf: number; totalXaf: number };
 type Ticket = { ticketCode: string; ticketType: string; qrPayload: string; status: string };
-type Order = { reference: string; status: string; authorizationUrl?: string | null; totalXaf: number };
+type Order = { reference: string; status: string; authorizationUrl?: string | null; totalXaf: number; needsRefund?: boolean };
 
 export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?: 'fr' | 'en' }) {
   const [types, setTypes] = useState<TicketType[]>([]);
@@ -185,8 +185,10 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
             ) : order && failed ? (
               <div className="ticket-sheet-pending">
                 <div className="ticket-success-mark" style={{ background: '#fff1f0', color: '#b42318' }}>!</div>
-                <h3>{isFrench ? 'Paiement non abouti' : 'Payment not completed'}</h3>
-                <p>{isFrench ? 'Aucun billet n’a été émis. Tu peux reprendre une nouvelle commande.' : 'No ticket was issued. You can start a new order.'}</p>
+                <h3>{order.needsRefund ? (isFrench ? 'Remboursement à traiter' : 'Refund to process') : (isFrench ? 'Paiement non abouti' : 'Payment not completed')}</h3>
+                <p>{order.needsRefund
+                  ? (isFrench ? 'Le paiement est arrivé après la libération du stock. Aucun billet n’a été émis ; le montant est inscrit au remboursement.' : 'Payment arrived after stock was released. No ticket was issued; the amount is marked for refund.')
+                  : (isFrench ? 'Aucun billet n’a été émis. Tu peux reprendre une nouvelle commande.' : 'No ticket was issued. You can start a new order.')}</p>
                 <button type="button" className="btn btn-primary block" onClick={() => {
                   setOrder(null);
                   setTickets([]);
