@@ -13,6 +13,7 @@ type Order = {
   confirmedAt?: string | null;
   totalXaf?: number;
   buyerName?: string;
+  needsRefund?: boolean;
 };
 type PaymentState = { kind: 'vote' | 'ticket'; order: Order; tickets: Ticket[] };
 
@@ -41,7 +42,7 @@ export default function RetourPaiementClient() {
           if (active) {
             setPayment({ kind: 'vote', order: result.order, tickets: [] });
             setError(false);
-            if (['confirmed', 'failed', 'cancelled', 'refunded', 'expired'].includes(result.order.status)) clearInterval(timer);
+            if (['confirmed', 'failed', 'cancelled', 'refunded'].includes(result.order.status)) clearInterval(timer);
           }
         } catch {
           const result = await api<{ order: Order; tickets: Ticket[] }>(
@@ -50,7 +51,7 @@ export default function RetourPaiementClient() {
           if (active) {
             setPayment({ kind: 'ticket', order: result.order, tickets: result.tickets ?? [] });
             setError(false);
-            if (['confirmed', 'failed', 'cancelled', 'refunded', 'expired'].includes(result.order.status)) clearInterval(timer);
+            if (['confirmed', 'failed', 'cancelled', 'refunded'].includes(result.order.status) || result.order.needsRefund) clearInterval(timer);
           }
         }
       } catch {
@@ -88,7 +89,9 @@ export default function RetourPaiementClient() {
           { method: 'POST' },
         );
         if (result.verification.outcome === 'needs_refund') {
-          setPayment({ kind: 'ticket', order: { ...result.order, status: 'needs_refund' }, tickets: [] });
+          setPayment({ kind: 'ticket', order: { ...result.order, status: 'needs_refund', needsRefund: true }, tickets: [] });
+        } else if (result.verification.outcome === 'failed' || result.verification.outcome === 'expired') {
+          setPayment({ kind: 'ticket', order: { ...result.order, status: 'failed' }, tickets: [] });
         } else {
           const refreshed = await api<{ order: Order; tickets: Ticket[] }>(
             `/public/ticket-orders/${encodeURIComponent(reference)}`,
@@ -106,20 +109,22 @@ export default function RetourPaiementClient() {
 
   const order = payment?.order;
   const confirmed = order?.status === 'confirmed';
-  const failed = ['failed', 'cancelled', 'refunded', 'expired', 'needs_refund'].includes(order?.status ?? '');
+  const failed = ['failed', 'cancelled', 'refunded', 'needs_refund'].includes(order?.status ?? '')
+    || (payment?.kind === 'vote' && order?.status === 'expired')
+    || (payment?.kind === 'ticket' && order?.status === 'expired' && order.needsRefund === true);
   const isTicket = payment?.kind === 'ticket';
 
   const title = confirmed
     ? 'Paiement confirmé'
     : failed
-      ? (order?.status === 'needs_refund' ? 'Remboursement à traiter' : 'Paiement non abouti')
+      ? (order?.status === 'needs_refund' || order?.needsRefund ? 'Remboursement à traiter' : 'Paiement non abouti')
       : 'Vérification du paiement';
 
   const message = confirmed
     ? (isTicket
       ? 'Ton paiement est confirmé. Tes billets sont disponibles au téléchargement.'
       : 'Ton paiement a été confirmé. Tes votes ont été enregistrés.')
-    : order?.status === 'needs_refund'
+    : order?.status === 'needs_refund' || order?.needsRefund
       ? 'Le paiement est arrivé après la libération du stock. Aucun billet n’a été émis ; le montant est inscrit au remboursement.'
       : failed
         ? 'Le paiement n’a pas abouti. Aucun billet ou vote supplémentaire n’a été émis.'
