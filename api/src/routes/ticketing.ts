@@ -68,6 +68,35 @@ ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
   res.json({ ticketTypes: rows.rows.map((row) => toCamel(row)) });
 }));
 
+ticketingRouter.post('/contests/:slug/ticket-quote', ah(async (req, res) => {
+  const body = z.object({ items: itemsSchema }).parse(req.body);
+  const contest = await loadTicketContest(
+    req.params.slug as string,
+    req.header('x-contest-password') ?? undefined,
+  );
+  let subtotal = 0;
+  const lines = [];
+  for (const item of body.items) {
+    const type = (await q(
+      `SELECT id, name, price_xaf FROM ticket_types
+        WHERE id = $1 AND contest_id = $2 AND is_active
+          AND (sales_start_at IS NULL OR sales_start_at <= now())
+          AND (sales_end_at IS NULL OR sales_end_at > now())`,
+      [item.ticketTypeId, contest.id],
+    )).rows[0];
+    if (!type) throw new HttpError(400, 'Type de billet indisponible', 'ticket_type_unavailable');
+    const lineTotal = Number(type.price_xaf) * item.quantity;
+    subtotal += lineTotal;
+    lines.push({ ticketTypeId: type.id, name: type.name, quantity: item.quantity,
+      unitPriceXaf: Number(type.price_xaf), lineTotalXaf: lineTotal });
+  }
+  if (!Number.isSafeInteger(subtotal) || subtotal <= 0) {
+    throw new HttpError(422, 'Montant de commande invalide', 'ticket_amount_invalid');
+  }
+  const fee = defaultPaymentProvider().estimateFee(subtotal);
+  res.json({ lines, subtotalXaf: subtotal, feeXaf: fee, totalXaf: subtotal + fee, currency: 'XAF' });
+}));
+
 ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
   const body = checkoutSchema.parse(req.body);
   const contest = await loadTicketContest(
