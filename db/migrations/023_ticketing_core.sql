@@ -48,6 +48,29 @@ CREATE INDEX idx_ticket_orders_expiry ON ticket_orders(expires_at) WHERE status 
 CREATE TRIGGER trg_ticket_orders_updated BEFORE UPDATE ON ticket_orders
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+CREATE FUNCTION ticket_orders_guard_update() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.contest_id <> OLD.contest_id OR NEW.buyer_name <> OLD.buyer_name
+     OR NEW.buyer_phone_hash IS DISTINCT FROM OLD.buyer_phone_hash
+     OR NEW.buyer_phone_masked <> OLD.buyer_phone_masked
+     OR NEW.subtotal_xaf <> OLD.subtotal_xaf OR NEW.fee_xaf <> OLD.fee_xaf
+     OR NEW.total_xaf <> OLD.total_xaf OR NEW.commission_rate_bps <> OLD.commission_rate_bps
+     OR NEW.commission_xaf <> OLD.commission_xaf OR NEW.creator_net_xaf <> OLD.creator_net_xaf THEN
+    RAISE EXCEPTION 'Les données et montants de commande sont immuables' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status <> OLD.status AND (OLD.status, NEW.status) NOT IN (
+    ('pending','confirmed'), ('pending','expired'), ('pending','cancelled'),
+    ('expired','confirmed'), ('confirmed','refunded')) THEN
+    RAISE EXCEPTION 'Transition de commande de billets interdite : % -> %', OLD.status, NEW.status USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status = 'confirmed' THEN NEW.confirmed_at := COALESCE(NEW.confirmed_at, now()); END IF;
+  RETURN NEW;
+END $;
+CREATE TRIGGER trg_ticket_orders_guard BEFORE UPDATE ON ticket_orders
+  FOR EACH ROW EXECUTE FUNCTION ticket_orders_guard_update();
+CREATE TRIGGER trg_ticket_orders_no_delete BEFORE DELETE ON ticket_orders
+  FOR EACH ROW EXECUTE FUNCTION block_mutation();
+
 CREATE TABLE ticket_order_items (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id uuid NOT NULL,
@@ -60,6 +83,28 @@ CREATE TABLE ticket_order_items (
   FOREIGN KEY (ticket_type_id, contest_id) REFERENCES ticket_types(id, contest_id)
 );
 CREATE INDEX idx_ticket_order_items_order ON ticket_order_items(order_id);
+CREATE TRIGGER trg_ticket_order_items_no_mutation BEFORE UPDATE OR DELETE ON ticket_order_items
+  FOR EACH ROW EXECUTE FUNCTION block_mutation();
+
+CREATE FUNCTION ticket_order_items_check_total() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE v_order uuid; v_expected integer; v_actual bigint; v_count integer;
+BEGIN
+  IF TG_TABLE_NAME = 'ticket_orders' THEN v_order := NEW.id; ELSE v_order := NEW.order_id; END IF;
+  SELECT subtotal_xaf INTO v_expected FROM ticket_orders WHERE id = v_order;
+  SELECT COALESCE(sum(line_total_xaf),0), count(*) INTO v_actual, v_count
+    FROM ticket_order_items WHERE order_id = v_order;
+  IF v_count < 1 OR v_actual <> v_expected THEN
+    RAISE EXCEPTION 'Lignes de billets incohérentes avec le sous-total de la commande' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NULL;
+END $;
+CREATE CONSTRAINT TRIGGER ctrg_ticket_items_total_order
+  AFTER INSERT ON ticket_orders DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION ticket_order_items_check_total();
+CREATE CONSTRAINT TRIGGER ctrg_ticket_items_total_item
+  AFTER INSERT ON ticket_order_items DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION ticket_order_items_check_total();
+
 
 -- Paiements de billets isolés des paiements de votes. Le fournisseur et le webhook sont mutualisés.
 CREATE TABLE ticket_payments (
@@ -76,6 +121,7 @@ CREATE TABLE ticket_payments (
   payer_phone_masked text,
   authorization_url text,
   failure_reason text,
+  needs_refund boolean NOT NULL DEFAULT false,
   raw_response jsonb,
   initiated_at timestamptz NOT NULL DEFAULT now(),
   completed_at timestamptz,
@@ -164,8 +210,8 @@ BEGIN
   IF t.capacity IS NOT NULL THEN
     SELECT COALESCE(sum(i.quantity),0) INTO v_reserved
       FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
-     WHERE i.ticket_type_id = t.id AND o.status IN ('pending','confirmed')
-       AND (o.status = 'confirmed' OR o.expires_at > now());
+     WHERE i.ticket_type_id = t.id AND (o.status IN ('pending','confirmed') OR (o.status = 'expired' AND o.expires_at > now() - interval '15 minutes'))
+       AND (o.status = 'confirmed' OR o.expires_at > now() - interval '15 minutes');
     IF v_reserved + p_quantity > t.capacity THEN
       RAISE EXCEPTION 'Stock insuffisant pour ce type de billet' USING ERRCODE = 'check_violation';
     END IF;
@@ -217,6 +263,27 @@ BEGIN
   IF pay.status NOT IN ('initiated','pending','expired','succeeded') THEN
     RAISE EXCEPTION 'Paiement non confirmable'; 
   END IF;
+  -- Une confirmation très tardive ne doit jamais vendre un billet déjà réattribué.
+  -- L'inventaire expiré reste réservé 15 minutes ; au-delà, l'encaissement est affecté au remboursement.
+  IF o.status = 'expired' AND o.expires_at < now() - interval '15 minutes' THEN
+    UPDATE ticket_payments SET status='succeeded', needs_refund=true,
+      provider_reference=COALESCE(p_provider_reference,provider_reference), completed_at=now()
+      WHERE id=pay.id;
+    INSERT INTO ledger_transactions(kind, ticket_order_id, contest_id, description, idempotency_key)
+    VALUES ('unallocated', o.id, o.contest_id, 'Paiement tardif à rembourser ' || o.reference,
+      'ticket-unallocated:' || pay.id)
+    ON CONFLICT(idempotency_key) DO NOTHING;
+    PERFORM ledger_add(
+      (SELECT id FROM ledger_transactions WHERE idempotency_key='ticket-unallocated:' || pay.id),
+      ledger_account('CLEARING:' || pay.provider, 'asset', NULL, pay.provider),
+      o.contest_id, 'debit', pay.amount_xaf);
+    PERFORM ledger_add(
+      (SELECT id FROM ledger_transactions WHERE idempotency_key='ticket-unallocated:' || pay.id),
+      ledger_account('LIABILITY:REFUNDS_DUE', 'liability'),
+      o.contest_id, 'credit', pay.amount_xaf);
+    RETURN jsonb_build_object('status','needs_refund','reference',o.reference);
+  END IF;
+
   UPDATE ticket_payments SET status='succeeded', provider_reference=COALESCE(p_provider_reference,provider_reference),
     completed_at=now() WHERE id=pay.id;
   UPDATE ticket_orders SET status='confirmed', confirmed_at=now()
