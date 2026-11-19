@@ -131,6 +131,8 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
     expect(result.needs_refund).toBe(true);
     expect(result.order_status).toBe('expired');
     expect(result.ticket_count).toBe(0);
+    const buyerReceipt = await request(app).get(`/public/ticket-orders/${first.body.reference}`);
+    expect(buyerReceipt.body.order.needsRefund).toBe(true);
 
     const repeated = await request(app)
       .post(`/dev/mock-pay/ticket-orders/${first.body.reference}`).send({});
