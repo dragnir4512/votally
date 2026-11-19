@@ -108,7 +108,6 @@ describe('VoteSheet — vote payant', () => {
   it('détecte Orange depuis le numéro et met à jour le canal de paiement', async () => {
     routes = { '/quote': (b) => ({ json: { votes: 1, subtotalXaf: 100, feeXaf: 3, totalXaf: 103 } }) };
     sheet(contest());
-    fireEvent.click(screen.getByRole('tab', { name: 'Payant' }));
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
     await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)?.body.method).toBe('orange_money'));
     expect(screen.getByText(/Réseau détecté : Orange Money/)).toBeTruthy();
