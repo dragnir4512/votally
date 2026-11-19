@@ -63,9 +63,9 @@ export const notchPayProvider: PaymentProvider = {
     return Math.ceil((subtotalXaf * config.FEE_RATE_BPS) / 10_000);
   },
 
-  async initiate({ reference, amountXaf, email, phone, method }) {
-    if (!email) {
-      throw new Error('Une adresse e-mail est obligatoire pour Notch Pay.');
+  async initiate({ reference, amountXaf, email, phone, name, method }) {
+    if (!email && !phone) {
+      throw new Error('Un numéro de téléphone ou une adresse e-mail est requis pour Notch Pay.');
     }
 
     const callbackUrl = new URL(config.NOTCHPAY_CALLBACK_URL!);
@@ -82,8 +82,9 @@ export const notchPayProvider: PaymentProvider = {
         amount: amountXaf,
         currency: 'XAF',
         customer: {
-          email,
+          ...(email ? { email } : {}),
           ...(phone ? { phone } : {}),
+          ...(name ? { name } : {}),
         },
         reference,
         locked_currency: 'XAF',
