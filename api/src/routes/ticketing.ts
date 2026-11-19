@@ -21,7 +21,7 @@ const checkoutSchema = z.object({
   buyerName: z.string().trim().min(1).max(120),
   phone: z.string().min(6).max(32),
   email: z.string().email().optional(),
-  method: z.enum(['mtn_momo', 'orange_money', 'card']),
+  method: z.enum(['mtn_momo', 'orange_money']),
   items: itemsSchema,
 });
 
