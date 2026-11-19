@@ -68,6 +68,13 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
     expect(receipt.body.tickets).toHaveLength(2);
     expect(receipt.body.tickets[0].qrPayload).toMatch(/^[a-f0-9]{64}$/);
 
+    const pdf = await request(app).get(`/public/ticket-orders/${order.body.reference}/pdf`);
+    expect(pdf.status, JSON.stringify(pdf.body)).toBe(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.isBuffer(pdf.body)).toBe(true);
+    expect(pdf.body.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
+    expect(pdf.body.toString('ascii')).toContain(receipt.body.tickets[0].ticketCode);
+
     const sales = await agent.get(`/contests/${contest.contestId}/ticket-orders`);
     expect(sales.status).toBe(200);
     expect(sales.body.orders[0].commissionXaf).toBe(500);
