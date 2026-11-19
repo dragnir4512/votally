@@ -34,7 +34,8 @@ it('NotchPay — accepte Mobile Money avec téléphone seul, sans adresse e-mail
     authorizationUrl: 'https://pay.notchpay.co/test-checkout',
   });
 
-  const request = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+  const call = fetchMock.mock.calls[0] as unknown as [unknown, { body?: unknown }];
+  const request = JSON.parse(String(call[1].body));
   expect(request.customer).toEqual({ phone: '237699000000', name: 'Acheteur Test' });
   expect(request.customer.email).toBeUndefined();
 });
