@@ -1493,3 +1493,34 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .ticket-sheet-form > label { grid-column: 1 / -1; }
   .ticket-sheet-head h2 { font-size: 1.35rem; }
 }
+
+
+/* Organizer ticketing workspace */
+.ticket-admin-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
+.ticket-admin-intro h3 { margin: 5px 0; font-size: 1.3rem; }
+.ticket-admin-intro p { margin: 0; color: var(--muted, #777); font-size: .88rem; }
+.ticket-admin-finance { margin: 18px 0; }
+.ticket-admin-form { display: grid; grid-template-columns: 1.2fr .7fr .7fr; gap: 12px; margin: 18px 0; }
+.ticket-admin-form label { display: grid; gap: 6px; color: var(--muted, #777); font-size: .82rem; font-weight: 650; }
+.ticket-admin-form input { width: 100%; min-height: 42px; border: 1px solid var(--line, #e4e4e7); border-radius: 9px; padding: 0 11px; background: var(--surface, #fff); color: var(--text, #18181b); font: inherit; }
+.ticket-admin-form .ticket-admin-description { grid-column: 1 / -1; }
+.ticket-admin-types, .ticket-admin-orders { display: grid; }
+.ticket-admin-type, .ticket-admin-order { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line, #ececf0); }
+.ticket-admin-type:last-child, .ticket-admin-order:last-child { border-bottom: 0; }
+.ticket-admin-type > div, .ticket-admin-order > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.ticket-admin-type strong, .ticket-admin-order strong { color: var(--text, #202027); font-size: .92rem; }
+.ticket-admin-type span:not(.ticket-status), .ticket-admin-order span { color: var(--muted, #777); font-size: .8rem; }
+.ticket-admin-type small, .ticket-admin-order small { color: var(--muted, #8b8b93); font-size: .73rem; }
+.ticket-status { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 9px; background: #f2f2f4; color: #6c6c74; font-size: .7rem; font-weight: 750; white-space: nowrap; }
+.ticket-status.active { background: #eaf7ef; color: #167443; }
+.ticket-order-amount { display: grid; justify-items: end; gap: 5px; flex: 0 0 auto; }
+.ticket-checkin-row { display: flex; gap: 10px; margin-top: 14px; }
+.ticket-checkin-row input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line, #e4e4e7); border-radius: 9px; padding: 0 12px; background: var(--surface, #fff); color: var(--text, #18181b); font: inherit; }
+.ticket-checkin-success { color: #167443; font-size: .86rem; font-weight: 700; }
+@media (max-width: 720px) {
+  .ticket-admin-form { grid-template-columns: 1fr 1fr; }
+  .ticket-admin-form label:first-child, .ticket-admin-form .ticket-admin-description { grid-column: 1 / -1; }
+  .ticket-admin-type, .ticket-admin-order { flex-wrap: wrap; }
+  .ticket-checkin-row { flex-direction: column; }
+  .ticket-checkin-row .btn { width: 100%; }
+}
