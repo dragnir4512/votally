@@ -112,6 +112,15 @@ creatorTicketingRouter.post('/:contestId/tickets/check-in', ah(async (req, res) 
   const contestId = req.params.contestId as string;
   await requireContestRole(req, contestId, ['owner', 'manager']);
   const body = z.object({ qrToken: z.string().min(32).max(256) }).parse(req.body);
+  // Vérifier l'appartenance AVANT de consommer le billet : un membre d'un concours
+  // ne doit jamais pouvoir invalider le billet d'un autre organisateur.
+  const belongs = (await q(
+    `SELECT 1 FROM tickets t JOIN ticket_orders o ON o.id = t.order_id
+      WHERE t.qr_token_hash = digest($1, 'sha256') AND o.contest_id = $2`,
+    [body.qrToken, contestId],
+  )).rows[0];
+  if (!belongs) throw new HttpError(404, 'Billet introuvable pour cet événement', 'ticket_not_found');
+
   const result = await q(
     `SELECT check_in_ticket(digest($1, 'sha256'), $2) AS result`,
     [body.qrToken, req.user!.id],
@@ -121,11 +130,5 @@ creatorTicketingRouter.post('/:contestId/tickets/check-in', ah(async (req, res) 
   if (outcome.status === 'payment_not_confirmed') throw new HttpError(409, 'Paiement non confirmé', 'ticket_unpaid');
   if (outcome.status === 'already_used') throw new HttpError(409, 'Ce billet a déjà été utilisé', 'ticket_already_checked_in');
   if (outcome.status === 'invalidated') throw new HttpError(409, 'Ce billet est annulé', 'ticket_invalidated');
-  const belongs = (await q(
-    `SELECT 1 FROM tickets t JOIN ticket_orders o ON o.id = t.order_id
-      WHERE t.qr_token_hash = digest($1, 'sha256') AND o.contest_id = $2`,
-    [body.qrToken, contestId],
-  )).rows[0];
-  if (!belongs) throw new HttpError(404, 'Billet introuvable pour cet événement', 'ticket_not_found');
   res.json({ checkIn: outcome });
 }));
