@@ -7,6 +7,7 @@ import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { createTicketPdf } from '../ticket-pdf.js';
+import { initiateProviderPayment } from '../payments/payment.service.js';
 
 export const ticketingRouter = Router();
 
@@ -180,7 +181,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
 
   let authorizationUrl: string | undefined;
   try {
-    const initiated = await provider.initiate({
+    const initiated = await initiateProviderPayment(provider, {
       reference: created.order.reference,
       amountXaf: Number(created.order.total_xaf),
       method: body.method as PaymentMethod,
