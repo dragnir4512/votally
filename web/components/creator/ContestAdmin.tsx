@@ -8,12 +8,14 @@ import CandidatesTab from './CandidatesTab';
 import SettingsTab from './SettingsTab';
 import TeamTab from './TeamTab';
 import VotesTab from './VotesTab';
+import TicketsTab from './TicketsTab';
 
-type Tab = 'overview' | 'candidates' | 'settings' | 'team' | 'votes';
+type Tab = 'overview' | 'candidates' | 'settings' | 'team' | 'votes' | 'tickets';
 const TABS: { key: Tab; label: string; hint: string; icon: string }[] = [
   { key: 'overview', label: 'Vue d’ensemble', hint: 'Activité et état du concours', icon: '▦' },
   { key: 'candidates', label: 'Candidats', hint: 'Profils et participation', icon: '◎' },
   { key: 'votes', label: 'Votes & résultats', hint: 'Classement et commandes', icon: '↗' },
+  { key: 'tickets', label: 'Billetterie', hint: 'Tarifs, ventes et accès', icon: '▣' },
   { key: 'settings', label: 'Configuration', hint: 'Informations et règles', icon: '⚙' },
   { key: 'team', label: 'Équipe', hint: 'Accès et collaborateurs', icon: '♧' },
 ];
@@ -161,6 +163,7 @@ export default function ContestAdmin({ id }: { id: string }) {
           {tab === 'overview' && <Overview contest={contest} candidates={cands} role={role} reload={reload} goTo={setTab} />}
           {tab === 'candidates' && <CandidatesTab contest={contest} candidates={cands} canEdit={canEdit} reload={reload} />}
           {tab === 'votes' && <VotesTab contestId={contest.id} canSeeOrders={canEdit} isOwner={role === 'owner'} />}
+          {tab === 'tickets' && <TicketsTab contestId={contest.id} canEdit={canEdit} isOwner={role === 'owner'} />}
           {tab === 'settings' && <SettingsTab contest={contest} canEdit={canEdit} isOwner={role === 'owner'} reload={reload} />}
           {tab === 'team' && role !== 'viewer' && <TeamTab contestId={contest.id} isOwner={role === 'owner'} />}
         </main>
