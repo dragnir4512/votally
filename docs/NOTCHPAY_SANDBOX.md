@@ -22,7 +22,7 @@ Après ajout du secret, pousser un nouveau commit sur `feature/votally-voting-ti
 - N'envoie aucun champ e-mail.
 - Vérifie que Notch Pay retourne une référence exploitable et une URL de paiement.
 - Interroge ensuite Notch Pay côté serveur et vérifie le montant XAF ainsi que le statut initial.
-- Affiche la référence et l'URL de paiement pour un éventuel test manuel du checkout.
+- Affiche la référence et confirme qu'une URL de paiement a été retournée. Pour éviter de publier un lien de checkout dans les journaux CI, l'URL n'est affichée que si `NOTCHPAY_SANDBOX_PRINT_CHECKOUT_URL=1` est explicitement défini lors d'une exécution locale.
 
 Le smoke test ne confirme pas à lui seul le parcours complet de paiement, la réception du webhook, ni l'émission d'un billet. Ces étapes nécessitent que l'utilisateur termine le checkout et qu'un environnement VOTALLY public soit configuré avec le webhook Notch Pay.
 
