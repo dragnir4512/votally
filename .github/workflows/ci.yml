@@ -78,6 +78,20 @@ jobs:
           fi
           npm --prefix api run notchpay:sandbox
 
+      - name: Optional Notch Pay Sandbox smoke test (Orange Money, phone only)
+        env:
+          NOTCHPAY_PUBLIC_KEY: ${{ secrets.NOTCHPAY_TEST_PUBLIC_KEY }}
+          NOTCHPAY_CALLBACK_URL: ${{ vars.NOTCHPAY_SANDBOX_CALLBACK_URL || 'https://example.com/votally-sandbox-callback' }}
+          NOTCHPAY_SANDBOX_METHOD: orange_money
+          NOTCHPAY_SANDBOX_PHONE: +237690000000
+          NOTCHPAY_SANDBOX_AMOUNT_XAF: 1000
+        run: |
+          if [ -z "$NOTCHPAY_PUBLIC_KEY" ]; then
+            echo "::notice::Sandbox Orange Money non exécuté : configure le secret NOTCHPAY_TEST_PUBLIC_KEY pour activer ce contrôle."
+            exit 0
+          fi
+          npm --prefix api run notchpay:sandbox
+
   web:
     name: Web — typecheck, tests and production build
     runs-on: ubuntu-latest
