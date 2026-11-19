@@ -57,9 +57,12 @@ async function main() {
     method,
     phone,
     status: verified.status,
-    authorizationUrl: initiated.authorizationUrl,
-    emailSent: false,
+    authorizationUrlReturned: Boolean(initiated.authorizationUrl),
+    emailIncluded: false,
   }, null, 2));
+  if (process.env.NOTCHPAY_SANDBOX_PRINT_CHECKOUT_URL === '1' && initiated.authorizationUrl) {
+    console.log('Sandbox checkout URL:', initiated.authorizationUrl);
+  }
 }
 
 main().catch((error: unknown) => {
