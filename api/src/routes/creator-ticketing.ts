@@ -21,19 +21,25 @@ async function requireContestRole(req: Request, contestId: string, allowed: Role
   return role;
 }
 
-const createSchema = z.object({
+const ticketTypeShape = {
   name: z.string().trim().min(1).max(120),
   description: z.string().max(2000).nullish(),
   priceXaf: z.number().int().min(1).max(100_000_000),
   capacity: z.number().int().min(1).max(1_000_000).nullish(),
   salesStartAt: z.coerce.date().nullish(),
   salesEndAt: z.coerce.date().nullish(),
-}).refine((v) => !v.salesStartAt || !v.salesEndAt || v.salesEndAt > v.salesStartAt, {
-  message: 'La fin des ventes doit être postérieure au début.',
-  path: ['salesEndAt'],
-});
-
-const patchSchema = createSchema.partial().extend({ isActive: z.boolean().optional() });
+};
+const createSchema = z.object(ticketTypeShape).refine(
+  (v) => !v.salesStartAt || !v.salesEndAt || v.salesEndAt > v.salesStartAt,
+  { message: 'La fin des ventes doit être postérieure au début.', path: ['salesEndAt'] },
+);
+const patchSchema = z.object({
+  ...Object.fromEntries(Object.entries(ticketTypeShape).map(([key, schema]) => [key, schema.optional()])),
+  isActive: z.boolean().optional(),
+}).refine(
+  (v) => !v.salesStartAt || !v.salesEndAt || v.salesEndAt > v.salesStartAt,
+  { message: 'La fin des ventes doit être postérieure au début.', path: ['salesEndAt'] },
+);
 
 creatorTicketingRouter.get('/:contestId/ticket-types', ah(async (req, res) => {
   const contestId = req.params.contestId as string;
