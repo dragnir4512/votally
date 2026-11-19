@@ -34,7 +34,12 @@ const createSchema = z.object(ticketTypeShape).refine(
   { message: 'La fin des ventes doit être postérieure au début.', path: ['salesEndAt'] },
 );
 const patchSchema = z.object({
-  ...Object.fromEntries(Object.entries(ticketTypeShape).map(([key, schema]) => [key, schema.optional()])),
+  name: ticketTypeShape.name.optional(),
+  description: ticketTypeShape.description.optional(),
+  priceXaf: ticketTypeShape.priceXaf.optional(),
+  capacity: ticketTypeShape.capacity.optional(),
+  salesStartAt: ticketTypeShape.salesStartAt.optional(),
+  salesEndAt: ticketTypeShape.salesEndAt.optional(),
   isActive: z.boolean().optional(),
 }).refine(
   (v) => !v.salesStartAt || !v.salesEndAt || v.salesEndAt > v.salesStartAt,
