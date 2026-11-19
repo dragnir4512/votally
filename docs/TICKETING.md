@@ -41,7 +41,7 @@ Cette séparation évite de casser les contraintes SQL et les écritures du modu
 - La réservation se fait sous verrou SQL sur le type de billet afin de prévenir les dépassements de capacité.
 - Une réservation expirée reste bloquée pendant une grâce de 15 minutes pour absorber les confirmations de paiement tardives.
 - Après cette période, si le paiement est confirmé, aucun billet n'est émis : le montant est comptabilisé comme dette de remboursement (unallocated / LIABILITY:REFUNDS_DUE).
-- Chaque billet possède un code et un jeton QR aléatoire de 256 bits. Le check-in vérifie le hash du jeton, l'événement associé, le paiement confirmé et l'état du billet ; une seconde validation est refusée.
+- Chaque billet possède un code et un jeton QR aléatoire de 256 bits. Un PDF A4 multi-pages est généré avec un QR vectoriel par billet, sans service externe. Le check-in vérifie le hash du jeton, l'événement associé, le paiement confirmé et l'état du billet ; une seconde validation est refusée. Le champ de contrôle accepte un lecteur QR USB agissant comme clavier, ou un jeton collé manuellement.
 
 ## Mobile Money et e-mail
 
@@ -49,12 +49,10 @@ NotchPay accepte un numéro de téléphone lorsque l'e-mail est absent pour les 
 
 ## État et éléments restant à finaliser
 
-Cette branche contient le socle SQL et API, les tests d'intégration et le traitement partagé des paiements. Avant toute fusion ou mise en production, il reste notamment à livrer :
+Cette branche contient le socle SQL et API, les tests d'intégration, le traitement partagé des paiements, l'interface publique de vente, l'espace organisateur, le contrôle d'entrée et le PDF avec QR vectoriels. Avant toute fusion ou mise en production, il reste notamment à livrer :
 
-1. génération d'un QR visuel vérifiable et d'un PDF par billet ;
-2. interface publique de sélection/achat et écran de réception des billets ;
-3. écran de scan/check-in pour les organisateurs ;
-4. parcours de remboursement effectif via un fournisseur de décaissement configuré ;
-5. tests de bout en bout avec un compte NotchPay de test, puis vérification séparée des exigences de production.
+1. parcours de remboursement effectif via un fournisseur de décaissement configuré ;
+2. test de bout en bout avec un compte NotchPay de test et validation de la réception réelle des webhooks ;
+3. vérification séparée des exigences de production, des secrets et de la politique de conservation des données.
 
 Aucun paiement réel ni décaissement réel n'a été exécuté par cette branche.
