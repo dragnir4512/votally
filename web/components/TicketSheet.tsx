@@ -182,6 +182,18 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
                   }}>{isFrench ? 'Simuler le paiement (développement)' : 'Simulate payment (development)'}</button>
                 )}
               </div>
+            ) : order && failed ? (
+              <div className="ticket-sheet-pending">
+                <div className="ticket-success-mark" style={{ background: '#fff1f0', color: '#b42318' }}>!</div>
+                <h3>{isFrench ? 'Paiement non abouti' : 'Payment not completed'}</h3>
+                <p>{isFrench ? 'Aucun billet n’a été émis. Tu peux reprendre une nouvelle commande.' : 'No ticket was issued. You can start a new order.'}</p>
+                <button type="button" className="btn btn-primary block" onClick={() => {
+                  setOrder(null);
+                  setTickets([]);
+                  setError('');
+                  idem.current = uuid();
+                }}>{isFrench ? 'Recommencer' : 'Try again'}</button>
+              </div>
             ) : (
               <>
                 <div className="ticket-sheet-list">
