@@ -6,6 +6,7 @@ import { q, withTx } from '../db.js';
 import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
+import { createTicketPdf } from '../ticket-pdf.js';
 
 export const ticketingRouter = Router();
 
@@ -248,6 +249,40 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
       ticketType: ticket.ticket_type,
     })),
   });
+}));
+
+ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
+  const order = (await q(
+    `SELECT o.reference, o.status, o.buyer_name, c.name AS contest_name
+       FROM ticket_orders o JOIN contests c ON c.id = o.contest_id
+      WHERE o.reference = $1`,
+    [req.params.reference],
+  )).rows[0];
+  if (!order) throw new HttpError(404, 'Commande de billets introuvable', 'not_found');
+  if (order.status !== 'confirmed') {
+    throw new HttpError(409, 'Le PDF sera disponible après confirmation du paiement', 'ticket_payment_pending');
+  }
+  const rows = await q(
+    `SELECT t.ticket_code, t.qr_token, tt.name AS ticket_type
+       FROM tickets t JOIN ticket_types tt ON tt.id = t.ticket_type_id
+       JOIN ticket_orders o ON o.id = t.order_id
+      WHERE o.reference = $1 AND t.status IN ('valid','checked_in')
+      ORDER BY t.created_at, t.ticket_code`,
+    [req.params.reference],
+  );
+  if (rows.rows.length === 0) throw new HttpError(409, 'Aucun billet émis pour cette commande', 'tickets_missing');
+  const pdf = createTicketPdf(rows.rows.map((ticket) => ({
+    ticketCode: ticket.ticket_code,
+    qrToken: ticket.qr_token,
+    ticketType: ticket.ticket_type,
+    contestName: order.contest_name,
+    buyerName: order.buyer_name,
+    orderReference: order.reference,
+  })));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="VOTALLY-${order.reference}.pdf"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf);
 }));
 
 ticketingRouter.post('/ticket-orders/:reference/verify', ah(async (req, res) => {
