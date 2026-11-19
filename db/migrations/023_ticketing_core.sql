@@ -255,7 +255,7 @@ END $$;
 
 CREATE FUNCTION confirm_ticket_payment(p_payment uuid, p_provider_reference text) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE pay ticket_payments%ROWTYPE; o ticket_orders%ROWTYPE; i record; v_token text;
+DECLARE pay ticket_payments%ROWTYPE; o ticket_orders%ROWTYPE; i record; v_token text; v_tx uuid;
 BEGIN
   SELECT * INTO pay FROM ticket_payments WHERE id = p_payment FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Paiement de billet introuvable'; END IF;
@@ -264,11 +264,18 @@ BEGIN
     RETURN jsonb_build_object('status','already_confirmed','reference',o.reference);
   END IF;
   IF pay.status NOT IN ('initiated','pending','expired','succeeded') THEN
-    RAISE EXCEPTION 'Paiement non confirmable'; 
+    RAISE EXCEPTION 'Paiement non confirmable';
   END IF;
-  -- Une confirmation très tardive ne doit jamais vendre un billet déjà réattribué.
-  -- L'inventaire expiré reste réservé 15 minutes ; au-delà, l'encaissement est affecté au remboursement.
-  IF o.status = 'expired' AND o.expires_at < now() - interval '15 minutes' THEN
+
+  -- Un paiement arrivé après l'expiration doit suivre la règle de grâce, même si le job
+  -- d'expiration n'a pas encore été exécuté.
+  UPDATE ticket_orders SET status = 'expired'
+   WHERE id = o.id AND status = 'pending' AND expires_at < now();
+  SELECT * INTO o FROM ticket_orders WHERE id = pay.order_id FOR UPDATE;
+
+  -- Une commande annulée ou expirée depuis plus de 15 minutes n'a plus de stock réservé.
+  -- L'argent encaissé est donc placé dans la dette de remboursement, sans émettre de billet.
+  IF o.status = 'cancelled' OR (o.status = 'expired' AND o.expires_at < now() - interval '15 minutes') THEN
     UPDATE ticket_payments SET status='succeeded', needs_refund=true,
       provider_reference=COALESCE(p_provider_reference,provider_reference), completed_at=now()
       WHERE id=pay.id;
@@ -276,15 +283,16 @@ BEGIN
     VALUES ('unallocated', o.id, o.contest_id, 'Paiement tardif à rembourser ' || o.reference,
       'ticket-unallocated:' || pay.id)
     ON CONFLICT(idempotency_key) DO NOTHING;
-    PERFORM ledger_add(
-      (SELECT id FROM ledger_transactions WHERE idempotency_key='ticket-unallocated:' || pay.id),
-      ledger_account('CLEARING:' || pay.provider, 'asset', NULL, pay.provider),
+    SELECT id INTO v_tx FROM ledger_transactions WHERE idempotency_key='ticket-unallocated:' || pay.id;
+    PERFORM ledger_add(v_tx, ledger_account('CLEARING:' || pay.provider, 'asset', NULL, pay.provider),
       o.contest_id, 'debit', pay.amount_xaf);
-    PERFORM ledger_add(
-      (SELECT id FROM ledger_transactions WHERE idempotency_key='ticket-unallocated:' || pay.id),
-      ledger_account('LIABILITY:REFUNDS_DUE', 'liability'),
+    PERFORM ledger_add(v_tx, ledger_account('LIABILITY:REFUNDS_DUE', 'liability'),
       o.contest_id, 'credit', pay.amount_xaf);
     RETURN jsonb_build_object('status','needs_refund','reference',o.reference);
+  END IF;
+
+  IF o.status = 'refunded' THEN
+    RAISE EXCEPTION 'Commande déjà remboursée : paiement tardif à examiner';
   END IF;
 
   UPDATE ticket_payments SET status='succeeded', provider_reference=COALESCE(p_provider_reference,provider_reference),
@@ -302,7 +310,6 @@ BEGIN
   PERFORM ledger_post_ticket_payment(pay.id);
   RETURN jsonb_build_object('status','confirmed','reference',o.reference);
 END $$;
-
 CREATE FUNCTION check_in_ticket(p_token_hash bytea, p_actor uuid DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE t tickets%ROWTYPE; o ticket_orders%ROWTYPE;
