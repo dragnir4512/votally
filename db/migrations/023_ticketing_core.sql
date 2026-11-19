@@ -2,6 +2,8 @@
 -- Les commandes/paiements de vote restent inchangés : isolation volontaire pour préserver le flux existant.
 -- Le moteur applicatif et le fournisseur NotchPay sont partagés ; les règles métier et écritures restent séparées.
 
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 CREATE TABLE ticket_types (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   contest_id uuid NOT NULL REFERENCES contests(id),
