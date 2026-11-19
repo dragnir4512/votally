@@ -55,8 +55,8 @@ ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
               SELECT sum(i.quantity) FROM ticket_order_items i
               JOIN ticket_orders o ON o.id = i.order_id
               WHERE i.ticket_type_id = t.id
-                AND o.status IN ('pending','confirmed')
-                AND (o.status = 'confirmed' OR o.expires_at > now())
+                AND (o.status IN ('pending','confirmed') OR (o.status = 'expired' AND o.expires_at > now() - interval '15 minutes'))
+                AND (o.status = 'confirmed' OR o.expires_at > now() - interval '15 minutes')
             ), 0)) END AS remaining
        FROM ticket_types t
       WHERE t.contest_id = $1 AND t.is_active
