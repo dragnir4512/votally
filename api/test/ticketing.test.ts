@@ -156,5 +156,17 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
         items: [{ ticketTypeId: type.body.ticketType.id, quantity: 3 }],
       });
     expect(order.status).toBe(422);
+
+    const validOrder = await request(app).post(`/public/contests/${contest.slug}/ticket-orders`)
+      .send({
+        buyerName: 'Acheteur Stock', phone: '677000445', method: 'mtn_momo',
+        items: [{ ticketTypeId: type.body.ticketType.id, quantity: 2 }],
+      });
+    expect(validOrder.status, JSON.stringify(validOrder.body)).toBe(201);
+
+    const reduceCapacity = await agent.patch(
+      `/contests/${contest.contestId}/ticket-types/${type.body.ticketType.id}`,
+    ).send({ capacity: 1 });
+    expect(reduceCapacity.status).toBe(422);
   });
 });
