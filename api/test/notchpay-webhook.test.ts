@@ -80,6 +80,34 @@ describe('Notch Pay — sécurité des webhooks', () => {
 });
 
 
+
+  it.skipIf(!config.NOTCHPAY_PUBLIC_KEY || !config.NOTCHPAY_CALLBACK_URL)(
+    'initialise un paiement Mobile Money avec téléphone et sans email',
+    async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+        status: 'Accepted',
+        transaction: { reference: 'trx-phone-only-001' },
+        authorization_url: 'https://pay.notchpay.co/test-checkout',
+      }), { status: 201 }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(notchPayProvider.initiate({
+        reference: 'TK-PHONE-ONLY-001',
+        amountXaf: 1000,
+        method: 'mtn_momo',
+        phone: '237699000000',
+        name: 'Acheteur Test',
+      })).resolves.toEqual({
+        providerReference: 'trx-phone-only-001',
+        authorizationUrl: 'https://pay.notchpay.co/test-checkout',
+      });
+
+      const request = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+      expect(request.customer).toEqual({ phone: '237699000000', name: 'Acheteur Test' });
+      expect(request.customer.email).toBeUndefined();
+    },
+  );
+
 describe('Notch Pay — vérification serveur du paiement', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
