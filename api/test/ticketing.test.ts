@@ -84,6 +84,54 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
     expect(replay.body.error.code).toBe('ticket_already_checked_in');
   });
 
+  it('ne délivre pas de billet après expiration longue et comptabilise le remboursement dû', async () => {
+    const agent = await creator();
+    const contest = await activeContest(agent);
+    const type = await agent.post(`/contests/${contest.contestId}/ticket-types`).send({
+      name: 'Capacité unitaire', priceXaf: 3000, capacity: 1,
+    });
+    expect(type.status).toBe(201);
+
+    const first = await request(app).post(`/public/contests/${contest.slug}/ticket-orders`)
+      .send({
+        buyerName: 'Premier Acheteur', phone: '677000555', method: 'mtn_momo',
+        items: [{ ticketTypeId: type.body.ticketType.id, quantity: 1 }],
+      });
+    expect(first.status).toBe(201);
+    await q(`UPDATE ticket_orders SET expires_at = now() - interval '30 minutes' WHERE reference = $1`, [first.body.reference]);
+
+    // La nouvelle vente libère le stock de la commande expirée depuis plus de 15 minutes.
+    const second = await request(app).post(`/public/contests/${contest.slug}/ticket-orders`)
+      .send({
+        buyerName: 'Second Acheteur', phone: '677000556', method: 'orange_money',
+        items: [{ ticketTypeId: type.body.ticketType.id, quantity: 1 }],
+      });
+    expect(second.status, JSON.stringify(second.body)).toBe(201);
+
+    const latePayment = await request(app)
+      .post(`/dev/mock-pay/ticket-orders/${first.body.reference}`).send({});
+    expect(latePayment.status, JSON.stringify(latePayment.body)).toBe(200);
+    expect(latePayment.body.outcome).toBe('needs_refund');
+
+    const result = (await q(
+      `SELECT p.status, p.needs_refund, o.status AS order_status,
+              (SELECT count(*) FROM tickets t WHERE t.order_id = o.id)::int AS ticket_count
+         FROM ticket_payments p JOIN ticket_orders o ON o.id = p.order_id
+        WHERE o.reference = $1`,
+      [first.body.reference],
+    )).rows[0];
+    expect(result.status).toBe('succeeded');
+    expect(result.needs_refund).toBe(true);
+    expect(result.order_status).toBe('expired');
+    expect(result.ticket_count).toBe(0);
+
+    const repeated = await request(app)
+      .post(`/dev/mock-pay/ticket-orders/${first.body.reference}`).send({});
+    expect(repeated.body.outcome).toBe('needs_refund');
+    const ledger = (await q('SELECT imbalance_xaf FROM ledger_integrity')).rows[0];
+    expect(Number(ledger.imbalance_xaf)).toBe(0);
+  });
+
   it('refuse une commande qui dépasse le stock disponible', async () => {
     const agent = await creator();
     const contest = await activeContest(agent);
