@@ -88,6 +88,7 @@ export function createApp() {
   app.use('/auth', limiter(20, 60_000, 'auth-global'), authRouter);
   app.use('/contests/:id/candidates/:cid/image', limiter(30, 60_000, 'contest-media-image'));
   app.use('/contests/:id/banner', limiter(30, 60_000, 'contest-media-banner'));
+  app.use('/contests/:contestId/tickets/check-in', limiter(120, 60_000, 'ticket-check-in'));
   app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
   app.use('/contests', limiter(120, 60_000, 'contest-ticketing-global'), creatorTicketingRouter);
   app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
