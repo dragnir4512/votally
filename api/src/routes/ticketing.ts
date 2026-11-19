@@ -75,9 +75,6 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
     req.header('x-contest-password') ?? undefined,
   );
   const provider = defaultPaymentProvider();
-  if (provider.name === 'notchpay' && !body.email) {
-    throw new HttpError(400, 'Adresse e-mail requise par le prestataire de paiement', 'email_required');
-  }
   const phone = normalizePhone(body.phone);
   const idem = req.header('idempotency-key')?.slice(0, 100) || null;
 
@@ -159,6 +156,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       method: body.method as PaymentMethod,
       phone,
       email: body.email,
+      name: body.buyerName,
     });
     authorizationUrl = initiated.authorizationUrl;
     await q(
