@@ -107,6 +107,7 @@ creatorTicketingRouter.get('/:contestId/ticket-orders', ah(async (req, res) => {
     `SELECT o.reference, o.buyer_name, o.buyer_phone_masked, o.status,
             o.subtotal_xaf, o.fee_xaf, o.total_xaf, o.commission_xaf,
             o.creator_net_xaf, o.created_at, o.confirmed_at,
+            EXISTS (SELECT 1 FROM ticket_payments p WHERE p.order_id = o.id AND p.needs_refund) AS needs_refund,
             COALESCE(jsonb_agg(jsonb_build_object(
               'ticketType', tt.name, 'quantity', i.quantity, 'unitPriceXaf', i.unit_price_xaf
             )) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS items
