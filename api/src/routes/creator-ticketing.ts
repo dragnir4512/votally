@@ -53,8 +53,9 @@ creatorTicketingRouter.get('/:contestId/ticket-types', ah(async (req, res) => {
     `SELECT t.*,
       COALESCE((SELECT sum(i.quantity) FROM ticket_order_items i
         JOIN ticket_orders o ON o.id = i.order_id
-        WHERE i.ticket_type_id = t.id AND o.status IN ('pending','confirmed')
-          AND (o.status = 'confirmed' OR o.expires_at > now())), 0)::bigint AS reserved_or_sold
+        WHERE i.ticket_type_id = t.id
+          AND (o.status IN ('pending','confirmed') OR (o.status = 'expired' AND o.expires_at > now() - interval '15 minutes'))
+          AND (o.status = 'confirmed' OR o.expires_at > now() - interval '15 minutes')), 0)::bigint AS reserved_or_sold
       FROM ticket_types t WHERE t.contest_id = $1 ORDER BY t.created_at DESC`,
     [contestId],
   );
