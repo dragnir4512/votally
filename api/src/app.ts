@@ -122,6 +122,24 @@ export function createApp() {
       res.json(await handleProviderEvent(mockProvider, 'dev-' + randomUUID(), r.provider_reference, { dev: true }));
     }));
   }
+  if (!isProd) {
+    app.post('/dev/mock-pay/ticket-orders/:reference', ah(async (req, res) => {
+      const payment = (await q(
+        `SELECT p.provider_reference FROM ticket_payments p
+          JOIN ticket_orders o ON o.id = p.order_id
+         WHERE o.reference = $1 AND p.provider = 'mock'
+           AND p.provider_reference IS NOT NULL
+         ORDER BY p.initiated_at DESC LIMIT 1`,
+        [req.params.reference],
+      )).rows[0];
+      if (!payment) throw new HttpError(404, 'Paiement de billet introuvable', 'not_found');
+      const status = req.body?.status ?? 'succeeded';
+      mockProvider.setStatus(payment.provider_reference, status);
+      res.json(await handleProviderEvent(
+        mockProvider, 'dev-ticket-' + randomUUID(), payment.provider_reference, { dev: true },
+      ));
+    }));
+  }
   app.use((_req, _res, next) => next(new HttpError(404, 'Route introuvable', 'not_found')));
   app.use(errorHandler);
   return app;
