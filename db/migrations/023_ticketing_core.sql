@@ -222,7 +222,6 @@ CREATE FUNCTION reserve_ticket_inventory(p_ticket_type uuid, p_quantity integer)
 LANGUAGE plpgsql AS $$
 DECLARE t ticket_types%ROWTYPE; v_reserved bigint;
 BEGIN
-  UPDATE ticket_orders SET status = 'expired' WHERE status = 'pending' AND expires_at < now();
   IF p_quantity < 1 OR p_quantity > 100 THEN RAISE EXCEPTION 'Quantité de billets invalide'; END IF;
   SELECT * INTO t FROM ticket_types WHERE id = p_ticket_type AND is_active FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Type de billet indisponible' USING ERRCODE = 'check_violation'; END IF;
