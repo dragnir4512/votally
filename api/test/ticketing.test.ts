@@ -137,6 +137,9 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
     expect(repeated.body.outcome).toBe('needs_refund');
     const ledger = (await q('SELECT imbalance_xaf FROM ledger_integrity')).rows[0];
     expect(Number(ledger.imbalance_xaf)).toBe(0);
+    const sales = await agent.get(`/contests/${contest.contestId}/ticket-orders`);
+    const lateOrder = sales.body.orders.find((item: { reference: string }) => item.reference === first.body.reference);
+    expect(lateOrder.needsRefund).toBe(true);
   });
 
   it('refuse une commande qui dépasse le stock disponible', async () => {
