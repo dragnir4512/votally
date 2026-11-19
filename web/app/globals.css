@@ -1524,3 +1524,5 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .ticket-checkin-row { flex-direction: column; }
   .ticket-checkin-row .btn { width: 100%; }
 }
+
+.ticket-status.refund { background: #fff3e7; color: #9a4d0b; }
