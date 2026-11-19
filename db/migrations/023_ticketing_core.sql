@@ -23,6 +23,26 @@ CREATE INDEX idx_ticket_types_contest ON ticket_types(contest_id, is_active);
 CREATE TRIGGER trg_ticket_types_updated BEFORE UPDATE ON ticket_types
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+CREATE FUNCTION ticket_types_guard_update() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE v_used bigint;
+BEGIN
+  IF NEW.id <> OLD.id OR NEW.contest_id <> OLD.contest_id THEN
+    RAISE EXCEPTION 'Identité du type de billet immuable' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.capacity IS NOT NULL THEN
+    SELECT COALESCE(sum(i.quantity),0) INTO v_used
+      FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
+     WHERE i.ticket_type_id = OLD.id
+       AND (o.status IN ('pending','confirmed') OR (o.status = 'expired' AND o.expires_at > now() - interval '15 minutes'))
+       AND (o.status = 'confirmed' OR o.expires_at > now() - interval '15 minutes');
+    IF v_used > NEW.capacity THEN
+      RAISE EXCEPTION 'La capacité ne peut pas être inférieure aux places déjà réservées ou vendues' USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $;
+CREATE TRIGGER trg_ticket_types_guard BEFORE UPDATE ON ticket_types
+  FOR EACH ROW EXECUTE FUNCTION ticket_types_guard_update();
 CREATE TABLE ticket_orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   reference text NOT NULL UNIQUE DEFAULT 'TK-' || upper(encode(gen_random_bytes(16), 'hex')),
