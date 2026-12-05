@@ -84,6 +84,13 @@ jobs:
             echo "::notice::Sandbox Notch Pay non exécuté : configure le secret NOTCHPAY_TEST_PUBLIC_KEY pour activer ce contrôle."
             exit 0
           fi
+          case "$NOTCHPAY_PUBLIC_KEY" in
+            pk_test_*|test_*) ;;
+            *)
+              # Garde de sécurité : on ne lance jamais ce test avec une clé de production.
+              echo "::warning::Sandbox Notch Pay non exécuté : le secret NOTCHPAY_TEST_PUBLIC_KEY n'est pas une clé Sandbox (pk_test_ ou test_)."
+              exit 0 ;;
+          esac
           npm --prefix api run notchpay:sandbox
 
       - name: Optional Notch Pay Sandbox smoke test (Orange Money, phone only)
@@ -98,6 +105,13 @@ jobs:
             echo "::notice::Sandbox Orange Money non exécuté : configure le secret NOTCHPAY_TEST_PUBLIC_KEY pour activer ce contrôle."
             exit 0
           fi
+          case "$NOTCHPAY_PUBLIC_KEY" in
+            pk_test_*|test_*) ;;
+            *)
+              # Garde de sécurité : on ne lance jamais ce test avec une clé de production.
+              echo "::warning::Sandbox Orange Money non exécuté : le secret NOTCHPAY_TEST_PUBLIC_KEY n'est pas une clé Sandbox (pk_test_ ou test_)."
+              exit 0 ;;
+          esac
           npm --prefix api run notchpay:sandbox
 
   web:
