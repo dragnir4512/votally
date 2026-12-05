@@ -31,7 +31,7 @@ websiteRouter.get('/:id/website', ah(async (req, res) => {
   await ensureWebsite(id);
   const c = await contestRow(id);
   const [website, themes, data, extra] = await Promise.all([draftDocument(id), listThemes(), publicContestPayload(c), publicSitePayload(id, 'draft')]);
-  res.json({ website, themes, catalog: { kinds: SECTION_KINDS, layouts: LAYOUTS, fonts: FONTS }, data: { ...data, media: extra.media, ticketTypes: extra.ticketTypes }, myRole: role });
+  res.json({ website, themes, catalog: { kinds: SECTION_KINDS, layouts: LAYOUTS, fonts: FONTS }, data: { ...data, media: extra.media, ticketTypes: extra.ticketTypes, ticketingEnabled: extra.ticketingEnabled }, myRole: role });
 }));
 
 websiteRouter.put('/:id/website', ah(async (req, res) => {

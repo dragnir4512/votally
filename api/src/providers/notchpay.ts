@@ -81,7 +81,7 @@ export const notchPayProvider: PaymentProvider = {
     return Math.ceil((subtotalXaf * config.FEE_RATE_BPS) / 10_000);
   },
 
-  async initiate({ reference, amountXaf, email, phone, name, method }) {
+  async initiate({ reference, amountXaf, email, phone, name, method, purpose }) {
     const customerEmail = email?.trim() || undefined;
     if (!customerEmail && !phone) {
       throw new Error('Un numéro de téléphone ou une adresse e-mail est requis pour Notch Pay.');
@@ -104,7 +104,7 @@ export const notchPayProvider: PaymentProvider = {
       locked_country: 'CM',
       locked_channel: method === 'mtn_momo' ? 'cm.mtn' : 'cm.orange',
       callback: callbackUrl.toString(),
-      description: `Paiement VOTALLY - ${reference}`,
+      description: `${purpose === 'ticket' ? 'Billetterie' : purpose === 'vote' ? 'Vote' : 'Paiement'} VOTALLY - ${reference}`,
     };
 
     let response: Response;

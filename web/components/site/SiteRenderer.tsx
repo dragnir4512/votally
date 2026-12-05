@@ -226,11 +226,16 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         return wrap(<>{heading(s, { eyebrow: 'Résultats', title: closed ? 'Les lauréats' : 'Résultats officiels', icon: 'trophy' })}<RankingBlock layout={s.layout} limit={c.limit ?? 3} candidates={candidates} closed={closed} final /></>);
       case 'tickets': {
         const types = data.ticketTypes;
+        // Billetterie désactivée : section absente du site public (aperçu : simple rappel pour l'organisateur).
+        if (data.ticketingEnabled === false) {
+          return preview ? wrap(<>{heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place', icon: 'ticket' })}<p className="vs-empty">Billetterie désactivée : cette section est masquée sur le site public. Active-la dans l’onglet Billetterie du tableau de bord.</p></>) : null;
+        }
         if (!types.length && !preview) return null;
         const from = types.length ? Math.min(...types.map((t) => t.priceXaf)) : null;
+        const soon = (t: { salesStartAt?: string | null }) => !!t.salesStartAt && new Date(t.salesStartAt).getTime() > Date.now();
         return wrap(<>
           {heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place', icon: 'ticket' })}
-          {types.length ? <ul className="vs-tickets">{types.map((t) => <li key={t.id} className="vs-card"><h3>{t.name}</h3><p className="vs-price">{t.priceXaf === 0 ? 'Gratuit' : formatXaf(t.priceXaf, 'fr')}</p>{t.description && <p>{t.description}</p>}</li>)}</ul>
+          {types.length ? <ul className="vs-tickets">{types.map((t) => <li key={t.id} className="vs-card"><h3>{t.name}</h3><p className="vs-price">{t.priceXaf === 0 ? 'Gratuit' : formatXaf(t.priceXaf, 'fr')}</p>{t.description && <p>{t.description}</p>}{t.accessConditions && <p className="vs-ticket-conditions">{t.accessConditions}</p>}{soon(t) && <p className="vs-ticket-soon">Bientôt en vente</p>}</li>)}</ul>
             : <p className="vs-empty">Créez des tarifs dans l’onglet Billetterie : ils apparaîtront ici.</p>}
           {types.length > 0 && contest.status === 'active' && <TicketButton priceFrom={from} />}
         </>);

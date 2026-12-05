@@ -57,7 +57,7 @@ export default async function PublicSite({ slug, section = 'home' }: { slug: str
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
-      <SiteRenderer site={extra.site} data={{ ...r.data, media: extra.media, ticketTypes: extra.ticketTypes }} base={base} page={PAGE_OF[section]} />
+      <SiteRenderer site={extra.site} data={{ ...r.data, media: extra.media, ticketTypes: extra.ticketTypes, ticketingEnabled: extra.ticketingEnabled }} base={base} page={PAGE_OF[section]} />
     </>
   );
 }

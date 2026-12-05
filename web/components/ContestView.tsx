@@ -107,7 +107,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
               <div className="experience-hero-actions">
                 <a className="experience-primary-action" href={route('/candidats')}>{canVote ? 'Découvrir les candidats' : 'Voir les candidats'} <span>↗</span></a>
                 <a className="experience-secondary-action" href={route('/classement')}>Voir le classement</a>
-                <TicketSheet slug={contest.slug} lang={lang} />
+                {contest.ticketingEnabled && <TicketSheet slug={contest.slug} lang={lang} />}
               </div>
             </div>
             <aside className="experience-hero-panel">

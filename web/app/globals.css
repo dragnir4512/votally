@@ -1531,3 +1531,48 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .contest-site-link { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 12px 10px; border-radius: 10px; text-decoration: none; color: #fff; background: linear-gradient(120deg, #17171b, #3a1d6e); }
 .contest-site-link b { display: block; font-size: .9rem; } .contest-site-link small { display: block; opacity: .75; font-size: .72rem; }
 .contest-site-link > span:last-child { margin-left: auto; }
+
+/* Phase 4 — billetterie : billets numériques, offres réservées, scanner */
+.ticket-type-row.is-unavailable { opacity: .62; }
+.ticket-type-reserved { font-style: normal; font-weight: 600; color: var(--primary); font-size: .8em; }
+.ticket-type-conditions { font-size: .8rem; color: var(--muted, #777); margin: 4px 0 0; }
+.ticket-type-copy small { display: block; }
+.ticket-access-code { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #e3e3e8; font-size: .85rem; }
+.ticket-access-code label { display: grid; gap: 6px; font-weight: 650; }
+.ticket-access-code small { display: block; margin-top: 6px; color: var(--muted, #777); }
+.digital-tickets { max-width: 820px; margin: 0 auto; padding: 32px 18px 60px; display: grid; gap: 18px; }
+.digital-tickets-head h1 { margin: 4px 0; font-size: clamp(1.5rem, 4vw, 2.2rem); }
+.digital-ticket-list { display: grid; gap: 16px; }
+.digital-ticket { display: grid; grid-template-columns: auto 1fr; gap: 20px; background: #fff; border: 1px solid #ececf0; border-radius: 18px; padding: 18px; box-shadow: 0 6px 24px rgba(0,0,0,.05); }
+.digital-ticket-qr { display: grid; place-items: center; }
+.digital-ticket-qr .ticket-qr { width: 200px; height: 200px; }
+.digital-ticket-void { width: 200px; height: 200px; display: grid; place-items: center; border: 2px dashed #ddd; border-radius: 12px; color: #888; font-weight: 700; text-align: center; padding: 12px; }
+.digital-ticket-body h2 { margin: 2px 0 10px; font-size: 1.25rem; }
+.digital-ticket-index { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted, #777); font-weight: 700; }
+.digital-ticket dl { display: grid; gap: 6px; margin: 0; font-size: .88rem; }
+.digital-ticket dl div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.digital-ticket dt { color: var(--muted, #777); }
+.digital-ticket dd { margin: 0; word-break: break-word; }
+.digital-ticket .mono { font-family: ui-monospace, monospace; font-size: .78rem; }
+@media (max-width: 600px) { .digital-ticket { grid-template-columns: 1fr; } .digital-ticket dl div { grid-template-columns: 1fr; gap: 0; } }
+.ticket-switch { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.ticket-switch.is-on { border-color: #bfe6cd; background: #f6fcf8; }
+.ticket-type-form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-bottom: 14px; }
+.ticket-type-form label { display: grid; gap: 5px; font-size: .82rem; font-weight: 650; }
+.ticket-type-form .wide { grid-column: 1 / -1; }
+.ticket-type-form input, .ticket-type-form textarea, .ticket-type-form select { font: inherit; padding: 9px 10px; border: 1px solid #dcdce2; border-radius: 9px; background: #fff; }
+.ticket-bars { display: grid; gap: 10px; }
+.ticket-bar { display: grid; gap: 4px; font-size: .85rem; }
+.ticket-bar-track { height: 8px; background: #f0f0f3; border-radius: 99px; overflow: hidden; }
+.ticket-bar-fill { height: 100%; background: var(--primary); }
+.ticket-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.ticket-table th, .ticket-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #f0f0f3; vertical-align: top; }
+.ticket-table th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #777); }
+.ticket-table-wrap { overflow-x: auto; }
+.ticket-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.ticket-filters input, .ticket-filters select { font: inherit; padding: 8px 10px; border: 1px solid #dcdce2; border-radius: 9px; }
+.ticket-scanner video { width: 100%; max-width: 420px; border-radius: 14px; background: #000; aspect-ratio: 1; object-fit: cover; }
+.ticket-scan-result { padding: 14px 16px; border-radius: 12px; font-weight: 650; margin-top: 12px; }
+.ticket-scan-result.ok { background: #eaf7ef; color: #167443; }
+.ticket-scan-result.ko { background: #fff1f0; color: #b42318; }
+.ticket-quantity[hidden] { display: none; }
