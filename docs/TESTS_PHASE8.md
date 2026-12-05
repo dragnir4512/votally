@@ -11,16 +11,17 @@ Règle suivie : rien n'est déclaré terminé sans avoir été exécuté. Ce qui
 | Aller-retour des migrations 032 → 024 puis `up` | voir CI (« Migration rollback round trip ») | ✅ schéma identique |
 | Invariants de la base | `psql -f db/tests/invariants.sql` | ✅ 34 contrôles |
 | API : typage | `npm --prefix api run typecheck` | ✅ |
-| API : tests (unitaires, intégration, API, base, sécurité, paiement, charge) | `npm --prefix api test` | ✅ 136 réussis, 1 ignoré (sandbox Mercy Pay réelle, lancée en CI) |
+| API : tests (unitaires, intégration, API, base, sécurité, paiement, charge) | `npm --prefix api test` | ✅ 137 réussis, 1 ignoré (sandbox Mercy Pay réelle, lancée en CI) |
 | Web : typage + tests | `npm --prefix web run typecheck && npm --prefix web test` | ✅ 76 réussis |
 | Web : build de production | `npm --prefix web run build` | ✅ |
 | Navigateur réel (Chromium), parcours et responsive | `node scripts/e2e/phase8-browser.mjs` | ✅ 19/19 |
+| Parcours complet par l'interface : inscription → connexion → mot de passe oublié → création → publication → votes → résultats | `RESET_LIMITS_DB=<base de dev> node scripts/e2e/parcours-complet.mjs` | ✅ 20/20 (captures : `phase8/parcours/`) |
 | Sauvegarde / restauration | `pg_dump` → `pg_restore` dans une base neuve | ✅ mêmes volumes, 32/32 migrations |
 | Dépendances de production | `npm audit --omit=dev` | API et racine : 0. Web : voir §5 |
 | Sandbox Mercy Pay réelle | CI GitHub (`MERCYPAY_SANDBOX_API_KEY`) | ✅ au vert sur la phase 6 (5/12, 18 h UTC). À relancer sur cette branche après envoi. |
 
 Avant la phase 8 : 113 tests API et 75 tests web. Ajouts : `api/test/scenarios-phase8.test.ts` (5),
-`security-phase8.test.ts` (14), `concurrency-phase8.test.ts` (4), un test web, le script navigateur.
+`security-phase8.test.ts` (15), `concurrency-phase8.test.ts` (4), un test web, le script navigateur.
 
 ## 2. Scénarios fonctionnels (8.1)
 
@@ -81,12 +82,34 @@ un double fidèle au contrat officiel, webhooks signés HMAC) et dans un **vrai 
    grille trop large, filtres). Corrigé ; champs du formulaire d'offre de billet contenus dans leur cellule.
 5. **CI** : l'aller-retour des migrations ignorait 031 et 032. Ajoutées.
 6. **Next.js** 15.5.28 → 15.5.29 (correctifs de sécurité de novembre 2026).
+7. **Limite de connexion trop stricte** (trouvé par le parcours complet). La limite « 5 connexions / 15 min » s'appliquait aussi,
+   par préfixe, à l'envoi et à la vérification du code : une connexion normale consommait 3 essais sur 5, et une faute de frappe
+   suivie d'une reconnexion bloquait l'utilisateur. Elle ne compte plus que la saisie du mot de passe ; l'envoi (3) et la
+   vérification du code (8) gardent leurs propres limites.
+8. **Fuite par le temps de réponse à la connexion** (revue de l'authentification). Pour un email inconnu, bcrypt rejetait aussitôt
+   le faux hachage (0 ms contre ~250 ms en production) : on pouvait savoir si un email ou un numéro est inscrit. Le hachage factice
+   est maintenant valide et au même coût ; test de non-régression ajouté.
+
+### Revue de l'authentification (parcours complet)
+
+Vérifié dans le navigateur, uniquement par l'interface : pages privées redirigées vers la connexion sans session ; mot de passe trop
+court bloqué ; mauvais code d'inscription refusé ; cookies de session et de renouvellement `httpOnly`, `SameSite=Lax` (et `Secure`
+en production), aucun jeton lisible par JavaScript ; déconnexion effective côté serveur (`/auth/me` → 401) ; mauvais mot de passe
+→ message neutre ; connexion en deux étapes (mot de passe puis code) ; liste des appareils connectés ; mot de passe oublié : l'ancien
+est refusé, le nouveau accepté, et **toutes les sessions ouvertes ailleurs sont fermées** ; délai de 60 s entre deux codes pour un
+même compte. Dans le code : codes à usage unique hachés, essais limités par code, jeton d'étape de connexion signé valable 5 min.
 
 ## 5. Points de vigilance restants (non bloquants, à décider)
 
 - `npm audit` signale encore Next.js 15.5.29 et la copie de PostCSS 8.4.31 embarquée par Next. Les avis Next de novembre 2026 sont
   corrigés en 15.5.29 d'après l'annonce officielle ; les avis PostCSS concernent le traitement de CSS non fiable au build, ce que
   VOTALLY ne fait pas. Le passage à Next 16 supprimerait l'alerte mais est une mise à jour majeure : à planifier séparément.
+- **Limites par adresse IP et réseaux mobiles partagés.** Les limites (5 connexions / 15 min, 5 inscriptions / heure) sont comptées
+  par adresse IP. Au Cameroun, beaucoup d'abonnés d'un même opérateur sortent par la même adresse : plusieurs organisateurs
+  pourraient se bloquer entre eux. Le vote public n'est pas concerné (pas de compte). À surveiller après le lancement ; si besoin,
+  compter aussi par compte visé. Sur Render, régler `TRUST_PROXY_HOPS` pour que l'API voie la vraie adresse du client.
+- L'inscription avec un email déjà utilisé répond « Cette valeur existe déjà » : cela révèle qu'un compte existe (choix courant,
+  limité à 5 essais par heure). À changer seulement si vous le souhaitez.
 - Un webhook authentique qui désigne un paiement inconnu répond `500` (Mercy Pay le renverra). Sans risque, mais bruyant dans les journaux.
 - `GET /public/ticket-orders/<référence>` renvoie les QR à quiconque connaît la référence (`TK-` + 128 bits aléatoires) : c'est le
   lien du billet. Ne jamais le publier.

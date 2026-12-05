@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, describe, expect, it } from 'vitest';
+import bcrypt from 'bcryptjs';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { pool, q } from '../src/db';
 
@@ -58,6 +59,18 @@ describe('Authentification et protection des endpoints', () => {
     const forged = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.';
     expect((await request(app).get('/contests').set('Cookie', `access_token=${forged}`)).status).toBe(401);
     expect((await request(app).get('/contests').set('Authorization', `Bearer ${forged}`)).status).toBe(401);
+  });
+
+  it('connexion : un compte inconnu coûte un vrai calcul bcrypt (pas de fuite par le temps de réponse)', async () => {
+    const spy = vi.spyOn(bcrypt, 'compare');
+    try {
+      const r = await request(app).post('/auth/login').send({ email: `inconnu-${rnd()}@test.cm`, password: 'Motdepasse1' });
+      expect(r.status).toBe(401);
+      expect(r.body.error.code).toBe('bad_credentials');
+      const hash = String(spy.mock.calls.at(-1)?.[1]);
+      expect(hash).toMatch(/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/);       // hachage bien formé : bcrypt fait tout le calcul
+      expect(bcrypt.getRounds(hash)).toBe(Number(process.env.BCRYPT_COST ?? 12));
+    } finally { spy.mockRestore(); }
   });
 
   it('un compte suspendu perd l’accès immédiatement', async () => {
