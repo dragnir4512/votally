@@ -1,6 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { ZodError } from 'zod';
 import { isProd } from './config.js';
+import { reportError } from './monitoring.js';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public code = 'error') { super(message); }
@@ -43,5 +44,6 @@ export function errorHandler(err: any, req: Request, res: Response, _next: NextF
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: { code: 'too_large', message: 'Fichier trop volumineux' } });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'bad_json', message: 'JSON invalide' } });
   console.error('[erreur]', req.method, req.path, err?.name ?? 'Error', err?.code ?? 'unknown');
+  reportError(err, { req });
   return res.status(500).json({ error: { code: 'internal', message: isProd ? 'Erreur interne' : String(err?.message ?? err) } });
 }

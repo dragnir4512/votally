@@ -1,5 +1,9 @@
 'use client';
-export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
+import { useEffect } from 'react';
+import { reportClientError } from '../lib/report-error';
+
+export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => { reportClientError(error); }, [error]);
   return (
     <main className="empty"><h1>Oups · Oops</h1>
       <p className="muted">Une erreur est survenue. Réessaie dans un instant. · Something went wrong. Please try again shortly.</p>
