@@ -24,8 +24,8 @@ export default function PayoutPanel({ payoutPhone }: { payoutPhone: string }) {
   const guard = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Erreur'); } finally { setBusy(false); } };
   const ask = () => guard(async () => { const r = await api<{ devCode?: string; challenge: string }>('/payouts/otp', { body: { amountXaf: amountN, channel } }); setDevCode(r.devCode ?? null); setChallenge(r.challenge); setStep('code'); });
   const confirm = () => guard(async () => {
-    const r = await api<{ payout: { status: string; netXaf: number } }>('/payouts', { body: { amountXaf: amountN, code, challenge } });
-    setDone(r.payout.status === 'failed' ? 'Le retrait a été refusé par l\'opérateur. Aucun montant n\'a été débité.' : r.payout.status === 'succeeded'
+    const r = await api<{ payout: { status: string; netXaf: number; failureReason?: string | null } }>('/payouts', { body: { amountXaf: amountN, code, challenge } });
+    setDone(r.payout.status === 'failed' ? `Le retrait a été refusé${r.payout.failureReason ? ` : ${r.payout.failureReason}` : '.'} Aucun montant n'a été débité.` : r.payout.status === 'succeeded'
       ? `${xaf(r.payout.netXaf)} envoyés sur ton compte Mobile Money.` : 'Retrait en cours de traitement : il apparaîtra dans l\'historique dès confirmation.');
     setStep('amount'); setAmount(''); setCode(''); await load();
   });

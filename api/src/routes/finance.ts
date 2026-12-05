@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ah, toCamel, uuidParam } from '../http.js';
 import { q } from '../db.js';
-import { isProd } from '../config.js';
+import { payoutMode } from '../providers.js';
 import { requireAuth } from '../security.js';
 import { TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
 import { needRole } from './contests.js';
@@ -42,9 +42,13 @@ async function rates() {
 }
 
 /** Disponibilité réelle des retraits : aucun fournisseur de décaissement n'est branché en production. */
-const payoutsInfo = () => isProd
-  ? { mode: 'unavailable' as const, message: 'Les retraits ne sont pas encore branchés sur l\'agrégateur. Le solde retirable est calculé, mais aucun retrait ne peut être envoyé pour le moment.' }
-  : { mode: 'simulation' as const, message: 'Environnement de développement : les retraits passent par le simulateur, aucun argent réel n\'est envoyé.' };
+const PAYOUT_MESSAGES = {
+  live: 'Les retraits partent par Mercy Pay vers votre compte Mobile Money. Mercy Pay retient 2 % du montant demandé ; le montant net vous est indiqué avant confirmation.',
+  sandbox: 'Mercy Pay en mode test (sandbox) : aucun argent réel n\'est envoyé. D\'après Mercy Pay, les retraits demandent une clé live : une demande peut être refusée ici.',
+  simulation: 'Environnement de développement : les retraits passent par le simulateur, aucun argent réel n\'est envoyé.',
+  unavailable: 'Les retraits ne sont pas disponibles : aucun agrégateur de décaissement n\'est configuré. Le solde retirable est calculé, mais aucun retrait ne peut être envoyé pour le moment.',
+} as const;
+const payoutsInfo = () => { const mode = payoutMode(); return { mode, message: PAYOUT_MESSAGES[mode] }; };
 
 financeRouter.get('/summary', ah(async (req, res) => {
   const uid = req.user!.id;

@@ -131,14 +131,30 @@ export const getPaymentProvider = (name: string) => providers[name];
 /** Fournisseur utilisé pour les paiements des votes. */
 export const defaultPaymentProvider = () => providers[config.PAYMENT_PROVIDER]!;
 
-/** Fournisseur utilisé pour les retraits des créateurs. */
-/** Aucun agrégateur de décaissement réel n'est intégré pour le moment.
- * En production, on échoue volontairement : le simulateur ne doit jamais
- * transformer un retrait en paiement comptabilisé.
+/**
+ * Fournisseur des retraits des créateurs.
+ *  - Production : Mercy Pay (clé live, seule autorisée en production) dès que PAYMENT_PROVIDER=mercypay
+ *    ou PAYOUT_PROVIDER=mercypay ; sinon aucun retrait n'est possible (le simulateur n'est jamais utilisé).
+ *  - Hors production : simulateur, sauf PAYOUT_PROVIDER=mercypay (tests sur double de l'API, essais sandbox).
  */
-export const defaultPayoutProvider = () => {
-  if (isProd) {
+export function payoutProviderName(): 'mercypay' | 'mock' | null {
+  if (config.PAYOUT_PROVIDER) return config.PAYOUT_PROVIDER === 'mock' && isProd ? null : config.PAYOUT_PROVIDER;
+  if (isProd) return config.PAYMENT_PROVIDER === 'mercypay' ? 'mercypay' : null;
+  return 'mock';
+}
+
+/** Mode des retraits, affiché honnêtement aux organisateurs. */
+export function payoutMode(): 'live' | 'sandbox' | 'simulation' | 'unavailable' {
+  const name = payoutProviderName();
+  if (!name) return 'unavailable';
+  if (name === 'mock') return 'simulation';
+  return config.MERCYPAY_API_KEY?.startsWith('mp_live_') ? 'live' : 'sandbox';
+}
+
+export const defaultPayoutProvider = (): PaymentProvider => {
+  const name = payoutProviderName();
+  if (!name) {
     throw new HttpError(503, 'Les retraits sont temporairement indisponibles : aucun fournisseur de décaissement réel n’est configuré.', 'payout_provider_unavailable');
   }
-  return mockProvider;
+  return providers[name]!;
 };

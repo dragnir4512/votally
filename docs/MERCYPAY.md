@@ -46,7 +46,7 @@ Rapprochement (payments/reconcile.ts, toutes les 3 min + `npm --prefix api run p
 - **Idempotence** : `Idempotency-Key = votally-<référence>`. Une commande ne peut produire qu'un paiement Mercy Pay, même en cas de nouvelle tentative ou de double clic. Côté VOTALLY, l'en-tête `Idempotency-Key` des commandes et l'index « un seul paiement réussi par commande » restent en place.
 - **Délais et erreurs** : création : délai de 15 s par appel (`MERCYPAY_TIMEOUT_MS`), puis 2 nouvelles tentatives avec la même clé sur erreur réseau, 429, 5xx ou `409 idempotency_key_in_use`. Vérification : budget court (2 × 4 s au plus) pour répondre au webhook dans les 10 s exigées ; au-delà, Mercy Pay renvoie l'événement, traité sans doublon. Une erreur à l'issue inconnue est dite « incertaine » : la commande n'est **pas** déclarée en échec, car la demande a pu atteindre le téléphone. Le client reçoit le code `504 provider_timeout`, puis le webhook ou le rapprochement tranche. Un refus net (4xx) clôt le paiement en échec.
 - **Vérification** : `GET /api/v1/payments/{id}`, toujours appelé côté serveur avant toute décision, que l'information vienne d'un webhook, du bouton « vérifier » ou du rapprochement.
-- **Webhook** : `POST /webhooks/payments/mercypay`. Il reçoit le corps brut, vérifie la signature et la fraîcheur, enregistre l'événement dans `webhook_events` (anti-rejeu par `evt_…`), puis fait la vérification serveur et la confirmation atomique en SQL. Les événements sans effet sur un encaissement (`payout.*`, `refund.*`…) sont journalisés et ignorés.
+- **Webhook** : `POST /webhooks/payments/mercypay`. Il reçoit le corps brut, vérifie la signature et la fraîcheur, enregistre l'événement dans `webhook_events` (anti-rejeu par `evt_…`), puis fait la vérification serveur et la confirmation atomique en SQL. Les événements de retrait (`payout.paid`, `payout.failed`, `payout.canceled`) suivent le même chemin (§7 bis). Les autres événements (`refund.*`…) sont journalisés et ignorés.
 - **Rapprochement** (équivalent du rattrapage par `GET /api/v1/events` recommandé par la doc, mais sans dépendre d'un événement) : toutes les 3 minutes, les paiements Mercy Pay encore `pending` depuis plus de 2 minutes (et de moins de 48 h) sont revérifiés. Le rapprochement rattache aussi un paiement à la création incertaine grâce à `votally_reference`. Les fenêtres de paiement (votes et billets) appellent aussi la vérification toutes les 15 s.
 - **Journalisation** : méthode, route, statut HTTP et `Request-Id` Mercy Pay. Rapprochements : prestataire, type, référence et statut. Jamais la clé, jamais le corps complet.
 
@@ -117,9 +117,38 @@ Webhook à déclarer dans le tableau de bord Mercy Pay (sandbox, puis live) : `h
 
 Limite : la sandbox ne peut pas joindre le runner CI. La livraison réelle d'un webhook par Mercy Pay se vérifie donc sur un environnement VOTALLY de test public, avec l'endpoint déclaré, ou avec la CLI officielle `mercy-pay/cli`, qui relaie les webhooks en local.
 
+## 7 bis. Retraits des organisateurs (branchés en phase 6)
+
+Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/api/payouts/get`, `/api/payouts/list`, webhooks de retrait) et contrat OpenAPI de la bibliothèque officielle.
+
+**Ce que dit Mercy Pay**
+- `POST /api/v1/payouts` : « Clé live seulement ». `Idempotency-Key` obligatoire, rejouable 24 h.
+- `amount` est débité **en totalité du solde Mercy Pay de VOTALLY**. Mercy Pay retient sa commission (`fee_amount`, 2 % de `amount`) et envoie `net_amount` au bénéficiaire.
+- Statuts : `requested`, `approved`, `processing`, `paid`, `failed`, `rejected`, `canceled` ; précision `status_detail` (`delayed`, `pending_processing`).
+- Solde marchand insuffisant : `422 validation_failed`, `param: amount`, « Solde disponible insuffisant pour ce montant. »
+
+**Ce que fait VOTALLY** (`api/src/providers/mercypay.ts`, `api/src/payouts.ts`, `api/src/routes/webhooks.ts`)
+| Étape | Comportement |
+|---|---|
+| Choix du fournisseur | Production : Mercy Pay dès que `PAYMENT_PROVIDER=mercypay` (clé live obligatoire en production). Hors production : simulateur, sauf `PAYOUT_PROVIDER=mercypay`. |
+| Avant l'envoi | KYC validé, code de confirmation, montant ≤ solde retirable et ≥ minimum. Commission annoncée : 2 % arrondi au FCFA supérieur. |
+| Envoi | `POST /payouts` : `amount` = montant demandé par l'organisateur, `destination` mobile money (`MTN_MOMO_CMR` / `ORANGE_CMR`, `237…`), `metadata.votally_payout_id`. Clé d'idempotence : `votally-payout-<id du retrait>`. |
+| Traçabilité | Colonnes ajoutées par la migration 030 : référence `po_…`, statut brut et précision Mercy Pay, code d'échec, commission et net réellement appliqués, date de la dernière vérification, nombre d'envois. Les montants Mercy Pay et la référence ne changent plus une fois connus. |
+| Correspondance des statuts | `requested` / `approved` / `processing` → en cours ; `paid` → réussi ; `failed` / `rejected` / `canceled` → échec. |
+| Réussi | `complete_payout` : organisateur débité du montant demandé, une seule écriture (clé `payout:<id>`), avec le net et la commission réellement appliqués par Mercy Pay. |
+| Échec, solde Mercy Pay insuffisant, refus | Retrait en échec avec motif clair, aucune écriture : l'organisateur retrouve son solde. |
+| Issue incertaine | Réseau, délai, 5xx, 409, 429 : rien n'est conclu, la somme reste réservée. La tâche de fond cherche le retrait chez Mercy Pay par sa référence VOTALLY (`GET /payouts`) avant tout renvoi, puis renvoie avec la même clé s'il n'existe pas. |
+| Webhook | Signature et fraîcheur vérifiées, anti-rejeu par `evt_…`, rattachement par `po_…` ou par la référence VOTALLY, puis relecture `GET /payouts/{id}` : le contenu du webhook ne décide jamais. |
+| Contrôles | Identifiant, environnement (sandbox/live), devise, montant, rattachement et cohérence commission + net = montant. Toute incohérence bloque et reste journalisée. |
+
+**Tests**
+- `api/test/mercypay-payouts.test.ts` (Mercy Pay simulé, fidèle au contrat) : succès, échec, annulation, doublon (idempotence), solde Mercy Pay insuffisant, solde retirable, réponse perdue, réseau coupé, webhook reçu avant la réponse, webhook rejoué, mal signé, au contenu non confirmé, environnement incohérent.
+- Sandbox réelle (`mercypay-sandbox.e2e.test.ts`) : un essai de retrait constate le comportement réel de la sandbox. Soit un refus net (clé live seulement), traité comme un échec sans rien créer ; soit un retrait sandbox relu et rejoué avec la même clé. Le résultat est écrit dans le journal de la CI.
+
+**Reste à vérifier en production** : le **premier retrait réel** avec la clé live (petit montant vers un numéro de l'équipe), puis la réception du webhook `payout.paid` sur l'URL publique. À vérifier aussi : le solde Mercy Pay de VOTALLY doit couvrir les retraits, et l'arrondi réel de la commission de 2 % (enregistré tel quel, écart possible d'1 FCFA avec l'estimation).
+
 ## 7. Hors périmètre de cette phase (documenté, non simulé)
 
 - **Remboursements effectifs** : l'API existe (§1). Les remboursements restent signalés (`needs_refund`) et comptabilisés par l'administration comme avant. L'appel `POST /payments/{id}/refunds` sera branché dans une étape dédiée.
-- **Retraits des créateurs** : l'API `payouts` existe. `disburse` reste désactivé et le simulateur reste interdit en production, comme avant.
 - **Carte bancaire** : non proposée dans l'interface (mobile money uniquement, comme avant). Il faudrait passer par une session de paiement hébergée (`checkout_sessions`).
 - **Frais affichés** : `FEE_RATE_BPS` reste une estimation configurable. `POST /fees/quote` pourrait la remplacer.

@@ -33,7 +33,7 @@ Les modules possibles d'un type sont ceux qui existent dans le code : participan
 | Solde retirable | `creator_withdrawable_xaf` : événements clos depuis le délai de sécurité, non gelés, moins les retraits en cours |
 | Historique | vue `payment_transactions`, filtrée par nature (votes ou billets), paginée |
 
-**Retraits** : en production, aucun fournisseur de décaissement n'est branché (Mercy Pay les permet avec une clé live, intégration à faire). L'API renvoie `payouts.mode = 'unavailable'` et l'écran le dit, sans bouton de retrait. Hors production, le simulateur existant est annoncé comme tel.
+**Retraits** : branchés sur Mercy Pay (voir `docs/MERCYPAY.md` §7 bis, migration 030). L'API renvoie `payouts.mode` : `live` en production avec la clé live, `sandbox` avec une clé de test, `simulation` pour le simulateur hors production, `unavailable` si aucun agrégateur n'est configuré (aucun bouton de retrait dans ce cas). Le montant « reçu » affiché est celui réellement envoyé par Mercy Pay (commission de 2 %). L'administration (module Retraits) montre la référence `po_…`, le statut Mercy Pay, le code d'échec et le nombre d'envois.
 
 **Statistiques** (`GET /contests/:id/stats`) : volumes uniquement (votes payants / gratuits par jour, votants distincts, billets vendus par jour et par offre, entrées contrôlées, votes par catégorie). Aucun montant : ils sont dans Paiements.
 
@@ -66,7 +66,7 @@ Matrice des rôles (`api/src/permissions.ts`) : `super_admin` a tout ; `finance`
 
 ## 5. Limites connues
 
-- Retraits réels non branchés (voir §2).
+- Retraits : branchés sur Mercy Pay ; le premier retrait réel en production reste à vérifier (voir `docs/MERCYPAY.md` §7 bis).
 - Pas de schéma de formulaire par type (les champs du formulaire restent communs) ; programme, galerie et jury n'existent pas encore comme rubriques.
 - Le taux de commission billets reste fixé dans le code et la base (5 %), celui des votes dans `platform_settings` (8 %) ; aucun des deux n'est modifiable depuis l'administration.
 - Correction au passage : les cellules numériques des tableaux (`.num`) s'affichaient comme des pastilles flottantes ; elles sont maintenant alignées à droite dans leur colonne.

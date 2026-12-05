@@ -6,6 +6,7 @@ import {
   type ProviderStatus,
   type ProviderVerification,
   type ParsedWebhook,
+  type PayoutResult,
 } from './types.js';
 
 /**
@@ -114,7 +115,8 @@ async function call(method: 'GET' | 'POST', path: string, body?: JsonObject, ide
       const err = isObject(data.error) ? data.error : {};
       const code = str(err.code) ?? str(err.type) ?? 'unknown';
       const message = (str(err.message) ?? 'Erreur retournée par Mercy Pay').slice(0, 240);
-      throw new PaymentProviderError(`Mercy Pay : HTTP ${response.status} ${code} — ${message}`, false, { status: response.status, code, requestId });
+      throw new PaymentProviderError(`Mercy Pay : HTTP ${response.status} ${code} — ${message}`, false,
+        { status: response.status, code, requestId, message, param: str(err.param) });
     }
     return data;
   }
@@ -185,8 +187,120 @@ export function verifyMercyPaySignature(rawBody: Buffer, header: string | undefi
   });
 }
 
+// ---------------------------------------------------------------------------------------------
+// Retraits (payouts) — documentation officielle : docs.mercy-pay.com/api/payouts/create,
+// /api/payouts/get, /api/payouts/list et les webhooks payout.paid / payout.failed / payout.canceled.
+//  - POST /api/v1/payouts : « Clé live seulement ». Idempotency-Key obligatoire (rejouable 24 h).
+//    `amount` est débité EN TOTALITÉ du solde Mercy Pay de VOTALLY ; Mercy Pay retient sa commission
+//    (`fee_amount`, 2 % de `amount`) et envoie `net_amount` au bénéficiaire.
+//  - 422 validation_failed (param amount) : « Solde disponible insuffisant pour ce montant. »
+//  - GET /api/v1/payouts/{id} : état du retrait ; GET /api/v1/payouts : liste filtrable par date.
+// ---------------------------------------------------------------------------------------------
+
+/** Commission Mercy Pay sur un retrait : 2 % du montant (documentation officielle). */
+export const MERCYPAY_PAYOUT_FEE_BPS = 200;
+
+/** Clé d'idempotence stable par retrait VOTALLY : renvoyer la demande ne crée jamais un second retrait. */
+export const mercyPayPayoutIdempotencyKey = (payoutId: string) => `votally-payout-${payoutId}`;
+
+/** Statuts de l'objet Payout (enum du contrat officiel) traduits pour VOTALLY. */
+const PAYOUT_STATUS_MAP: Record<string, PayoutResult['status']> = {
+  requested: 'processing',
+  approved: 'processing',
+  processing: 'processing',
+  paid: 'succeeded',
+  failed: 'failed',
+  rejected: 'failed',
+  canceled: 'failed',
+};
+
+const intOrUndefined = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : undefined);
+
+function payoutOf(data: JsonObject): JsonObject {
+  const payout = isObject(data.data) ? data.data : undefined;
+  if (!payout || payout.object !== 'payout') throw new PaymentProviderError('Mercy Pay : objet retrait absent de la réponse.', false);
+  return payout;
+}
+
+/**
+ * Lit un objet Payout Mercy Pay avec tous les contrôles : identifiant, environnement, devise, montant,
+ * rattachement au retrait VOTALLY (métadonnées) et cohérence commission + net = montant.
+ */
+export function readMercyPayout(payout: JsonObject, expected: { payoutId: string; amountXaf?: number; providerReference?: string | null }): PayoutResult {
+  const id = str(payout.id);
+  if (!id || !/^po_[A-Za-z0-9]+$/.test(id)) throw new PaymentProviderError('Mercy Pay : identifiant de retrait invalide.', false);
+  if (expected.providerReference && id !== expected.providerReference) throw new PaymentProviderError('Mercy Pay : identifiant de retrait incohérent.', false);
+  if (typeof payout.livemode !== 'boolean' || payout.livemode !== mercyPayLivemode()) {
+    throw new PaymentProviderError('Mercy Pay : environnement du retrait (sandbox/production) incohérent avec la clé.', false);
+  }
+  const metadata = isObject(payout.metadata) ? payout.metadata : {};
+  if (str(metadata.votally_payout_id) !== expected.payoutId) throw new PaymentProviderError('Mercy Pay : retrait non rattaché à ce retrait VOTALLY.', false);
+  if (str(payout.currency)?.toUpperCase() !== 'XAF') throw new PaymentProviderError('Mercy Pay : devise du retrait inattendue.', false);
+  const amount = intOrUndefined(payout.amount);
+  if (amount === undefined || (expected.amountXaf !== undefined && amount !== expected.amountXaf)) {
+    throw new PaymentProviderError('Mercy Pay : montant du retrait incohérent.', false);
+  }
+  const fee = intOrUndefined(payout.fee_amount);
+  const net = intOrUndefined(payout.net_amount);
+  const amountsKnown = fee !== undefined && net !== undefined;
+  if (amountsKnown && (fee < 0 || net < 1 || fee + net !== amount)) throw new PaymentProviderError('Mercy Pay : commission et montant net du retrait incohérents.', false);
+
+  const rawStatus = str(payout.status)?.toLowerCase();
+  const status = rawStatus ? PAYOUT_STATUS_MAP[rawStatus] : undefined;
+  if (!status) throw new PaymentProviderError(`Mercy Pay : statut de retrait inconnu (${rawStatus ?? 'absent'}).`, false);
+  const failureCode = str(payout.failure_code);
+  return {
+    status,
+    providerReference: id,
+    providerStatus: rawStatus,
+    statusDetail: str(payout.status_detail) ?? null,
+    failureCode,
+    reason: status === 'failed'
+      ? (str(payout.failure_reason) ?? (rawStatus === 'canceled' ? 'Retrait annulé chez Mercy Pay' : rawStatus === 'rejected' ? 'Retrait refusé par Mercy Pay' : failureCode ?? 'Retrait échoué'))
+      : undefined,
+    ...(amountsKnown ? { providerFeeXaf: fee, providerNetXaf: net } : {}),
+  };
+}
+
+/** Erreurs de création définitives : aucun retrait n'a été créé chez Mercy Pay, rien n'est débité. */
+const DEFINITIVE_PAYOUT_ERRORS = new Set([400, 401, 403, 404, 422]);
+
+function definitiveFailure(error: PaymentProviderError): PayoutResult {
+  const { status, code, message, param } = error.detail;
+  let reason: string;
+  if (status === 422 && (param === 'amount' || /solde/i.test(message ?? ''))) {
+    reason = 'Solde Mercy Pay de VOTALLY insuffisant pour ce retrait. Votre solde n’a pas été débité ; réessayez plus tard.';
+  } else if (status === 403 && code === 'live_mode_requires_kyc') {
+    reason = 'Le compte Mercy Pay de VOTALLY n’est pas encore autorisé à envoyer des retraits réels.';
+  } else if (status === 422) {
+    reason = `Retrait refusé par Mercy Pay : ${message ?? 'données invalides'}`;
+  } else {
+    reason = `Retrait refusé par Mercy Pay (${code ?? `HTTP ${status}`}).`;
+  }
+  return { status: 'failed', reason: reason.slice(0, 300), failureCode: code, providerStatus: undefined };
+}
+
+/** Recherche d'un retrait par sa référence VOTALLY (métadonnées), après une création à l'issue incertaine. */
+async function findMercyPayoutByMetadata(payoutId: string, since: Date): Promise<JsonObject | undefined> {
+  const from = Math.floor(since.getTime() / 1000) - 600;           // marge de 10 minutes sur l'horloge
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const qs = new URLSearchParams({ 'created[gte]': String(from), limit: '100', ...(cursor ? { starting_after: cursor } : {}) });
+    const list = await call('GET', `/payouts?${qs}`, undefined, undefined, { retries: 1, timeoutMs: Math.min(config.MERCYPAY_TIMEOUT_MS, 8000) });
+    const items = Array.isArray(list.data) ? list.data : [];
+    const hit = items.find((p) => isObject(p) && isObject(p.metadata) && p.metadata.votally_payout_id === payoutId);
+    if (hit) return hit as JsonObject;
+    cursor = str(list.next_cursor);
+    if (!list.has_more || !cursor) return undefined;
+  }
+  // Trop de retraits à parcourir : on ne conclut pas à l'absence (un renvoi pourrait doubler le retrait).
+  throw new PaymentProviderError('Mercy Pay : recherche du retrait non concluante.', true);
+}
+
 /** Événements qui concernent l'issue d'un encaissement ; les autres sont journalisés et ignorés. */
 const PAYMENT_EVENTS = new Set(['payment.succeeded', 'payment.failed']);
+/** Événements de retrait (documentation officielle des webhooks). */
+const PAYOUT_EVENTS = new Set(['payout.paid', 'payout.failed', 'payout.canceled']);
 
 export const mercyPayProvider: PaymentProvider = {
   name: 'mercypay',
@@ -262,6 +376,13 @@ export const mercyPayProvider: PaymentProvider = {
     if (!eventId || !eventId.startsWith('evt_') || !type || !isObject(body?.data)) {
       throw new PaymentProviderError('Format de webhook Mercy Pay invalide.', false);
     }
+    if (PAYOUT_EVENTS.has(type)) {
+      const payoutId = str(body.data.id);
+      if (body.data.object !== 'payout' || !payoutId || !/^po_[A-Za-z0-9]+$/.test(payoutId)) throw new PaymentProviderError('Webhook Mercy Pay sans retrait.', false);
+      const metadata = isObject(body.data.metadata) ? body.data.metadata : {};
+      // L'issue n'est jamais lue dans le webhook : elle est relue chez Mercy Pay (GET /payouts/{id}).
+      return { eventId, type, providerReference: null, payoutReference: payoutId, merchantPayoutId: str(metadata.votally_payout_id) };
+    }
     if (!PAYMENT_EVENTS.has(type)) return { eventId, type, providerReference: null };
     const paymentId = str(body.data.id);
     if (body.data.object !== 'payment' || !paymentId) throw new PaymentProviderError('Webhook Mercy Pay sans paiement.', false);
@@ -272,16 +393,46 @@ export const mercyPayProvider: PaymentProvider = {
   },
 
   estimatePayoutFee(amountXaf: number): number {
-    return Math.max(100, Math.ceil(amountXaf / 100));
+    // 2 % du montant d'après la documentation ; arrondi supérieur pour ne jamais promettre plus que reçu.
+    return Math.ceil((amountXaf * MERCYPAY_PAYOUT_FEE_BPS) / 10_000);
   },
 
-  async disburse() {
-    // L'API des retraits existe (POST /api/v1/payouts) mais n'est pas encore branchée : voir docs/MERCYPAY.md.
-    throw new PaymentProviderError('Les retraits Mercy Pay ne sont pas encore activés dans VOTALLY.', false);
+  async disburse({ reference, amountXaf, method, phone, name }) {
+    if (!Number.isSafeInteger(amountXaf) || amountXaf < 1) throw new PaymentProviderError('Montant de retrait invalide pour Mercy Pay.', false);
+    const provider = OPERATORS[method as keyof typeof OPERATORS];
+    if (!provider) throw new PaymentProviderError('Opérateur de retrait non pris en charge.', false);
+    const digits = (phone ?? '').replace(/\D/g, '');
+    if (!/^237\d{9}$/.test(digits)) throw new PaymentProviderError('Numéro Mobile Money camerounais requis (237XXXXXXXXX).', false);
+
+    let data: JsonObject;
+    try {
+      data = await call('POST', '/payouts', {
+        amount: amountXaf,                       // débité en totalité du solde Mercy Pay de VOTALLY
+        currency: 'XAF',
+        destination: { type: 'mobile_money', country: COUNTRY, provider, phone: digits },
+        metadata: { votally_payout_id: reference, votally_type: 'payout', ...(name ? { votally_account_name: name.slice(0, 120) } : {}) },
+      }, mercyPayPayoutIdempotencyKey(reference));
+    } catch (error) {
+      if (error instanceof PaymentProviderError && !error.ambiguous && DEFINITIVE_PAYOUT_ERRORS.has(error.detail.status ?? 0)) {
+        console.warn('[mercypay] retrait refusé à la création', reference, error.detail.status, error.detail.code ?? '-');
+        return definitiveFailure(error);
+      }
+      // Réseau, délai, 5xx, 409, 429 : on ne sait pas si le retrait existe. Rien n'est conclu.
+      throw error instanceof PaymentProviderError ? new PaymentProviderError(error.message, true, error.detail) : error;
+    }
+    return readMercyPayout(payoutOf(data), { payoutId: reference, amountXaf });
   },
 
-  async verifyPayout() {
-    return { status: 'unknown' as const };
+  async verifyPayout(reference, known = {}) {
+    if (known.providerReference) {
+      if (!/^po_[A-Za-z0-9]+$/.test(known.providerReference)) throw new PaymentProviderError('Mercy Pay : référence de retrait invalide.', false);
+      const data = await call('GET', `/payouts/${encodeURIComponent(known.providerReference)}`, undefined, undefined,
+        { retries: 1, timeoutMs: Math.min(config.MERCYPAY_TIMEOUT_MS, 4000) });
+      return readMercyPayout(payoutOf(data), { payoutId: reference, providerReference: known.providerReference, amountXaf: known.amountXaf });
+    }
+    // Création à l'issue incertaine : on cherche le retrait par sa référence VOTALLY avant tout renvoi.
+    const found = await findMercyPayoutByMetadata(reference, known.requestedAt ?? new Date(Date.now() - 48 * 3600_000));
+    return found ? readMercyPayout(found, { payoutId: reference, amountXaf: known.amountXaf }) : { status: 'unknown' as const };
   },
 };
 

@@ -249,7 +249,10 @@ describe('Phase 6 — administration : transactions, commissions, litiges, modé
     const c = (await fin.agent.get('/admin/commissions').expect(200)).body;
     expect(c.rates).toEqual({ voteBps: 800, ticketBps: 500 });
     const mine = c.events.find((e: any) => e.id === ev.id);
-    expect(mine).toMatchObject({ votesXaf: 80, ticketsXaf: 100 });
+    // La liste ne garde que les 20 événements les plus rémunérateurs : sur une base de test déjà remplie,
+    // celui-ci peut en sortir ; on vérifie alors qu'il en sort à juste titre.
+    if (mine || c.events.length < 20) expect(mine).toMatchObject({ votesXaf: 80, ticketsXaf: 100 });
+    else expect(c.events.every((e: any) => e.votesXaf + e.ticketsXaf >= 180)).toBe(true);
     expect(c.totals.votesXaf).toBeGreaterThanOrEqual(80);
   });
 

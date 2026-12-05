@@ -210,7 +210,9 @@ adminRouter.post('/votes/:id/invalidate', perm('finance.manage'), ah(async (req,
 // ---------- Retraits à surveiller ----------
 adminRouter.get('/payouts', perm('finance.read'), ah(async (_req, res) => {
   const r = await q(
-    `SELECT p.id, p.amount_xaf, p.fee_xaf, p.net_xaf, p.method, p.status, p.failure_reason, p.requested_at, u.full_name, u.email
+    `SELECT p.id, p.amount_xaf, p.fee_xaf, p.net_xaf, p.method, p.status, p.failure_reason, p.requested_at, u.full_name, u.email,
+            p.provider, p.provider_reference, p.provider_status, p.provider_status_detail, p.provider_failure_code, p.provider_net_xaf,
+            p.dispatch_attempts, p.provider_checked_at
        FROM payouts p JOIN users u ON u.id = p.user_id
       WHERE p.status IN ('requested','processing','failed') ORDER BY p.requested_at DESC LIMIT 100`);
   res.json({ items: r.rows.map((x) => toCamel(x)) });

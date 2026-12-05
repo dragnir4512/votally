@@ -150,7 +150,7 @@ accountRouter.get('/me/balance', ah(async (req, res) => {
 }));
 
 accountRouter.get('/payouts', ah(async (req, res) => {
-  const r = await q(`SELECT id, amount_xaf, fee_xaf, net_xaf, method, destination_phone_masked, status, failure_reason, requested_at, completed_at
+  const r = await q(`SELECT id, amount_xaf, fee_xaf, net_xaf, provider_net_xaf, provider_status, method, destination_phone_masked, status, failure_reason, requested_at, completed_at
                        FROM payouts WHERE user_id = $1 ORDER BY requested_at DESC LIMIT 50`, [req.user!.id]);
   res.json({ payouts: r.rows.map((x) => toCamel(x)) });
 }));
@@ -206,5 +206,9 @@ accountRouter.post('/payouts', ah(async (req, res) => {
      VALUES ($1,$2,$3,$4,$5,$6,$7, now()) RETURNING id`,
     [req.user!.id, k.id, b.amountXaf, fee, b.amountXaf - fee, k.payout_method, k.payout_phone.slice(0, 4) + '** *** *' + k.payout_phone.slice(-2)])).rows[0]);
   const status = await dispatchPayout(po.id);
-  res.status(201).json({ payout: { id: po.id, status, amountXaf: b.amountXaf, feeXaf: fee, netXaf: b.amountXaf - fee } });
+  const after = (await q(`SELECT failure_reason, provider_fee_xaf, provider_net_xaf FROM payouts WHERE id = $1`, [po.id])).rows[0];
+  res.status(201).json({ payout: { id: po.id, status, amountXaf: b.amountXaf,
+    // Montants réellement appliqués par l'agrégateur s'il les a communiqués (arrondi possible d'1 FCFA), sinon ceux annoncés.
+    feeXaf: after?.provider_fee_xaf ?? fee, netXaf: after?.provider_net_xaf ?? b.amountXaf - fee,
+    failureReason: status === 'failed' ? after?.failure_reason ?? null : null } });
 }));

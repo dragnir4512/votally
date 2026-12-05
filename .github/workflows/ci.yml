@@ -62,6 +62,7 @@ jobs:
         run: |
           schema() { docker exec "$(docker ps -q --filter ancestor=postgres:16)" pg_dump --schema-only -U votally votally_test | grep -Ev '^.(un)?restrict'; }
           schema > /tmp/schema-up.sql
+          node scripts/migrate.js down 030
           node scripts/migrate.js down 029
           node scripts/migrate.js down 028
           node scripts/migrate.js down 027

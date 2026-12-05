@@ -105,7 +105,10 @@ function Payouts() {
   return (
     <section><div className="tablewrap"><table className="table"><thead><tr><th>Date</th><th>Créateur</th><th>Montant</th><th>Statut</th><th>Détail</th></tr></thead>
       <tbody>{items?.length === 0 && <tr><td colSpan={5} className="muted">Aucun retrait en cours ou échoué.</td></tr>}
-        {items?.map((p) => <tr key={p.id}><td>{dateTime(p.requestedAt)}</td><td>{p.fullName ?? p.email}</td><td>{xaf(p.amountXaf)} (reçu {xaf(p.netXaf)})</td><td>{p.status}</td><td className="small">{p.failureReason}</td></tr>)}</tbody></table></div></section>
+        {items?.map((p) => <tr key={p.id}><td>{dateTime(p.requestedAt)}</td><td>{p.fullName ?? p.email}</td><td>{xaf(p.amountXaf)} (reçu {xaf(p.netXaf)})</td><td>{p.status}</td>
+          <td className="small">{p.provider && <div>{p.provider}{p.providerReference && <> · <code>{p.providerReference}</code></>}{p.providerStatus && <> · {p.providerStatus}{p.providerStatusDetail ? ` (${p.providerStatusDetail})` : ''}</>}</div>}
+            {p.failureReason}{p.providerFailureCode && <> <code>{p.providerFailureCode}</code></>}
+            {p.dispatchAttempts > 1 && <div className="muted">{p.dispatchAttempts} envois (même clé d’idempotence)</div>}</td></tr>)}</tbody></table></div></section>
   );
 }
 

@@ -40,7 +40,7 @@ export interface Dashboard {
 export interface Pack { id: string; label: string | null; votesCount: number; priceXaf: number }
 export interface Balance { totalXaf: number; withdrawableXaf: number; inFlightXaf: number; lockedXaf: number; minPayoutXaf: number; delayHours: number; kycStatus: string }
 export interface Kyc { id: string; type: 'individual' | 'organization'; legalName: string; idDocumentType: string; payoutMethod: 'mtn_momo' | 'orange_money'; payoutPhoneMasked: string; payoutAccountName: string; status: 'pending' | 'approved' | 'rejected'; rejectionReason: string | null; submittedAt: string }
-export interface PayoutRow { id: string; amountXaf: number; feeXaf: number; netXaf: number; status: 'requested' | 'processing' | 'succeeded' | 'failed' | 'cancelled'; failureReason: string | null; requestedAt: string; destinationPhoneMasked: string }
+export interface PayoutRow { id: string; amountXaf: number; feeXaf: number; netXaf: number; status: 'requested' | 'processing' | 'succeeded' | 'failed' | 'cancelled'; failureReason: string | null; requestedAt: string; destinationPhoneMasked: string; providerNetXaf?: number | null; providerStatus?: string | null }
 export interface Member { id: string; role: Role; status: 'invited' | 'active'; fullName: string | null; email: string | null }
 
 export const STATUS_LABEL: Record<Status, string> = { draft: 'Brouillon', active: 'En cours', paused: 'En pause', closed: 'Terminé', archived: 'Archivé' };

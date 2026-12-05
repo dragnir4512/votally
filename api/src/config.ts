@@ -16,6 +16,10 @@ const schema = z.object({
   // Frais de transaction estimés (points de base) affichés au votant. 250 = 2,5 %. À remplacer par le barème réel de l'agrégateur.
   FEE_RATE_BPS: z.coerce.number().int().min(0).max(1000).default(250),
   PAYMENT_PROVIDER: z.enum(['mock', 'mercypay']).default('mock'),
+  // Retraits des organisateurs. Par défaut : Mercy Pay en production quand PAYMENT_PROVIDER=mercypay
+  // (clé live obligatoire), simulateur hors production. `mercypay` hors production : tests contre un
+  // double de l'API ou essais sandbox (Mercy Pay indique que les retraits demandent une clé live).
+  PAYOUT_PROVIDER: z.preprocess((v) => v === '' ? undefined : v, z.enum(['mock', 'mercypay']).optional()),
   SMS_PROVIDER: z.enum(['console', 'smspro']).default('console'),
   SMSPRO_API_BASE_URL: z.string().url().default('https://v2.smspro.cm'),
   SMSPRO_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
@@ -91,9 +95,12 @@ const schema = z.object({
   if (data.NODE_ENV === 'production' && data.SMS_PROVIDER !== 'smspro') {
     ctx.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'En production, SMS_PROVIDER=smspro est obligatoire' });
   }
-  if (data.PAYMENT_PROVIDER === 'mercypay') {
+  if (data.NODE_ENV === 'production' && data.PAYOUT_PROVIDER === 'mock') {
+    ctx.addIssue({ code: 'custom', path: ['PAYOUT_PROVIDER'], message: 'PAYOUT_PROVIDER=mock est interdit en production' });
+  }
+  if (data.PAYMENT_PROVIDER === 'mercypay' || data.PAYOUT_PROVIDER === 'mercypay') {
     for (const key of ['MERCYPAY_API_KEY', 'MERCYPAY_WEBHOOK_SECRET'] as const) {
-      if (!data[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} est obligatoire lorsque PAYMENT_PROVIDER=mercypay` });
+      if (!data[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} est obligatoire lorsque Mercy Pay est utilisé (paiements ou retraits)` });
     }
     const live = data.MERCYPAY_API_KEY?.startsWith('mp_live_');
     // Garde-fous : jamais d'argent réel hors production, jamais de sandbox en production.

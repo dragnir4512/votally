@@ -9,7 +9,7 @@ interface Summary {
   revenue: Revenue;
   commissions: { votesXaf: number; ticketsXaf: number; totalXaf: number; rates: Rates };
   balances: { totalXaf: number; availableXaf: number; withdrawableXaf: number; inFlightXaf: number; frozenXaf: number; awaitingClosureXaf: number; minPayoutXaf: number; delayHours: number; kycStatus: string };
-  payouts: { mode: 'unavailable' | 'simulation'; message: string };
+  payouts: { mode: 'live' | 'sandbox' | 'simulation' | 'unavailable'; message: string };
   events: { id: string; name: string; status: Status; frozen: boolean; voteNetXaf: number; ticketNetXaf: number; voteCommissionXaf: number; ticketCommissionXaf: number; balanceXaf: number }[];
 }
 
@@ -66,7 +66,7 @@ export default function MesFinances() {
         <p className="muted small">Minimum : {xaf(b.minPayoutXaf)}. Une confirmation par code est demandée à chaque retrait.</p>
         <div className="tablewrap"><table className="table"><thead><tr><th>Date</th><th className="num">Montant</th><th className="num">Reçu</th><th>Destination</th><th>Statut</th></tr></thead>
           <tbody>{payouts?.length === 0 && <tr><td colSpan={5} className="muted">Aucun retrait.</td></tr>}
-            {payouts?.map((p) => <tr key={p.id}><td>{dateTime(p.requestedAt)}</td><td className="num">{xaf(p.amountXaf)}</td><td className="num">{xaf(p.netXaf)}</td><td>{p.destinationPhoneMasked}</td><td>{PAYOUT_STATUS[p.status] ?? p.status}{p.failureReason && <div className="small muted">{p.failureReason}</div>}</td></tr>)}</tbody></table></div>
+            {payouts?.map((p) => <tr key={p.id}><td>{dateTime(p.requestedAt)}</td><td className="num">{xaf(p.amountXaf)}</td><td className="num">{xaf(p.providerNetXaf ?? p.netXaf)}</td><td>{p.destinationPhoneMasked}</td><td>{PAYOUT_STATUS[p.status] ?? p.status}{p.failureReason && <div className="small muted">{p.failureReason}</div>}</td></tr>)}</tbody></table></div>
       </section>
     </div>
   );

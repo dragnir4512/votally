@@ -144,4 +144,32 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
     const tickets = await q('SELECT count(*)::int AS n FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE o.reference = $1', [ref]);
     expect(tickets.rows[0].n).toBe(1);
   }, WAIT_MS + 60_000);
+
+  /**
+   * Retraits : la documentation indique « Clé live seulement ». Ce test constate le comportement réel de la
+   * sandbox sans rien supposer : soit un refus net (aucun retrait créé, traité comme un échec définitif,
+   * jamais comme une issue incertaine), soit un retrait sandbox cohérent que l'on relit par GET /payouts/{id}.
+   * Le résultat est écrit dans le journal de la CI.
+   */
+  it('retrait sandbox : refus net (clé live seulement) ou retrait cohérent et relu', async () => {
+    const { mercyPayProvider } = await import('../src/providers/mercypay');
+    const n = numbers.find((x) => x.applies_to === 'payout' && (x.provider === 'MTN_MOMO_CMR' || x.provider === 'ORANGE_CMR'))
+      ?? numbers.find((x) => x.provider === 'MTN_MOMO_CMR');
+    expect(n, 'aucun numéro de test sandbox pour le Cameroun').toBeDefined();
+    const reference = crypto.randomUUID();
+    const r = await mercyPayProvider.disburse({ reference, amountXaf: 500, netXaf: 490, method: n!.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo',
+      phone: n!.phone, name: 'SANDBOX VOTALLY' });
+    console.info('[sandbox retrait]', JSON.stringify({ outcome: n!.outcome, applies_to: n!.applies_to, ...r }));
+    if (r.status === 'failed' && !r.providerReference) {
+      expect(r.reason).toBeTruthy();                       // refus à la création : rien n'a été créé
+      return;
+    }
+    expect(r.providerReference).toMatch(/^po_/);
+    const again = await mercyPayProvider.disburse({ reference, amountXaf: 500, netXaf: 490, method: n!.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo',
+      phone: n!.phone, name: 'SANDBOX VOTALLY' });
+    expect(again.providerReference).toBe(r.providerReference);          // idempotence réelle
+    const v = await mercyPayProvider.verifyPayout(reference, { providerReference: r.providerReference, amountXaf: 500 });
+    expect(v.status).not.toBe('unknown');
+    console.info('[sandbox retrait relu]', JSON.stringify(v));
+  }, 60_000);
 });

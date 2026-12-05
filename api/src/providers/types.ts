@@ -23,6 +23,24 @@ export interface ParsedWebhook {
   /** null : événement reçu et journalisé, mais sans effet sur un encaissement. */
   providerReference: string | null;
   merchantReference?: string;
+  /** Événement de retrait (payout.*) : identifiant du retrait chez l'agrégateur (po_…). */
+  payoutReference?: string;
+  /** Identifiant VOTALLY du retrait, tel que gardé dans les métadonnées de l'agrégateur. */
+  merchantPayoutId?: string;
+}
+
+/** Issue d'un retrait telle que lue chez l'agrégateur (création ou vérification). */
+export interface PayoutResult {
+  status: 'succeeded' | 'processing' | 'failed';
+  providerReference?: string;
+  reason?: string;
+  /** Statut brut de l'agrégateur (ex. Mercy Pay : requested, approved, processing, paid, failed, rejected, canceled). */
+  providerStatus?: string;
+  statusDetail?: string | null;
+  failureCode?: string;
+  /** Commission et montant net réellement appliqués par l'agrégateur, s'il les communique. */
+  providerFeeXaf?: number;
+  providerNetXaf?: number;
 }
 
 /**
@@ -30,7 +48,7 @@ export interface ParsedWebhook {
  * il ne faut alors PAS conclure à un échec, mais laisser le rapprochement trancher.
  */
 export class PaymentProviderError extends Error {
-  constructor(message: string, readonly ambiguous: boolean, readonly detail: { status?: number; code?: string; requestId?: string } = {}) {
+  constructor(message: string, readonly ambiguous: boolean, readonly detail: { status?: number; code?: string; requestId?: string; message?: string; param?: string } = {}) {
     super(message);
     this.name = 'PaymentProviderError';
   }
@@ -62,8 +80,14 @@ export interface PaymentProvider {
 
   // ---- Retraits des créateurs (décaissement vers Mobile Money) ----
   estimatePayoutFee(amountXaf: number): number;
-  /** `reference` (identifiant du retrait chez nous) sert de clé d'idempotence côté agrégateur. */
-  disburse(i: { reference: string; amountXaf: number; method: 'mtn_momo' | 'orange_money'; phone: string; name: string }):
-    Promise<{ providerReference: string; status: 'succeeded' | 'processing' | 'failed'; reason?: string }>;
-  verifyPayout(reference: string): Promise<{ status: 'succeeded' | 'processing' | 'failed' | 'unknown'; providerReference?: string; reason?: string }>;
+  /**
+   * `reference` (identifiant du retrait chez nous) sert de clé d'idempotence côté agrégateur.
+   * `amountXaf` : montant brut débité du solde de l'organisateur ; `netXaf` : montant annoncé au bénéficiaire.
+   * Lève une PaymentProviderError `ambiguous` si l'on ne sait pas si le retrait a été créé.
+   */
+  disburse(i: { reference: string; amountXaf: number; netXaf: number; method: 'mtn_momo' | 'orange_money'; phone: string; name: string }):
+    Promise<PayoutResult>;
+  /** `unknown` : l'agrégateur ne connaît pas ce retrait (jamais créé), il peut être envoyé (même clé). */
+  verifyPayout(reference: string, known?: { providerReference?: string | null; requestedAt?: Date; amountXaf?: number }):
+    Promise<PayoutResult | { status: 'unknown' }>;
 }
