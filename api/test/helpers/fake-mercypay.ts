@@ -6,7 +6,7 @@ import { createHmac, randomBytes } from 'node:crypto';
  * GET /api/v1/payments/{id}. Il remplace `fetch` pour la seule base Mercy Pay ; tout le reste passe.
  * Il ne sert qu'aux tests automatiques : les tests réels passent par la sandbox (mercypay-sandbox.e2e.test.ts).
  */
-export type FakeFailure = 'network' | 'timeout' | 500 | 429 | 422;
+export type FakeFailure = 'network' | 'timeout' | 500 | 429 | 422 | 'in_use';
 
 export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; webhookSecret: string; livemode?: boolean }) {
   const payments = new Map<string, any>();
@@ -31,6 +31,7 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
     const failure = failures.shift();
     if (failure === 'network') throw new TypeError('fetch failed');
     if (failure === 'timeout') { const e = new Error('The operation was aborted due to timeout'); e.name = 'TimeoutError'; throw e; }
+    if (failure === 'in_use') return json(409, { error: { type: 'idempotency_error', code: 'idempotency_key_in_use', message: 'Requête en cours', param: null } });
     if (typeof failure === 'number') return error(failure, failure === 429 ? 'rate_limited' : failure === 422 ? 'validation_failed' : 'api_error', 'Erreur simulée');
 
     if (headers.get('authorization') !== `Bearer ${opts.apiKey}`) return error(401, 'invalid_api_key', 'Clé API invalide');

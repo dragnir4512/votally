@@ -149,6 +149,11 @@ describe('Mercy Pay — service de paiement', () => {
     expect(err).toBeInstanceOf(PaymentProviderError);
     expect(err.ambiguous).toBe(true);
 
+    // 409 idempotency_key_in_use (doc officielle « Idempotence ») : on patiente et on renvoie, même clé.
+    fake.failNext('in_use');
+    const inUse = await mercyPayProvider.initiate({ reference: 'VT-UNIT8', amountXaf: 300, method: 'mtn_momo', phone: '237670000000' });
+    expect(inUse.providerReference).toMatch(/^pay_/);
+
     fake.failNext(422);
     const refused = await mercyPayProvider.initiate({ reference: 'VT-UNIT7', amountXaf: 300, method: 'mtn_momo', phone: '237670000000' }).catch((e) => e);
     expect(refused.ambiguous).toBe(false);

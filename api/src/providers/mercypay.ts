@@ -64,10 +64,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Appel HTTP vers Mercy Pay avec délai d'expiration, nouvelles tentatives bornées et journalisation
  * sans donnée sensible (jamais la clé, jamais le corps complet : méthode, route, statut, Request-Id).
  */
-async function call(method: 'GET' | 'POST', path: string, body?: JsonObject, idempotencyKey?: string): Promise<JsonObject> {
+async function call(method: 'GET' | 'POST', path: string, body?: JsonObject, idempotencyKey?: string,
+  o: { retries?: number; timeoutMs?: number } = {}): Promise<JsonObject> {
   const url = `${config.MERCYPAY_API_BASE_URL.replace(/\/$/, '')}${API_PREFIX}${path}`;
+  const retries = o.retries ?? MAX_RETRIES;
   let lastError: PaymentProviderError | undefined;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) await sleep(config.MERCYPAY_RETRY_BASE_MS * 2 ** (attempt - 1));
     let response: Response;
     try {
@@ -80,7 +82,7 @@ async function call(method: 'GET' | 'POST', path: string, body?: JsonObject, ide
           ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(config.MERCYPAY_TIMEOUT_MS),
+        signal: AbortSignal.timeout(o.timeoutMs ?? config.MERCYPAY_TIMEOUT_MS),
       });
     } catch (error) {
       const timeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
@@ -97,6 +99,12 @@ async function call(method: 'GET' | 'POST', path: string, body?: JsonObject, ide
 
     if (response.status === 429 || response.status >= 500) {
       lastError = new PaymentProviderError(`Mercy Pay : HTTP ${response.status} (${method} ${path}).`, true, { status: response.status, requestId });
+      continue;
+    }
+    // Même clé encore en cours de traitement chez Mercy Pay : « patientez quelques secondes et renvoyez ».
+    const errorCode = isObject(data) && isObject(data.error) ? str(data.error.code) : undefined;
+    if (response.status === 409 && errorCode === 'idempotency_key_in_use') {
+      lastError = new PaymentProviderError(`Mercy Pay : requête identique encore en cours (${method} ${path}).`, true, { status: 409, code: errorCode, requestId });
       continue;
     }
     if (!isObject(data)) {
@@ -237,7 +245,10 @@ export const mercyPayProvider: PaymentProvider = {
 
   async verify(providerReference: string) {
     if (!/^pay_[A-Za-z0-9]+$/.test(providerReference)) throw new PaymentProviderError('Mercy Pay : référence de paiement invalide.', false);
-    const data = await call('GET', `/payments/${encodeURIComponent(providerReference)}`);
+    // Appelé pendant un webhook : Mercy Pay n'attend que 10 s une réponse 2xx, d'où un budget court
+    // (2 × 4 s au plus). Au-delà, Mercy Pay renvoie l'événement, traité sans doublon.
+    const data = await call('GET', `/payments/${encodeURIComponent(providerReference)}`, undefined, undefined,
+      { retries: 1, timeoutMs: Math.min(config.MERCYPAY_TIMEOUT_MS, 4000) });
     return readMercyPayment(paymentOf(data), providerReference);
   },
 
