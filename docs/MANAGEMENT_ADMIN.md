@@ -33,7 +33,7 @@ Les modules possibles d'un type sont ceux qui existent dans le code : participan
 | Solde retirable | `creator_withdrawable_xaf` : événements clos depuis le délai de sécurité, non gelés, moins les retraits en cours |
 | Historique | vue `payment_transactions`, filtrée par nature (votes ou billets), paginée |
 
-**Retraits** : branchés sur Mercy Pay (voir `docs/MERCYPAY.md` §7 bis, migration 030). L'API renvoie `payouts.mode` : `live` en production avec la clé live, `sandbox` avec une clé de test, `simulation` pour le simulateur hors production, `unavailable` si aucun agrégateur n'est configuré (aucun bouton de retrait dans ce cas). Le montant « reçu » affiché est celui réellement envoyé par Mercy Pay (commission de 2 %). L'administration (module Retraits) montre la référence `po_…`, le statut Mercy Pay, le code d'échec et le nombre d'envois.
+**Retraits** : branchés sur Mercy Pay (voir `docs/MERCYPAY.md` §7 bis, migration 030). L'API renvoie `payouts.mode` : `live` en production avec la clé live, `sandbox` avec une clé de test, `simulation` pour le simulateur hors production, `unavailable` si aucun agrégateur n'est configuré (aucun bouton de retrait dans ce cas). Le montant « reçu » affiché est celui réellement envoyé par Mercy Pay (commission annoncée : 2,3 %, constatée en sandbox). L'administration (module Retraits) montre la référence `po_…`, le statut Mercy Pay, le code d'échec et le nombre d'envois.
 
 **Statistiques** (`GET /contests/:id/stats`) : volumes uniquement (votes payants / gratuits par jour, votants distincts, billets vendus par jour et par offre, entrées contrôlées, votes par catégorie). Aucun montant : ils sont dans Paiements.
 

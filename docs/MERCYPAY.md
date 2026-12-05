@@ -123,7 +123,14 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 
 **Ce que dit Mercy Pay**
 - `POST /api/v1/payouts` : « Clé live seulement ». `Idempotency-Key` obligatoire, rejouable 24 h.
-- `amount` est débité **en totalité du solde Mercy Pay de VOTALLY**. Mercy Pay retient sa commission (`fee_amount`, 2 % de `amount`) et envoie `net_amount` au bénéficiaire.
+- `amount` est débité **en totalité du solde Mercy Pay de VOTALLY**. Mercy Pay retient sa commission (`fee_amount`, « 2 % de `amount` ») et envoie `net_amount` au bénéficiaire.
+
+**Ce que la sandbox fait réellement** (CI du 5/12/2026, journal « [sandbox retrait] »)
+- Elle **accepte** les retraits avec une clé `mp_sandbox_…`, malgré la mention « clé live seulement ».
+- Numéros de test « retrait » officiels pour le Cameroun : MTN et Orange, tous deux à issue « échec ». Le retrait est créé (`processing`), puis passe à `failed` avec le code `recipient_not_found`. Il n'existe pas de numéro de test « retrait réussi ».
+- Idempotence : renvoyer avec la même clé redonne le même `po_…`.
+- Solde sandbox épuisé : vrai refus `422 validation_failed`, traité comme un échec net, sans retrait créé.
+- Commission : environ **2,3 %, arrondie à l'inférieur**, et non 2 %. Observé : 100 → 2, 200 → 4, 300 → 6, 400 → 9, 500 → 11, 700 → 16, 1 000 → 23 FCFA. VOTALLY annonce donc 2,3 % arrondi au supérieur (`MERCYPAY_PAYOUT_FEE_BPS=230`) : l'organisateur ne reçoit jamais moins qu'annoncé. La commission réellement appliquée est enregistrée et c'est elle qui est comptabilisée.
 - Statuts : `requested`, `approved`, `processing`, `paid`, `failed`, `rejected`, `canceled` ; précision `status_detail` (`delayed`, `pending_processing`).
 - Solde marchand insuffisant : `422 validation_failed`, `param: amount`, « Solde disponible insuffisant pour ce montant. »
 
@@ -131,7 +138,7 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 | Étape | Comportement |
 |---|---|
 | Choix du fournisseur | Production : Mercy Pay dès que `PAYMENT_PROVIDER=mercypay` (clé live obligatoire en production). Hors production : simulateur, sauf `PAYOUT_PROVIDER=mercypay`. |
-| Avant l'envoi | KYC validé, code de confirmation, montant ≤ solde retirable et ≥ minimum. Commission annoncée : 2 % arrondi au FCFA supérieur. |
+| Avant l'envoi | KYC validé, code de confirmation, montant ≤ solde retirable et ≥ minimum. Commission annoncée : `MERCYPAY_PAYOUT_FEE_BPS` (2,3 %) arrondie au FCFA supérieur. |
 | Envoi | `POST /payouts` : `amount` = montant demandé par l'organisateur, `destination` mobile money (`MTN_MOMO_CMR` / `ORANGE_CMR`, `237…`), `metadata.votally_payout_id`. Clé d'idempotence : `votally-payout-<id du retrait>`. |
 | Traçabilité | Colonnes ajoutées par la migration 030 : référence `po_…`, statut brut et précision Mercy Pay, code d'échec, commission et net réellement appliqués, date de la dernière vérification, nombre d'envois. Les montants Mercy Pay et la référence ne changent plus une fois connus. |
 | Correspondance des statuts | `requested` / `approved` / `processing` → en cours ; `paid` → réussi ; `failed` / `rejected` / `canceled` → échec. |
@@ -143,9 +150,13 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 
 **Tests**
 - `api/test/mercypay-payouts.test.ts` (Mercy Pay simulé, fidèle au contrat) : succès, échec, annulation, doublon (idempotence), solde Mercy Pay insuffisant, solde retirable, réponse perdue, réseau coupé, webhook reçu avant la réponse, webhook rejoué, mal signé, au contenu non confirmé, environnement incohérent.
-- Sandbox réelle (`mercypay-sandbox.e2e.test.ts`) : un essai de retrait constate le comportement réel de la sandbox. Soit un refus net (clé live seulement), traité comme un échec sans rien créer ; soit un retrait sandbox relu et rejoué avec la même clé. Le résultat est écrit dans le journal de la CI.
+- Sandbox réelle (`mercypay-sandbox.e2e.test.ts`, au vert en CI) : pour chaque numéro de test « retrait », création, renvoi avec la même clé (même `po_…`), suivi par `GET /payouts/{id}` jusqu'à l'échec annoncé, gestion du refus « solde insuffisant », relevé de la commission par montant.
 
-**Reste à vérifier en production** : le **premier retrait réel** avec la clé live (petit montant vers un numéro de l'équipe), puis la réception du webhook `payout.paid` sur l'URL publique. À vérifier aussi : le solde Mercy Pay de VOTALLY doit couvrir les retraits, et l'arrondi réel de la commission de 2 % (enregistré tel quel, écart possible d'1 FCFA avec l'estimation).
+**Reste à vérifier en production**
+- Le **premier retrait réel réussi** avec la clé live : petit montant vers un numéro de l'équipe. La sandbox n'a pas de numéro « retrait réussi », donc le chemin `paid` n'a été testé que sur le double de test.
+- La réception du webhook `payout.paid` sur l'URL publique.
+- Le taux de commission réel en production (2 % annoncés, 2,3 % en sandbox), à confirmer auprès de Mercy Pay. Il s'ajuste avec `MERCYPAY_PAYOUT_FEE_BPS`.
+- Le solde Mercy Pay de VOTALLY doit couvrir les retraits. Sinon, le retrait échoue proprement (« solde Mercy Pay de VOTALLY insuffisant ») et l'organisateur garde son solde.
 
 ## 7. Hors périmètre de cette phase (documenté, non simulé)
 
