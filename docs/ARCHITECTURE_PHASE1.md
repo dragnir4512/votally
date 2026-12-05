@@ -514,11 +514,11 @@ Chaque lot est livrable seul, testé, et sans effet visible pour les concours ex
 
 ---
 
-## 7. Questions à trancher
+## 7. Décisions (validées par Dorcas le 5 décembre 2026)
 
-1. **Nom de la table** : garder `contests` en base (recommandé, §3.1) ou renommer en `events` ?
-2. **Plusieurs sessions de vote par événement dès la phase 2**, ou une seule session dans un premier temps (le modèle le permet, l'interface peut attendre) ?
-3. **Vidéos** : liens externes uniquement (recommandé) ou hébergement chez VOTALLY ?
-4. ~~Publication séparée de l'ouverture des votes~~ — **décidé (Dorcas, 5/12/2026) : oui.** Un organisateur peut publier son site et lancer les votes plus tard.
-5. **Commission par type** : votes 8 %, billets 5 % aujourd'hui. Faut-il des taux différents selon le type d'événement (ex. associatif) ? Le modèle peut le porter dans `event_types` si oui.
-6. **Création de types par l'administration** : interface d'administration pour créer un type (schéma de formulaire) dès la phase 2, ou types gérés par migration pour commencer ?
+1. **Nom de la table** : on garde `contests` en base, avec une vue `events` (§3.1).
+2. **Sessions de vote** : le modèle en permet plusieurs (`voting_sessions`), mais l'interface n'en gère qu'une au départ, la session principale. L'interface multi-sessions viendra plus tard sans changement de schéma.
+3. **Vidéos** : liens externes uniquement (YouTube, Facebook, TikTok…), pas d'hébergement chez VOTALLY.
+4. **Publication et ouverture des votes séparées** : un organisateur peut publier son site et lancer les votes plus tard (§2.5).
+5. **Commission** : mêmes taux pour tous les types d'événements, soit 8 % sur les votes et 5 % sur les billets. Aucun taux par type dans `event_types` pour l'instant.
+6. **Nouveaux types d'événements** : ajoutés par migration par l'équipe technique pour commencer. Une interface d'administration viendra plus tard.
