@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { ah, HttpError, toCamel, uuidParam } from '../http.js';
 import { q, withTx } from '../db.js';
@@ -88,6 +89,11 @@ authRouter.post('/resend-code', ah(async (req, res) => {
   res.json({ message: genericRecoveryMessage, ...(isProd ? {} : { devCode: code }) });
 }));
 
+// Un hachage factice MAIS valide, au même coût que les vrais : sans lui, bcrypt rejetait aussitôt le faux
+// hachage (0 ms contre ~250 ms), ce qui révélait par le temps de réponse si un email ou un numéro est inscrit.
+let dummyHash: Promise<string> | undefined;
+const dummyPasswordHash = () => (dummyHash ??= bcrypt.hash(randomBytes(16).toString('hex'), config.BCRYPT_COST));
+
 authRouter.post('/login', ah(async (req, res) => {
   const body = identifier.safeExtend({ password: z.string().min(1) }).parse(req.body);
   const target = body.email ?? normalizePhone(body.phone!);
@@ -95,7 +101,7 @@ authRouter.post('/login', ah(async (req, res) => {
     ? 'SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL'
     : 'SELECT * FROM users WHERE phone = $1 AND deleted_at IS NULL', [target]);
   const user = r.rows[0];
-  const ok = await bcrypt.compare(body.password, user?.password_hash ?? '$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali');
+  const ok = await bcrypt.compare(body.password, user?.password_hash ?? await dummyPasswordHash());
   const targetHash = hashTarget(target).toString('hex');
   if (!user || !ok) {
     recordAuthEvent(null, 'system', 'auth.login_failed', targetHash);

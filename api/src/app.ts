@@ -91,7 +91,10 @@ export function createApp() {
 
   // Les limites sont différenciées selon le coût et le risque de chaque opération.
   app.use('/auth', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
-  app.use('/auth/login', limiter(5, 15 * 60_000, 'auth-login'));
+  // `app.use` filtre par préfixe : sans ce garde, /auth/login/send-code et /auth/login/verify consommaient aussi
+  // le quota du mot de passe (une connexion normale en utilisait 3 sur 5). On ne compte ici que POST /auth/login.
+  const loginLimiter = limiter(5, 15 * 60_000, 'auth-login');
+  app.use('/auth/login', (req, res, next) => (req.path === '/' ? loginLimiter(req, res, next) : next()));
   app.use('/auth/login/send-code', limiter(3, 15 * 60_000, 'auth-login-send-code'));
   app.use('/auth/login/verify', limiter(8, 15 * 60_000, 'auth-login-verify'));
   app.use('/auth/register', limiter(5, 60 * 60_000, 'auth-register'));

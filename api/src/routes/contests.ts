@@ -398,16 +398,17 @@ contestsRouter.post('/:id/members/invite', ah(async (req, res) => {
   await needRole(req, id, ['owner']);
   const b = z.object({ role: z.enum(['manager', 'viewer']) }).parse(req.body);
   const token = randomToken();
-  await q(`INSERT INTO contest_members (contest_id, role, status, invite_token_hash, invited_by, invite_expires_at)
-           VALUES ($1, $2, 'invited', $3, $4, now() + interval '7 days')`, [id, b.role, sha256(token), req.user!.id]);
+  // withTx : l'auteur est renseigné dans le journal d'audit (migration 032).
+  await withTx(req.user!.id, (c) => c.query(`INSERT INTO contest_members (contest_id, role, status, invite_token_hash, invited_by, invite_expires_at)
+           VALUES ($1, $2, 'invited', $3, $4, now() + interval '7 days')`, [id, b.role, sha256(token), req.user!.id]));
   res.status(201).json({ inviteToken: token, expiresInDays: 7 });    // à partager par lien (WhatsApp, email) ; seul le haché est conservé
 }));
 
 contestsRouter.post('/invitations/accept', ah(async (req, res) => {
   const { token } = z.object({ token: z.string().min(10) }).parse(req.body);
-  const r = await q(
+  const r = await withTx(req.user!.id, (c) => c.query(
     `UPDATE contest_members SET user_id = $2, status = 'active', accepted_at = now(), invite_token_hash = NULL
-      WHERE invite_token_hash = $1 AND status = 'invited' AND invite_expires_at > now() RETURNING contest_id, role`, [sha256(token), req.user!.id]);
+      WHERE invite_token_hash = $1 AND status = 'invited' AND invite_expires_at > now() RETURNING contest_id, role`, [sha256(token), req.user!.id]));
   if (!r.rows[0]) throw new HttpError(400, 'Invitation invalide ou expirée', 'invalid_invitation');
   res.json(toCamel(r.rows[0]));
 }));
@@ -424,10 +425,10 @@ contestsRouter.patch('/:id/members/:mid', ah(async (req, res) => {
   const id = uuidParam(req, 'id'); const mid = uuidParam(req, 'mid');
   await needRole(req, id, ['owner']);
   const { role } = z.object({ role: z.enum(['manager', 'viewer']) }).parse(req.body);
-  const r = await q(`UPDATE contest_members
+  const r = await withTx(req.user!.id, (c) => c.query(`UPDATE contest_members
     SET role = $3
     WHERE id = $2 AND contest_id = $1 AND role <> 'owner' AND status IN ('active', 'invited')
-    RETURNING id, role, status`, [id, mid, role]);
+    RETURNING id, role, status`, [id, mid, role]));
   if (!r.rows[0]) throw new HttpError(404, 'Membre ou invitation introuvable', 'member_not_found');
   res.json({ member: toCamel(r.rows[0]) });
 }));
@@ -435,8 +436,8 @@ contestsRouter.patch('/:id/members/:mid', ah(async (req, res) => {
 contestsRouter.delete('/:id/members/:mid', ah(async (req, res) => {
   const id = uuidParam(req, 'id'); const mid = uuidParam(req, 'mid');
   await needRole(req, id, ['owner']);
-  const r = await q(`UPDATE contest_members SET status = 'revoked', revoked_at = now(), invite_token_hash = NULL
-                      WHERE id = $2 AND contest_id = $1 AND role <> 'owner' RETURNING id`, [id, mid]);
+  const r = await withTx(req.user!.id, (c) => c.query(`UPDATE contest_members SET status = 'revoked', revoked_at = now(), invite_token_hash = NULL
+                      WHERE id = $2 AND contest_id = $1 AND role <> 'owner' RETURNING id`, [id, mid]));
   if (!r.rows[0]) throw new HttpError(404, 'Membre introuvable', 'not_found');
   res.status(204).end();
 }));

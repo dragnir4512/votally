@@ -81,7 +81,9 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   const priceText = contest.voteType === 'free' ? 'Vote gratuit' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote`;
   const navTargets = site.sections.filter((s) => ['about', 'schedule', 'participants', 'categories', 'ranking', 'results', 'tickets', 'gallery', 'videos', 'faq', 'contact', 'partners'].includes(s.kind));
   const navLabel = (s: Section) => s.content.eyebrow && s.content.eyebrow.length < 22 ? s.content.eyebrow : ({ about: 'À propos', schedule: 'Programme', participants: s.content.title && s.content.title.length < 22 ? s.content.title : 'Participants', categories: 'Catégories', ranking: 'Classement', results: 'Résultats', tickets: 'Billets', gallery: 'Galerie', videos: 'Vidéos', faq: 'FAQ', contact: 'Contact', partners: 'Partenaires' } as Record<string, string>)[s.kind] ?? s.kind;
-  const ctaTarget = site.nav.ctaTarget ?? (data.ticketTypes.length && !site.sections.some((s) => s.kind === 'participants') ? 'tickets' : 'vote');
+  // Un lien « Billets » n'est proposé que si le site a réellement une section Billets où acheter (sinon : bouton sans effet).
+  const canBuyTickets = data.ticketTypes.length > 0 && site.sections.some((s) => s.kind === 'tickets');
+  const ctaTarget = site.nav.ctaTarget ?? (canBuyTickets && !site.sections.some((s) => s.kind === 'participants') ? 'tickets' : 'vote');
   const ctaLabel = site.nav.ctaLabel || (ctaTarget === 'tickets' ? 'Billets' : ctaTarget === 'ranking' ? 'Classement' : 'Voter');
 
   // Sections affichées selon la page (les anciennes adresses /candidats, /classement, /reglement, /a-propos restent valides)
@@ -134,7 +136,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
                 {sub && <p className="vs-lead">{sub}</p>}
                 <div className="vs-actions">
                   <a className="vs-btn vs-btn-main" href={href(c.ctaHref, 'vote')}>{c.ctaLabel || (closed ? 'Voir les résultats' : upcoming ? `Découvrir les ${kindWord}` : 'Voter maintenant')}<span aria-hidden> →</span></a>
-                  {show.secondary !== false && <a className="vs-btn vs-btn-ghost" href={href(c.secondaryHref, data.ticketTypes.length ? 'tickets' : 'ranking')}>{c.secondaryLabel || (data.ticketTypes.length ? 'Acheter un billet' : 'Classement')}</a>}
+                  {show.secondary !== false && <a className="vs-btn vs-btn-ghost" href={href(c.secondaryHref, canBuyTickets ? 'tickets' : 'ranking')}>{c.secondaryLabel || (canBuyTickets ? 'Acheter un billet' : 'Classement')}</a>}
                 </div>
               </div>
               {(s.layout === 'split' || s.layout === 'editorial') && (

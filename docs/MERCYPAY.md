@@ -163,3 +163,37 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 - **Remboursements effectifs** : l'API existe (§1). Les remboursements restent signalés (`needs_refund`) et comptabilisés par l'administration comme avant. L'appel `POST /payments/{id}/refunds` sera branché dans une étape dédiée.
 - **Carte bancaire** : non proposée dans l'interface (mobile money uniquement, comme avant). Il faudrait passer par une session de paiement hébergée (`checkout_sessions`).
 - **Frais affichés** : `FEE_RATE_BPS` reste une estimation configurable. `POST /fees/quote` pourrait la remplacer.
+
+## 8. Configuration pas à pas (préproduction, puis production)
+
+Ces étapes se font dans le tableau de bord Mercy Pay et dans le `.env` de l'API. Aucune clé ne va dans `web/`.
+
+**A. Préproduction (sandbox)**
+1. Tableau de bord Mercy Pay, environnement **sandbox**, section des clés API : créer une clé `mp_sandbox_…`.
+2. Section des webhooks : ajouter un endpoint `https://<api-de-preproduction>/webhooks/payments/mercypay`,
+   événements `payment.succeeded`, `payment.failed`, `payout.paid`, `payout.failed`, `payout.canceled`. Copier le secret `whsec_…`.
+3. `.env` de l'API : `NODE_ENV=development` (ou une préproduction non `production`), `PAYMENT_PROVIDER=mercypay`,
+   `MERCYPAY_API_KEY=mp_sandbox_…`, `MERCYPAY_WEBHOOK_SECRET=whsec_…`. Redémarrer l'API.
+4. Vérifier : un vote payant avec un numéro de test « succès » de la documentation Mercy Pay doit passer `confirmed` ;
+   le tableau de bord Mercy Pay doit montrer le webhook livré avec la réponse `200`.
+5. CI : les secrets GitHub `MERCYPAY_SANDBOX_API_KEY` (et facultativement `MERCYPAY_SANDBOX_WEBHOOK_SECRET`) activent les tests
+   sandbox réels ; onglet Actions → « VOTALLY CI » → Run workflow sur la branche voulue.
+
+**B. Production (argent réel — à faire avec l'accord explicite de la responsable du projet)**
+1. Environnement **live** : créer la clé `mp_live_…` et un **nouvel** endpoint webhook `https://api.votally.com/webhooks/payments/mercypay`
+   (mêmes événements) ; copier son secret.
+2. `.env` de production : `NODE_ENV=production`, `PAYMENT_PROVIDER=mercypay`, `PAYOUT_PROVIDER=` (vide),
+   `MERCYPAY_API_KEY=mp_live_…`, `MERCYPAY_WEBHOOK_SECRET=whsec_…`, `FEE_RATE_BPS` et `MERCYPAY_PAYOUT_FEE_BPS` alignés sur le
+   barème du contrat. L'API refuse de démarrer avec une clé sandbox en production, et avec une clé live ailleurs.
+3. Vérifier qu'aucun paiement Notch Pay n'est encore en attente (requête du §5).
+4. Premier encaissement réel : vote de 100 FCFA sur un événement de test → `confirmed`, webhook livré (`200`), ligne dans
+   `/admin/transactions`, écriture `CLEARING:mercypay` équilibrée.
+5. **Premier retrait réel** : petit montant vers un numéro de l'équipe, événement clos depuis le délai de sécurité.
+   Relever la commission réellement prélevée et ajuster `MERCYPAY_PAYOUT_FEE_BPS`. Ce chemin (`paid`) n'a jamais pu être vérifié en sandbox.
+6. Faire tourner les secrets si l'un d'eux a été partagé par un canal non chiffré.
+
+**En cas de problème**
+- Webhook refusé (`401`, journal « [webhook] signature refusée ») : secret erroné ou horloge du serveur décalée de plus de 5 minutes.
+- Paiement resté « en attente » : le rapprochement automatique le re-vérifie toutes les 3 minutes ; à la main :
+  `POST /public/orders/<référence>/verify` ou `npm --prefix api run payments:reconcile`.
+- Retrait en échec « solde Mercy Pay de VOTALLY insuffisant » : approvisionner le compte marchand ; l'organisateur garde son solde.

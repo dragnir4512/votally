@@ -87,6 +87,38 @@ async function insertSections(db: Queryable, contestId: string, stage: Stage, se
   }
 }
 
+/**
+ * Phase 8 : la billetterie vient d'être ouverte sur un mini-site déjà créé sans section « Billets »
+ * (site personnalisé AVANT la création des offres). Sans cette section, le bouton « Acheter un billet »
+ * ne menait nulle part et aucun achat n'était possible depuis le site publié.
+ * On ajoute une section « Billets » — avant le bloc « Partager » ou le pied de page — dans le brouillon
+ * et dans la version publiée, UNIQUEMENT si l'organisateur n'en a aucune (même masquée) : un choix
+ * explicite de masquer la billetterie sur son site est respecté. Le brouillon change de version pour
+ * qu'un éditeur ouvert dans un autre onglet ne l'écrase pas sans le savoir.
+ */
+export async function ensureTicketsSection(db: Queryable, contestId: string): Promise<Stage[]> {
+  const w = (await db.query('SELECT published_version FROM event_websites WHERE contest_id = $1 FOR UPDATE', [contestId])).rows[0];
+  if (!w) return [];                       // pas encore de mini-site : le premier brouillon inclura la billetterie
+  const added: Stage[] = [];
+  for (const stage of ['draft', 'published'] as Stage[]) {
+    if (stage === 'published' && w.published_version == null) continue;
+    const rows = (await db.query('SELECT key, kind, position FROM website_sections WHERE contest_id = $1 AND stage = $2 ORDER BY position', [contestId, stage])).rows;
+    if (!rows.length || rows.some((r) => r.kind === 'tickets')) continue;
+    const before = rows.find((r) => r.kind === 'cta') ?? rows.find((r) => r.kind === 'contact') ?? rows.find((r) => r.kind === 'footer');
+    const position = before ? before.position : rows.at(-1).position + 1;
+    if (position > 999) continue;
+    const keys = new Set(rows.map((r) => r.key));
+    let key = 'billetterie';
+    for (let i = 2; keys.has(key); i++) key = `billetterie-${i}`;
+    await db.query('UPDATE website_sections SET position = position + 1 WHERE contest_id = $1 AND stage = $2 AND position >= $3', [contestId, stage, position]);
+    await db.query(`INSERT INTO website_sections (contest_id, stage, key, kind, position, is_visible, layout, content)
+                    VALUES ($1,$2,$3,'tickets',$4,true,'default','{}')`, [contestId, stage, key, position]);
+    if (stage === 'draft') await db.query('UPDATE event_websites SET draft_version = draft_version + 1 WHERE contest_id = $1', [contestId]);
+    added.push(stage);
+  }
+  return added;
+}
+
 export async function loadSections(contestId: string, stage: Stage, db: Queryable = pool): Promise<SectionInput[]> {
   const r = await db.query(`SELECT key, kind, is_visible, layout, content FROM website_sections
                              WHERE contest_id = $1 AND stage = $2 ORDER BY position`, [contestId, stage]);

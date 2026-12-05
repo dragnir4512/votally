@@ -153,3 +153,16 @@ describe('Éditeur', () => {
     expect(saved.at(-1).themeCode).toBe('sport');
   }, 10_000);
 });
+
+describe('Phase 8 — bouton « Acheter un billet » du mini-site', () => {
+  const offer = { id: 't1', name: 'Standard', description: null, priceXaf: 5000, capacity: null, accessConditions: null, salesStartAt: null } as any;
+  it('n’est proposé que si le site a une section Billets ; sinon, aucun lien mort', () => {
+    const without = resolveSite(themes[0]!, doc.settings, sections);
+    const a = render(<SiteRenderer site={without} data={{ ...data, ticketTypes: [offer], ticketingEnabled: true } as any} base="/miss-douala" />);
+    expect(a.queryByText('Acheter un billet')).toBeNull();
+    a.unmount();
+    const withTickets = resolveSite(themes[0]!, doc.settings, [...sections.slice(0, -1), { key: 'billetterie', kind: 'tickets', isVisible: true, layout: 'default', content: {} }, sections.at(-1)!]);
+    const b = render(<SiteRenderer site={withTickets} data={{ ...data, ticketTypes: [offer], ticketingEnabled: true } as any} base="/miss-douala" />);
+    expect(b.getByText('Acheter un billet').closest('a')!.getAttribute('href')).toBe('#billetterie');
+  });
+});
