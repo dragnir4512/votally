@@ -34,3 +34,18 @@ describe('Adresse de l’API côté serveur', () => {
     expect(apiBaseUrl()).toBe('https://api.votally.com');
   });
 });
+
+describe('Adresses publiques sans nom de domaine', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('NEXT_PUBLIC_SUBDOMAINS=0 : aucun lien <événement>.<domaine>, partage par le lien direct', async () => {
+    const { publicUrls } = await import('../lib/creator');
+    vi.stubEnv('NEXT_PUBLIC_SUBDOMAINS', '0');
+    const u = publicUrls('miss-test');
+    expect(u.subdomain).toBeNull();
+    expect(u.best).toBe(u.path);
+    expect(u.path).toMatch(/\/miss-test$/);
+    vi.stubEnv('NEXT_PUBLIC_SUBDOMAINS', '');
+    vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'votally.com');
+    expect(publicUrls('miss-test').subdomain).toMatch(/^https?:\/\/miss-test\.votally\.com$/);
+  });
+});
