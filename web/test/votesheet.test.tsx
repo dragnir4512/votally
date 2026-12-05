@@ -34,31 +34,32 @@ const sheet = (c: ContestPublic, sel = cands.slice(0, 1)) =>
   render(<VoteSheet contest={c} packs={packs} selected={sel} lang="fr" tt={makeT('fr')} shareUrl="https://x.votally.com" onClose={() => undefined} />);
 
 describe('VoteSheet — vote gratuit', () => {
-  it('téléphone -> code SMS -> vote enregistré', async () => {
+  it('envoie directement le vote avec le numéro, sans SMS ni OTP', async () => {
     routes = {
-      '/otp': () => ({ json: { devCode: '123456' } }),
       '/votes/free': () => ({ status: 201, json: { reference: 'VT-FREE', votes: 1, status: 'confirmed' } }),
     };
     sheet(contest({ voteType: 'free', votePriceXaf: 0 }));
-    const send = screen.getByRole('button', { name: /Recevoir mon code/ });
-    expect((send as HTMLButtonElement).disabled).toBe(true);                         // numéro vide
+    const confirm = screen.getByRole('button', { name: 'Confirmer mon vote' });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '12' } });
-    expect(screen.getByText(/Numéro invalide/)).toBeTruthy();                        // numéro trop court
+    expect(screen.getByText(/Numéro invalide/)).toBeTruthy();
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
-    fireEvent.click(send);
-    await screen.findByText(/Mode test : code 123456/);
-    fireEvent.change(screen.getByPlaceholderText('••••••'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmer mon vote' }));
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(confirm);
     await screen.findByText(/Merci, ton vote est enregistré/);
-    expect(calls.at(-1)!.body).toMatchObject({ phone: '690000000', code: '123456', choices: [{ candidateId: 'a', quantity: 1 }] });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toContain('/votes/free');
+    expect(calls[0]!.body).toMatchObject({ phone: '690000000', choices: [{ candidateId: 'a', quantity: 1 }], locale: 'fr' });
+    expect(calls[0]!.body.code).toBeUndefined();
   });
 
-  it('affiche l\'erreur traduite quand le code est refusé par l\'API', async () => {
-    routes = { '/otp': () => ({ status: 429, json: { error: { code: 'otp_throttled', message: 'Patiente 60 secondes' } } }) };
+  it('affiche une erreur traduite si le vote gratuit est refusé par l\'API', async () => {
+    routes = { '/votes/free': () => ({ status: 429, json: { error: { code: 'rate_limited', message: 'Trop de requêtes' } } }) };
     sheet(contest({ voteType: 'free' }));
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
-    fireEvent.click(screen.getByRole('button', { name: /Recevoir mon code/ }));
-    await screen.findByText('Patiente une minute avant de redemander un code.');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer mon vote' }));
+    await screen.findByText('Trop de tentatives. Réessaie dans un instant.');
   });
 
   it('limite les choix selon maxChoicesPerVote, indépendamment du quota gratuit par période', () => {
@@ -66,7 +67,7 @@ describe('VoteSheet — vote gratuit', () => {
     sheet(contest({ voteType: 'free', freeVotesPerPeriod: 5, maxChoicesPerVote: 1 }), cands);
     expect(screen.getByText(/tu peux voter pour 1 candidat\(s\) à la fois/)).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
-    expect((screen.getByRole('button', { name: /Recevoir mon code/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Confirmer mon vote' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('autorise plusieurs choix si maxChoicesPerVote le permet même avec un quota périodique de un', () => {
@@ -74,7 +75,7 @@ describe('VoteSheet — vote gratuit', () => {
     sheet(contest({ voteType: 'free', votePriceXaf: 0, freeVotesPerPeriod: 1, maxChoicesPerVote: 2 }), cands);
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
     expect(screen.queryByText(/tu peux voter pour/)).toBeNull();
-    expect((screen.getByRole('button', { name: /Recevoir mon code/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Confirmer mon vote' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
@@ -89,12 +90,13 @@ describe('VoteSheet — vote payant', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     sheet(contest());
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '677000111' } });
+    fireEvent.change(screen.getByPlaceholderText('exemple@email.com'), { target: { value: 'votant@example.com' } });   // e-mail exigé avant paiement
     const pay = await screen.findByRole('button', { name: /Payer 103 FCFA/ });          // le total vient du devis serveur (jamais calculé ici)
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
     fireEvent.click(pay);
     await screen.findByText('Valide le paiement sur ton téléphone');
     const order = calls.find((c) => c.url.endsWith('/orders') && c.body?.method)!;
-    expect(order.body).toMatchObject({ method: 'mtn_momo', phone: '677000111', choices: [{ candidateId: 'a', quantity: 1 }] });
+    expect(order.body).toMatchObject({ method: 'mtn_momo', phone: '677000111', email: 'votant@example.com', choices: [{ candidateId: 'a', quantity: 1 }] });
     expect(order.body.total).toBeUndefined();                                              // aucun montant envoyé par le navigateur
     expect(String((order.headers as any)['Idempotency-Key']).length).toBeGreaterThan(20);
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });                  // 1er suivi : encore en attente
@@ -102,6 +104,14 @@ describe('VoteSheet — vote payant', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });                  // 2e suivi : confirmé
     await screen.findByText(/Merci, ton vote est enregistré/);
     expect(screen.getByText(/VT-PAY/)).toBeTruthy();
+  });
+
+  it('détecte Orange depuis le numéro et met à jour le canal de paiement', async () => {
+    routes = { '/quote': (b) => ({ json: { votes: 1, subtotalXaf: 100, feeXaf: 3, totalXaf: 103 } }) };
+    sheet(contest());
+    fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)?.body.method).toBe('orange_money'));
+    expect(screen.getByText(/Réseau détecté : Orange Money/)).toBeTruthy();
   });
 
   it('un pack est appliqué quand le total de votes correspond, et une commande échouée propose de réessayer', async () => {
@@ -114,8 +124,9 @@ describe('VoteSheet — vote payant', () => {
     sheet(contest());
     fireEvent.click(screen.getByRole('button', { name: /10 votes/ }));                  // pack de 10 votes à 900 FCFA
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
+    fireEvent.change(screen.getByPlaceholderText('exemple@email.com'), { target: { value: 'votant@example.com' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
-    expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)!.body).toMatchObject({ packId: 'p10', method: 'mtn_momo' });
+    expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)!.body).toMatchObject({ packId: 'p10', method: 'orange_money' });
     const pay = await screen.findByRole('button', { name: /Payer \d.*923 FCFA|Payer .*923/ });
     fireEvent.click(pay);                                                                  // carte : aucun numéro requis
     await screen.findByText('Valide le paiement sur ton téléphone');

@@ -1,89 +1,119 @@
 import Link from 'next/link';
+import PublicHeader from '../components/public/PublicHeader';
+import PublicFooter from '../components/public/PublicFooter';
+import { EventGrid } from '../components/public/EventCard';
+import { EmptyState, Notice } from '../components/ui/States';
+import { getCatalog, listEvents, type Catalog, type EventList } from '../lib/discovery';
+import { count, plural } from '../lib/events-ui';
 
-const features = [
-  { number: '01', title: 'Lancez votre concours', text: 'Configurez les règles, les candidats et les modalités de vote depuis un espace unique.' },
-  { number: '02', title: 'Mobilisez votre communauté', text: 'Partagez une page publique dédiée et donnez à chaque candidat sa propre visibilité.' },
-  { number: '03', title: 'Suivez les résultats', text: 'Consultez les votes et les performances avec un suivi conçu pour rester lisible.' },
+export const revalidate = 30;
+
+const STEPS = [
+  { n: '01', title: 'Choisissez votre type d’événement', text: 'Concours, élection, awards, festival, compétition sportive… VOTALLY adapte les rubriques et le vocabulaire.' },
+  { n: '02', title: 'Configurez et publiez', text: 'Participants, règles de vote, billetterie et mini-site : tout se prépare en brouillon avant la mise en ligne.' },
+  { n: '03', title: 'Suivez en direct', text: 'Votes, classement, ventes de billets et recettes nettes sont visibles en temps réel dans votre tableau de bord.' },
 ];
 
-const methods = ['MTN Mobile Money', 'Orange Money', 'Mastercard · activation requise'];
+export default async function Home() {
+  let live: EventList | null = null; let recent: EventList | null = null; let catalog: Catalog | null = null;
+  try {
+    [live, recent, catalog] = await Promise.all([listEvents({ status: 'live', limit: 6 }), listEvents({ sort: 'recent', limit: 3 }), getCatalog()]);
+  } catch { /* API injoignable : les blocs dynamiques affichent un message, le reste de la page reste utilisable */ }
+  const featured = live?.events[0] ?? recent?.events[0] ?? null;
+  const showcase = live && live.events.length ? live : recent;
+  const cats = catalog?.categories.filter((c) => c.eventsCount > 0) ?? [];
 
-export default function Home() {
   return (
-    <main className="landing">
-      <header className="landing-nav">
-        <Link href="/" className="landing-brand" aria-label="VOTALLY, accueil">
-          <span className="brand-mark">V</span>
-          <span>VOTALLY</span>
-        </Link>
-        <nav className="landing-links" aria-label="Navigation principale">
-          <a href="#fonctionnement">Fonctionnement</a>
-          <a href="#paiements">Paiements</a>
-        </nav>
-        <div className="landing-actions">
-          <Link href="/connexion" className="landing-login">Connexion</Link>
-          <Link href="/inscription" className="landing-cta landing-cta-small">Créer un compte <span aria-hidden>↗</span></Link>
-        </div>
-      </header>
-
-      <section className="landing-hero">
-        <div className="hero-copy">
-          <p className="eyebrow"><span className="eyebrow-dot" /> LA PLATEFORME DE VOTE EN LIGNE</p>
-          <h1>Vos concours.<br /><span>Votre communauté.</span><br />Un vote qui compte.</h1>
-          <p className="hero-description">
-            Créez, organisez et faites vivre vos concours sur une plateforme pensée pour les organisateurs et leur public.
-          </p>
-          <div className="hero-actions">
-            <Link href="/inscription" className="landing-cta">Créer mon concours <span aria-hidden>↗</span></Link>
-            <Link href="/connexion" className="landing-secondary">Accéder à mon espace <span aria-hidden>→</span></Link>
-          </div>
-          <div className="hero-proof">
-            <span className="proof-icon">✓</span>
-            <span>Une page dédiée pour chaque concours</span>
-          </div>
-        </div>
-
-        <div className="hero-visual" aria-label="Aperçu d'un concours sur VOTALLY">
-          <div className="visual-glow" />
-          <div className="visual-card">
-            <div className="visual-topline">
-              <span className="visual-brand"><span className="brand-mark mini">V</span> VOTALLY</span>
-              <span className="visual-live"><i /> EN COURS</span>
+    <div className="vt-page">
+      <PublicHeader />
+      <main id="contenu">
+        <section className="vt-hero">
+          <div className="vt-hero-inner">
+            <div className="vt-hero-copy">
+              <p className="vt-eyebrow"><i aria-hidden="true" />Vote en ligne · Résultats · Billetterie</p>
+              <h1>Le public a<br />le <em>dernier mot.</em></h1>
+              <p className="vt-hero-lead">VOTALLY réunit le vote du public, les résultats en direct et la billetterie de vos concours, élections, cérémonies et festivals. Paiement par Mobile Money.</p>
+              <div className="vt-hero-actions">
+                <Link href="/evenements" className="vt-btn vt-btn-primary vt-btn-lg">Découvrir les événements</Link>
+                <Link href="/inscription" className="vt-btn vt-btn-inverse vt-btn-lg">Créer mon événement</Link>
+              </div>
+              {catalog && catalog.totals.events > 0 && (
+                <dl className="vt-hero-stats">
+                  <div><dt>Événements publiés</dt><dd>{count(catalog.totals.events)}</dd></div>
+                  <div><dt>Votes ouverts</dt><dd>{count(catalog.totals.activeEvents)}</dd></div>
+                  <div><dt>Participants</dt><dd>{count(catalog.totals.participants)}</dd></div>
+                </dl>
+              )}
             </div>
-            <div className="visual-cover">
-              <span className="cover-kicker">ÉDITION 2026</span>
-              <strong>THE NEXT<br />VOICE</strong>
-              <span className="cover-caption">Le public choisit. Votre talent s'exprime.</span>
-            </div>
-            <div className="visual-content">
-              <div className="visual-heading"><div><span className="visual-label">CONCOURS POPULAIRE</span><strong>Les candidats en compétition</strong></div><span className="visual-count">12 candidats</span></div>
-              <div className="candidate-row"><span className="candidate-avatar avatar-one">A</span><span className="candidate-info"><strong>Amélie N.</strong><small>Candidate n° 04</small></span><span className="candidate-votes">1 284 <small>votes</small></span></div>
-              <div className="candidate-row"><span className="candidate-avatar avatar-two">J</span><span className="candidate-info"><strong>Jordan M.</strong><small>Candidate n° 08</small></span><span className="candidate-votes">1 096 <small>votes</small></span></div>
-              <div className="candidate-row"><span className="candidate-avatar avatar-three">S</span><span className="candidate-info"><strong>Sonia K.</strong><small>Candidate n° 11</small></span><span className="candidate-votes">972 <small>votes</small></span></div>
-              <div className="visual-footer"><span>Résultats actualisés selon les règles du concours</span><span className="visual-arrow">↗</span></div>
-            </div>
+            {featured ? (
+              <Link href={`/${featured.slug}`} className="vt-hero-feature" aria-label={`Voir ${featured.name}`}>
+                <span className="vt-hero-feature-label">{featured.phase === 'live' ? 'En ce moment' : 'À la une'}</span>
+                <strong>{featured.name}</strong>
+                <span className="vt-hero-feature-meta">{featured.eventType.label}{featured.location ? ` · ${featured.location}` : ''}</span>
+                <span className="vt-hero-feature-facts">
+                  <span><b>{count(featured.participantsCount)}</b> {featured.eventType.participantLabelPlural.toLowerCase()}</span>
+                  {featured.totalVotes !== null && <span><b>{count(featured.totalVotes)}</b> votes</span>}
+                </span>
+                <span className="vt-hero-feature-cta">{featured.phase === 'live' ? 'Voter maintenant' : 'Voir l’événement'} <span aria-hidden="true">→</span></span>
+              </Link>
+            ) : (
+              <div className="vt-hero-feature is-static" aria-hidden="true">
+                <span className="vt-hero-feature-label">Votre événement ici</span>
+                <strong>Une page publique, un lien, une communauté.</strong>
+                <span className="vt-hero-feature-meta">Publiez votre premier événement pour qu’il apparaisse sur VOTALLY.</span>
+              </div>
+            )}
           </div>
-          <div className="floating-note"><span className="note-check">✓</span><span><strong>Votre concours est prêt</strong><small>Une page, un lien, une communauté.</small></span></div>
-          <div className="visual-index">01 <span /> 03</div>
-        </div>
-      </section>
+        </section>
 
-      <section className="landing-strip" id="paiements">
-        <div><span className="strip-label">UNE EXPÉRIENCE DE VOTE ACCESSIBLE</span><strong>Mobile Money et carte bancaire selon activation du prestataire</strong></div>
-        <div className="payment-list">{methods.map((method) => <span key={method} className="payment-pill"><i />{method}</span>)}</div>
-      </section>
+        <section className="vt-section">
+          <div className="vt-container">
+            <div className="vt-section-head">
+              <div><p className="vt-kicker">{live && live.events.length ? 'Votes en cours' : 'Derniers événements'}</p><h2>{live && live.events.length ? 'Soutenez vos favoris maintenant' : 'Récemment publiés'}</h2></div>
+              <Link href="/evenements" className="vt-link-arrow">Tous les événements <span aria-hidden="true">→</span></Link>
+            </div>
+            {!showcase ? <Notice tone="error" title="Les événements ne peuvent pas être chargés pour le moment.">Réessayez dans quelques instants.</Notice>
+              : showcase.events.length ? <EventGrid events={showcase.events} />
+                : <EmptyState title="Aucun événement publié pour l’instant" mark="V" action={<Link href="/inscription" className="vt-btn vt-btn-primary">Publier le premier événement</Link>}>Les événements publics apparaîtront ici dès leur publication.</EmptyState>}
+          </div>
+        </section>
 
-      <section className="landing-how" id="fonctionnement">
-        <div className="section-intro"><p className="eyebrow">SIMPLE À PRENDRE EN MAIN</p><h2>Du lancement au résultat,<br /><span>gardez le contrôle.</span></h2><p>Les outils essentiels pour gérer votre concours et offrir une expérience claire aux participants.</p></div>
-        <div className="feature-grid">{features.map((feature) => <article className="feature-card" key={feature.number}><span className="feature-number">{feature.number}</span><div><h3>{feature.title}</h3><p>{feature.text}</p></div><span className="feature-arrow">↗</span></article>)}</div>
-      </section>
+        {cats.length > 0 && (
+          <section className="vt-section vt-section-soft">
+            <div className="vt-container">
+              <div className="vt-section-head">
+                <div><p className="vt-kicker">Catégories</p><h2>Explorez par univers</h2></div>
+                <Link href="/categories" className="vt-link-arrow">Toutes les catégories <span aria-hidden="true">→</span></Link>
+              </div>
+              <ul className="vt-cat-grid">
+                {cats.map((c) => <li key={c.code}><Link href={`/categories/${c.code}`} className="vt-cat-tile"><strong>{c.label}</strong><span>{plural(c.eventsCount, 'événement', 'événements')}</span><i aria-hidden="true">→</i></Link></li>)}
+              </ul>
+            </div>
+          </section>
+        )}
 
-      <section className="landing-bottom">
-        <div><p className="eyebrow">PRÊT À VOUS LANCER ?</p><h2>Le prochain concours<br />commence ici.</h2></div>
-        <Link href="/inscription" className="landing-cta landing-cta-light">Créer un compte gratuitement <span aria-hidden>↗</span></Link>
-      </section>
+        <section className="vt-section">
+          <div className="vt-container vt-split">
+            <div>
+              <p className="vt-kicker">Pour les organisateurs</p>
+              <h2>Du lancement au résultat, sans friction.</h2>
+              <p className="vt-lead">Un espace unique pour créer l’événement, accueillir les votes payants et gratuits, vendre des billets et suivre vos recettes.</p>
+              <div className="vt-inline-actions"><Link href="/presentation" className="vt-btn vt-btn-outline">Découvrir VOTALLY</Link><Link href="/inscription" className="vt-btn vt-btn-primary">Créer un compte</Link></div>
+            </div>
+            <ol className="vt-steps">
+              {STEPS.map((s) => <li key={s.n}><span>{s.n}</span><div><h3>{s.title}</h3><p>{s.text}</p></div></li>)}
+            </ol>
+          </div>
+        </section>
 
-      <footer className="landing-footer"><Link href="/" className="landing-brand"><span className="brand-mark">V</span><span>VOTALLY</span></Link><span>La plateforme qui donne la parole à votre communauté.</span><span>© {new Date().getFullYear()} VOTALLY</span></footer>
-    </main>
+        <section className="vt-band">
+          <div className="vt-container vt-band-inner">
+            <div><p className="vt-kicker">Prêt à vous lancer ?</p><h2>Votre prochain événement commence ici.</h2></div>
+            <div className="vt-inline-actions"><Link href="/inscription" className="vt-btn vt-btn-primary vt-btn-lg">Créer mon événement</Link><Link href="/connexion" className="vt-btn vt-btn-inverse vt-btn-lg">J’ai déjà un compte</Link></div>
+          </div>
+        </section>
+      </main>
+      <PublicFooter />
+    </div>
   );
 }

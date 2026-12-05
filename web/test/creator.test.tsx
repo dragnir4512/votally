@@ -49,7 +49,7 @@ describe('utilitaires organisateur', () => {
     expect(buildPayload({ ...emptyForm, name: 'Abc', voteType: 'free', votePriceXaf: '500' }, { locked: false })).toMatchObject({ voteType: 'free', votePriceXaf: 0, accessPassword: null });
     const priv = buildPayload({ ...emptyForm, name: 'Abc', visibility: 'private', accessPassword: '' }, { locked: false });
     expect(priv).not.toHaveProperty('accessPassword');                                   // vide = conserver l'actuel
-    expect(buildPayload({ ...emptyForm, name: 'Abc', primaryColor: '#abcdef' }, { locked: false, existingTheme: { banner: 'x' } }).theme).toEqual({ banner: 'x', primaryColor: '#abcdef' });
+    expect(buildPayload({ ...emptyForm, name: 'Abc', primaryColor: '#abcdef' }, { locked: false, existingTheme: { banner: 'x' } }).theme).toEqual({ banner: 'x', primaryColor: '#abcdef', template: 'editorial' });
   });
 
   it('dates : aller-retour datetime-local <-> ISO', () => {
@@ -84,25 +84,25 @@ describe('ContestAdmin', () => {
 
   it('le propriétaire voit les finances d\'un concours payant, pas l\'observateur', async () => {
     setup('owner', contest({ status: 'active' }), [cand(1), cand(2)]);
-    await screen.findByText('Finances du concours');
-    expect(await screen.findByText(/920\s?FCFA/)).toBeTruthy();                           // solde du concours
+    await screen.findByText('Recettes des votes');
+    expect((await screen.findAllByText(/920\s?FCFA/)).length).toBe(2);                    // net des votes et solde
     cleanup();
     setup('viewer', contest({ status: 'active' }), [cand(1), cand(2)]);
     await screen.findByText(/votes valides/i);
-    expect(screen.queryByText('Finances du concours')).toBeNull();
+    expect(screen.queryByText('Recettes des votes')).toBeNull();
     expect(screen.queryByText('Gérer le concours')).toBeNull();
   });
 
   it('publication bloquée tant que la liste de contrôle n\'est pas complète, puis active le concours', async () => {
     setup('owner', contest({ status: 'draft' }), [cand(1)]);
-    const publish = await screen.findByRole('button', { name: 'Publier le concours' });
+    const publish = await screen.findByRole('button', { name: 'Publier l’événement' });
     expect((publish as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Au moins 2 candidats \(1 actuellement\)/)).toBeTruthy();
     cleanup();
 
     setup('owner', contest({ status: 'draft' }), [cand(1), cand(2)]);
     routes['POST /contests/c1/actions/activate'] = () => ({ json: { contest: contest({ status: 'active' }) } });
-    const ready = await screen.findByRole('button', { name: 'Publier le concours' });
+    const ready = await screen.findByRole('button', { name: 'Publier l’événement' });
     await waitFor(() => expect((ready as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(ready);
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /contests/c1/actions/activate')).toBe(true));

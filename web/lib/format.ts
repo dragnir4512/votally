@@ -10,6 +10,15 @@ export function distribute(total: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => base + (i < rest ? 1 : 0));
 }
 
+/** Déduit le réseau le plus probable d'un numéro camerounais non porté. L'utilisateur peut toujours choisir manuellement son opérateur. */
+export function inferCameroonPaymentMethod(input: string): 'mtn_momo' | 'orange_money' | null {
+  let digits = input.replace(/\D/g, '');
+  if (digits.startsWith('237')) digits = digits.slice(3);
+  if (/^67\d{7}$/.test(digits)) return 'mtn_momo';
+  if (/^69\d{7}$/.test(digits)) return 'orange_money';
+  return null;
+}
+
 /** Numéro camerounais local (6XXXXXXXX / 2XXXXXXXX), avec ou sans +237, ou autre numéro international. */
 export function validPhone(input: string): boolean {
   const p = input.replace(/[\s().-]/g, '');

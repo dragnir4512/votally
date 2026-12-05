@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 // Exécuteur de migrations minimal : applique db/migrations/*.sql dans l'ordre, une transaction par fichier,
 // et refuse de continuer si un fichier déjà appliqué a été modifié (checksum).
+//   node scripts/migrate.js up            applique les migrations en attente
+//   node scripts/migrate.js status        liste l'état de chaque migration
+//   node scripts/migrate.js down 026      annule la DERNIÈRE migration appliquée (ici 026) avec
+//                                         db/migrations/down/026_*.down.sql, dans une transaction.
+// Un script « down » refuse lui-même de s'exécuter s'il ferait perdre des données nouvelles.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -10,6 +15,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const { Client } = require('pg');
 
 const DIR = path.join(__dirname, '..', 'db', 'migrations');
+const DOWN_DIR = path.join(DIR, 'down');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 async function main() {
@@ -27,6 +33,32 @@ async function main() {
       for (const f of files) console.log(`${applied.has(f) ? '✔ appliquée ' : '… en attente'}  ${f}`);
       return;
     }
+    if (cmd === 'down') {
+      const wanted = String(process.argv[3] || '');
+      if (!/^\d{3}$/.test(wanted)) throw new Error('Usage : node scripts/migrate.js down NNN (ex. down 026)');
+      const appliedSorted = files.filter((f) => applied.has(f));
+      const last = appliedSorted[appliedSorted.length - 1];
+      if (!last || !last.startsWith(wanted + '_')) {
+        throw new Error(`Seule la dernière migration appliquée peut être annulée (${last ?? 'aucune'}).`);
+      }
+      const downFile = last.replace(/\.sql$/, '.down.sql');
+      const downPath = path.join(DOWN_DIR, downFile);
+      if (!fs.existsSync(downPath)) throw new Error(`Pas de script de retour arrière pour ${last} (attendu : db/migrations/down/${downFile}).`);
+      process.stdout.write(`← ${downFile} ... `);
+      try {
+        await db.query('BEGIN');
+        await db.query(fs.readFileSync(downPath, 'utf8'));
+        await db.query('DELETE FROM schema_migrations WHERE version = $1', [last]);
+        await db.query('COMMIT');
+        console.log('ok');
+      } catch (e) {
+        await db.query('ROLLBACK');
+        console.log('REFUSÉ');
+        throw e;
+      }
+      return;
+    }
+    if (cmd !== 'up') throw new Error(`Commande inconnue : ${cmd} (up, status, down NNN)`);
     for (const f of files) {
       const sql = fs.readFileSync(path.join(DIR, f), 'utf8');
       const sum = sha(sql);

@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/client';
-import { distribute, formatXaf, uuid, validPhone } from '../lib/format';
+import { distribute, formatXaf, inferCameroonPaymentMethod, uuid, validPhone } from '../lib/format';
 import type { T } from '../lib/i18n';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
 import ShareBar from './ShareBar';
 
-type Step = 'form' | 'code' | 'pending' | 'done' | 'failed';
+type Step = 'form' | 'pending' | 'done' | 'failed';
 interface Quote { votes: number; subtotalXaf: number; feeXaf: number; totalXaf: number }
 interface Order {
   reference: string;
@@ -26,8 +26,6 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   const [step, setStep] = useState<Step>('form');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [devCode, setDevCode] = useState<string | null>(null);
   const [method, setMethod] = useState<PayMethod>('mtn_momo');
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(selected.map((c) => [c.id, 1])));
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -54,7 +52,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   }, [onClose]);
 
   // Une nouvelle saisie = une nouvelle clé d'idempotence (un rejeu réseau garde la même clé)
-  useEffect(() => { idem.current = uuid(); }, [choices, method, mode, phone]);
+  useEffect(() => { idem.current = uuid(); }, [choices, method, mode, phone, email]);
 
   // Devis (prix + frais) AVANT paiement
   useEffect(() => {
@@ -73,8 +71,11 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   // Suivi du paiement : interrogation toutes les 3 s jusqu'à la confirmation ou l'expiration
   useEffect(() => {
     if (step !== 'pending' || !order) return;
+    let ticks = 0;
     const id = setInterval(async () => {
       try {
+        // Toutes les 15 s, vérification serveur à serveur auprès du prestataire (si un webhook s'est perdu).
+        if (ticks++ % 5 === 4) await api(`/public/orders/${order.reference}/verify`, { method: 'POST' }).catch(() => undefined);
         const r = await api<{ order: { status: string } }>(`/public/orders/${order.reference}`);
         if (r.order.status === 'confirmed') { setReceipt(order.reference); setStep('done'); }
         else if (['failed', 'expired', 'cancelled'].includes(r.order.status)) setStep('failed');
@@ -86,13 +87,9 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
   const guarded = async (fn: () => Promise<void>) => { setBusy(true); setError(null); try { await fn(); } catch (e) { fail(e); } finally { setBusy(false); } };
 
-  const sendCode = () => guarded(async () => {
-    const r = await api<{ devCode?: string }>(`/public/contests/${slug}/otp`, { body: { phone } });
-    setDevCode(r.devCode ?? null); setStep('code');
-  });
   const submitFree = () => guarded(async () => {
     const r = await api<{ reference: string }>(`/public/contests/${slug}/votes/free`,
-      { body: { phone, code, choices: selected.map((c) => ({ candidateId: c.id, quantity: 1 })), locale: lang } });
+      { body: { phone, choices: selected.map((c) => ({ candidateId: c.id, quantity: 1 })), locale: lang } });
     setReceipt(r.reference); setStep('done');
   });
   const submitPaid = () => guarded(async () => {
@@ -100,7 +97,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
     body: {
       method,
       phone: needsPhone ? phone : undefined,
-      email: email.trim(),
+      email: email.trim() || undefined,
       packId: pack?.id,
       choices,
       locale: lang,
@@ -146,7 +143,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
             <div className="ko">!</div>
             <h2>{t('failedTitle')}</h2>
             <p className="muted">{t('failedBody')}</p>
-            <button className="btn btn-primary block" type="button" onClick={() => { setStep('form'); setOrder(null); setError(null); }}>{t('retry')}</button>
+            <button className="btn btn-primary block" type="button" onClick={() => { idem.current = uuid(); setStep('form'); setOrder(null); setError(null); }}>{t('retry')}</button>
           </div>
         )}
 
@@ -159,20 +156,6 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               <button className="btn btn-outline block" type="button" disabled={busy} onClick={simulate}>{t('simulate')}</button>
             )}
             {error && <p className="error" role="alert">{error}</p>}
-          </div>
-        )}
-
-        {step === 'code' && (
-          <div>
-            <h2>{t('vote')}</h2>
-            <p className="muted">{t('codeSent', { phone })}</p>
-            {devCode && <p className="devhint">{t('devCode', { code: devCode })}</p>}
-            <label className="field"><span>{t('code')}</span>
-              <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} autoFocus
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="••••••" className="code" /></label>
-            {error && <p className="error" role="alert">{error}</p>}
-            <button className="btn btn-primary block" type="button" disabled={busy || code.length !== 6} onClick={submitFree}>{t('confirmVote')}</button>
-            <button className="btn btn-link block" type="button" onClick={() => { setStep('form'); setCode(''); setError(null); }}>{t('back')}</button>
           </div>
         )}
 
@@ -193,7 +176,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
             {mode === 'paid' && (
               <>
-                <div className="payment-price-note"><span>{lang === 'fr' ? 'Tarif du concours' : 'Contest price'}</span><strong>{t('pricePerVote', { price: formatXaf(contest.votePriceXaf, lang) })}</strong></div>
+                <div className="payment-price-note"><span>{lang === 'fr' ? 'Prix du vote' : 'Vote price'}</span><strong>{t('pricePerVote', { price: formatXaf(contest.votePriceXaf, lang) })}</strong></div>
                 {packs.length > 0 && (
                   <div className="packs" aria-label={t('packs')}>
                     {packs.map((p) => (
@@ -240,7 +223,6 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
       value={email}
       placeholder="exemple@email.com"
       onChange={(e) => setEmail(e.target.value)}
-      required
     />
   </label>
 )}
@@ -252,8 +234,9 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               <label className="field"><span>{t('phone')}</span>
                 <div className="phone"><span className="prefix">+237</span>
                   <input type="tel" inputMode="tel" autoComplete="tel-national" value={phone} placeholder={t('phoneHelp')}
-                    onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, ''))} aria-invalid={phone !== '' && !phoneOk} /></div>
+                    onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected) setMethod(detected); }} aria-invalid={phone !== '' && !phoneOk} /></div>
                 {phone !== '' && !phoneOk && <small className="error">{t('invalidPhone')}</small>}
+                {inferCameroonPaymentMethod(phone) && <small className="muted">{lang === 'fr' ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Tu peux modifier le choix si ton numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if your number was ported.`}</small>}
               </label>
             )}
 
@@ -271,8 +254,8 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
             {error && <p className="error" role="alert">{error}</p>}
 
             {mode === 'free'
-              ? <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || !phone || freeTooMany} onClick={sendCode}>{t('sendCode')}</button>
-              : <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || (needsPhone && !phone) || !quote} onClick={submitPaid}>
+              ? <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || !phone || freeTooMany} onClick={submitFree}>{t('confirmVote')}</button>
+              : <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || (needsPhone && !phone) || !email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !quote} onClick={submitPaid}>
                   {quote ? t('pay', { amount: formatXaf(quote.totalXaf, lang) }) : t('computing')}</button>}
           </div>
         )}

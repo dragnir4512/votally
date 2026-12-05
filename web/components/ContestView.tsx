@@ -6,164 +6,239 @@ import CandidateCard from './CandidateCard';
 import Results from './Results';
 import ShareBar from './ShareBar';
 import VoteSheet from './VoteSheet';
+import TicketSheet from './TicketSheet';
 import { useLang } from './useLang';
+import { EventFooter, EventHeader } from './event/EventChrome';
 
-export default function ContestView({ contest, candidates, packs, base, focusNumber }: ContestPage & { base: string; focusNumber?: number }) {
+export type PublicSection = 'home' | 'candidates' | 'ranking' | 'rules' | 'about';
+
+/**
+ * Page publique d'un événement sans mini-site publié (phase 7 : refonte complète).
+ * Même comportement qu'avant : sélection des participants, feuille de vote, billetterie, classement, partage, FR/EN.
+ */
+export default function ContestView({ contest, candidates, packs, base, focusNumber, section = 'home', eventType, platformCategory }:
+  ContestPage & { base: string; focusNumber?: number; section?: PublicSection }) {
   const { lang, setLang, t, err } = useLang(contest.defaultLocale);
-  const [tab, setTab] = useState<'candidates' | 'results'>('candidates');
+  const fr = lang === 'fr';
   const [sheet, setSheet] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   const [origin, setOrigin] = useState('');
+  const [search, setSearch] = useState('');
+  const route = (path: string) => `${base}${path}` || '/';
   const focus = candidates.find((c) => c.number === focusNumber);
   const [selected, setSelected] = useState<string[]>(focus ? [focus.id] : []);
 
   useEffect(() => {
     setNow(Date.now()); setOrigin(window.location.origin);
     if (focus) document.getElementById(`c${focus.number}`)?.scrollIntoView({ block: 'center' });
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
   }, [focus]);
 
   const color = sanitizeColor(contest.theme?.primaryColor, '#D71920');
   const banner = mediaUrl(contest.bannerKey);
-  const logoKey = typeof contest.theme?.logoKey === 'string' ? contest.theme.logoKey : null;
-  const logoUrl = logoKey ? mediaUrl(logoKey) : null;
   const site = (contest.siteContent ?? {}) as Record<string, string | null | undefined>;
-  const hasEditorial = Boolean(site.tagline || site.concept || site.objectives || site.eligibility || site.location || site.contactEmail || site.contactPhone || site.websiteUrl || site.instagramUrl || site.facebookUrl);
+  const pLabel = fr ? (eventType?.participantLabelPlural ?? 'Participants') : 'Participants';
+  const pOne = fr ? (eventType?.participantLabel ?? 'Participant') : 'Participant';
   const starts = contest.startsAt ? new Date(contest.startsAt).getTime() : null;
   const ends = contest.endsAt ? new Date(contest.endsAt).getTime() : null;
   const notStarted = now !== null && starts !== null && now < starts;
-  const over = contest.status === 'closed' || (now !== null && ends !== null && now > ends);
+  const over = contest.status === 'closed' || (now !== null && ends !== null && now >= ends);
   const canVote = contest.status === 'active' && !notStarted && !over;
-  const fmtDate = (ms: number) => new Date(ms).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Africa/Douala', dateStyle: 'medium', timeStyle: 'short' });
-
-  const statusLine = over ? t('statusEnded') : contest.status === 'paused' ? t('statusPaused')
-    : notStarted && starts ? t('statusSoon', { date: fmtDate(starts) }) : ends ? t('statusEnds', { date: fmtDate(ends) }) : null;
-
+  const fmtDate = (ms: number) => new Date(ms).toLocaleString(fr ? 'fr-FR' : 'en-GB', { timeZone: 'Africa/Douala', dateStyle: 'medium', timeStyle: 'short' });
+  const phase = over ? 'ended' : contest.status === 'paused' ? 'paused' : notStarted ? 'upcoming' : 'live';
+  const phaseLabel = { ended: fr ? 'Votes clôturés' : 'Voting closed', paused: fr ? 'Votes en pause' : 'Voting paused', upcoming: fr ? 'Bientôt' : 'Coming soon', live: fr ? 'Votes ouverts' : 'Voting open' }[phase];
+  const countdownTarget = phase === 'upcoming' ? starts : phase === 'live' ? ends : null;
+  const remaining = countdownTarget && now !== null ? Math.max(0, Math.floor((countdownTarget - now) / 1000)) : 0;
+  const countdown = [
+    { v: Math.floor(remaining / 86400), l: fr ? 'jours' : 'days' }, { v: Math.floor((remaining % 86400) / 3600), l: fr ? 'heures' : 'hours' },
+    { v: Math.floor((remaining % 3600) / 60), l: 'min' }, { v: remaining % 60, l: 's' },
+  ];
   const toggle = (id: string) => setSelected((cur) => {
     if (cur.includes(id)) return cur.filter((x) => x !== id);
     if (contest.maxChoicesPerVote === 1) return [id];
     return cur.length >= contest.maxChoicesPerVote ? cur : [...cur, id];
   });
   const chosen = useMemo(() => selected.map((id) => candidates.find((c) => c.id === id)!).filter(Boolean), [selected, candidates]);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase(fr ? 'fr' : 'en');
+    return q ? candidates.filter((c) => c.name.toLocaleLowerCase(fr ? 'fr' : 'en').includes(q) || String(c.number).includes(q)) : candidates;
+  }, [candidates, search, fr]);
   const pageUrl = origin ? `${origin}${base}` : '';
   const shareText = t('shareText', { name: focus?.name ?? contest.name, contest: contest.name });
-  const pageStyle = { '--primary': color, '--contest-accent': color } as CSSProperties;
+  const votePrice = contest.voteType === 'free' ? (fr ? 'Gratuit' : 'Free')
+    : contest.voteType === 'mixed' ? `${fr ? 'Gratuit ou' : 'Free or'} ${formatXaf(contest.votePriceXaf, lang)}` : formatXaf(contest.votePriceXaf, lang);
+  const style = { '--primary': color, '--ev-accent': color } as CSSProperties;
+  const preview = candidates.slice(0, 8);
+  const contact = site.contactEmail || site.contactPhone || site.websiteUrl || site.instagramUrl || site.facebookUrl;
+
+  const participantsGrid = (list: typeof candidates) => (
+    <div className="ev-grid">
+      {list.map((c) => <CandidateCard key={c.id} c={c} t={t} canVote={canVote} selected={selected.includes(c.id)} highlight={c.number === focusNumber}
+        onToggle={() => toggle(c.id)} href={`${base}/c/${c.number}`} />)}
+    </div>
+  );
 
   return (
-    <div className="page public-contest" style={pageStyle}>
-      <header className="public-top">
-        <div className="public-top-inner">
-          <a className="public-identity" href={base || '/'} aria-label={contest.name}>
-            {logoUrl ? <img className="public-identity-logo" src={logoUrl} alt="" /> : <span className="public-identity-mark">{(contest.organizerName || contest.name).trim().charAt(0).toUpperCase()}</span>}
-            <span className="public-identity-name">{contest.organizerName || contest.name}</span>
-          </a>
-          <div className="public-top-actions">
-            <div className="lang" role="group" aria-label="Language">
-              <button type="button" className={lang === 'fr' ? 'on' : ''} onClick={() => setLang('fr')}>FR</button>
-              <button type="button" className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button>
+    <div className={`ev-page ev-phase-${phase}`} style={style}>
+      <a className="ev-skip" href="#ev-main">{fr ? 'Aller au contenu' : 'Skip to content'}</a>
+      <EventHeader contest={contest} base={base} current={section} participantsLabel={pLabel} lang={lang} setLang={setLang} shareHref={route('/#partager')} />
+
+      <main id="ev-main">
+        {section === 'home' ? (
+          <section className={`ev-hero${banner ? ' has-image' : ''}`} style={banner ? { ['--ev-banner' as string]: `url("${banner}")` } : undefined}>
+            <div className="ev-hero-inner">
+              <div className="ev-hero-copy">
+                <p className="ev-meta-line">
+                  <span className={`ev-pill ev-pill-${phase}`}><i aria-hidden="true" />{phaseLabel}</span>
+                  {eventType && <span>{fr ? eventType.label : ''}</span>}
+                  {platformCategory && <span>{platformCategory.label}</span>}
+                </p>
+                <h1>{contest.name}</h1>
+                {site.tagline && <p className="ev-tagline">{site.tagline}</p>}
+                <p className="ev-facts-line">
+                  {contest.organizerName && <span>{fr ? 'Par' : 'By'} <b>{contest.organizerName}</b></span>}
+                  {site.location && <span>{site.location}</span>}
+                  {ends && !over && <span>{fr ? 'Clôture' : 'Closes'} {fmtDate(ends)}</span>}
+                  {starts && notStarted && <span>{fr ? 'Ouverture' : 'Opens'} {fmtDate(starts)}</span>}
+                </p>
+                <div className="ev-actions">
+                  <a className="vt-btn vt-btn-primary vt-btn-lg" href={route('/candidats')}>{canVote ? (fr ? 'Voter maintenant' : 'Vote now') : `${fr ? 'Voir les' : 'See the'} ${pLabel.toLowerCase()}`}</a>
+                  {contest.ticketingEnabled && <TicketSheet slug={contest.slug} lang={lang} buttonClassName="vt-btn vt-btn-inverse vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
+                  <a className="vt-btn vt-btn-inverse vt-btn-lg" href={route('/classement')}>{fr ? 'Classement' : 'Ranking'}</a>
+                </div>
+              </div>
+              <aside className="ev-hero-panel" aria-label={fr ? 'En bref' : 'At a glance'}>
+                {countdownTarget && contest.status === 'active' && (
+                  <div className="ev-countdown" aria-live="off">
+                    <span>{phase === 'upcoming' ? (fr ? 'Ouverture des votes dans' : 'Voting opens in') : (fr ? 'Fin des votes dans' : 'Voting ends in')}</span>
+                    <div>{countdown.map((p) => <div key={p.l}><strong>{now === null ? '--' : String(p.v).padStart(2, '0')}</strong><small>{p.l}</small></div>)}</div>
+                  </div>
+                )}
+                <dl className="ev-stats">
+                  <div><dt>{pLabel}</dt><dd>{candidates.length}</dd></div>
+                  <div><dt>{fr ? 'Prix du vote' : 'Vote price'}</dt><dd>{votePrice}</dd></div>
+                  {contest.maxChoicesPerVote > 1 && <div><dt>{fr ? 'Choix par vote' : 'Choices per vote'}</dt><dd>{contest.maxChoicesPerVote}</dd></div>}
+                  {contest.voteType !== 'paid' && contest.freeVotesPerPeriod > 0 && <div><dt>{fr ? 'Vote gratuit' : 'Free vote'}</dt><dd>{contest.freeVotesPerPeriod} / {contest.freeVotePeriodHours} h</dd></div>}
+                </dl>
+              </aside>
             </div>
-            <a className="public-share-link" href="#partager">{t('share')}</a>
-          </div>
-        </div>
-      </header>
-
-      <section className={`public-cover${banner ? ' has-banner' : ''}`} style={banner ? { backgroundImage: `linear-gradient(90deg, #101014e8 0%, #101014a8 55%, #10101440 100%), url("${banner}")` } : undefined}>
-        <div className="public-cover-inner">
-          <div className="public-cover-copy">
-            <span className="public-overline">{contest.organizerName || 'CONCOURS'}</span>
-            <h1>{contest.name}</h1>
-            {site.tagline && <p className="public-tagline">{site.tagline}</p>}
-            {contest.description && <p>{contest.description}</p>}
-            <div className="public-cover-meta">
-              {statusLine && <span className={`public-status${canVote ? ' live' : ''}`}><i />{statusLine}</span>}
-              {contest.voteType !== 'free' && <span>{t('pricePerVote', { price: formatXaf(contest.votePriceXaf, lang) })}</span>}
-              <span>{candidates.length} {t('candidates').toLowerCase()}</span>
-            </div>
-            {canVote && <a className="public-cover-cta" href="#participants" onClick={() => setTab('candidates')}>{t('candidates')} <span>↓</span></a>}
-          </div>
-          <div className="public-cover-side" aria-hidden="true"><span className="public-cover-number">01</span><span className="public-cover-line" /></div>
-        </div>
-      </section>
-
-      {hasEditorial && (
-        <section className="public-editorial" aria-label="Présentation du concours">
-          <div className="public-editorial-grid">
-            {(site.concept || contest.description) && <article className="public-editorial-card public-editorial-concept">
-              <span className="public-section-kicker">LE CONCEPT</span>
-              <h2>À propos du concours</h2>
-              <p>{site.concept || contest.description}</p>
-            </article>}
-            {site.objectives && <article className="public-editorial-card">
-              <span className="public-section-kicker">NOTRE AMBITION</span>
-              <h2>Les objectifs</h2><p>{site.objectives}</p>
-            </article>}
-            {(site.eligibility || site.location) && <article className="public-editorial-card">
-              <span className="public-section-kicker">PARTICIPATION</span><h2>Informations pratiques</h2>
-              {site.location && <p><strong>Lieu :</strong> {site.location}</p>}
-              {site.eligibility && <p><strong>Éligibilité :</strong> {site.eligibility}</p>}
-            </article>}
-            {(site.contactEmail || site.contactPhone || site.websiteUrl || site.instagramUrl || site.facebookUrl) && <article className="public-editorial-card">
-              <span className="public-section-kicker">RESTONS EN CONTACT</span><h2>Contacter l’organisation</h2>
-              {site.contactEmail && <p><a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a></p>}
-              {site.contactPhone && <p><a href={`tel:${site.contactPhone}`}>{site.contactPhone}</a></p>}
-              {site.websiteUrl && <p><a href={site.websiteUrl} target="_blank" rel="noreferrer">Site officiel ↗</a></p>}
-              {site.instagramUrl && <p><a href={site.instagramUrl} target="_blank" rel="noreferrer">Instagram ↗</a></p>}
-              {site.facebookUrl && <p><a href={site.facebookUrl} target="_blank" rel="noreferrer">Facebook ↗</a></p>}
-            </article>}
-          </div>
-        </section>
-      )}
-
-      <main className="public-main">
-        <div className="public-main-head">
-          <div><span className="public-section-kicker">LE CONCOURS</span><h2>{focus ? focus.name : contest.name}</h2>
-            <p>{focus ? (focus.description || contest.description || '') : (contest.organizerName ? `Organisé par ${contest.organizerName}` : 'Découvrez les participants et prenez part au vote.')}</p>
-          </div>
-          <div id="partager" className="public-share-area">{pageUrl && <ShareBar url={pageUrl} text={shareText} t={t} />}</div>
-        </div>
-
-        {contest.rules && <details className="rules public-rules"><summary>{t('rules')}</summary><p>{contest.rules}</p></details>}
-
-        <div className="public-content-bar">
-          <div className="public-tabs" role="tablist" aria-label="Contenu du concours">
-            <button role="tab" aria-selected={tab === 'candidates'} className={tab === 'candidates' ? 'on' : ''} onClick={() => setTab('candidates')} type="button"><span>01</span>{t('candidates')}</button>
-            <button role="tab" aria-selected={tab === 'results'} className={tab === 'results' ? 'on' : ''} onClick={() => setTab('results')} type="button"><span>02</span>{t('results')}</button>
-          </div>
-          {tab === 'candidates' && <span className="public-count">{candidates.length} {t('candidates').toLowerCase()}</span>}
-        </div>
-
-        {tab === 'candidates' ? (
-          <>
-            {canVote && contest.maxChoicesPerVote > 1 && <p className="muted small public-select-hint">{t('selectHint', { n: contest.maxChoicesPerVote })}</p>}
-            <div className="grid public-candidate-grid" id="participants">
-              {candidates.map((c) => (
-                <CandidateCard key={c.id} c={c} t={t} canVote={canVote} selected={selected.includes(c.id)}
-                  highlight={c.number === focusNumber} onToggle={() => toggle(c.id)} href={`${base}/c/${c.number}`} />
-              ))}
-            </div>
-          </>
+          </section>
         ) : (
-          <section className="public-results-panel"><div><span className="public-section-kicker">CLASSEMENT</span><h3>{t('results')}</h3></div>
-            <Results slug={contest.slug} realtime={contest.resultsDisplay === 'realtime' && !over} t={t} err={err} />
+          <section className="ev-subhero">
+            <div className="ev-wrap">
+              <p className="ev-meta-line"><span className={`ev-pill ev-pill-${phase}`}><i aria-hidden="true" />{phaseLabel}</span><span>{contest.name}</span></p>
+              <h1>{section === 'candidates' ? pLabel : section === 'ranking' ? (fr ? 'Classement' : 'Ranking') : section === 'rules' ? (fr ? 'Règlement' : 'Rules') : (fr ? 'À propos' : 'About')}</h1>
+              {section === 'candidates' && <p>{canVote ? (contest.maxChoicesPerVote > 1 ? t('selectHint', { n: contest.maxChoicesPerVote }) : (fr ? `Choisissez votre ${pOne.toLowerCase()}, puis validez votre vote.` : 'Pick a participant, then confirm your vote.')) : phaseLabel}</p>}
+              {section === 'ranking' && <p>{fr ? 'Positions calculées à partir des votes validés uniquement.' : 'Positions are computed from validated votes only.'}</p>}
+            </div>
+          </section>
+        )}
+
+        {section === 'home' && (
+          <>
+            <section className="ev-section">
+              <div className="ev-wrap">
+                <div className="ev-section-head">
+                  <div><p className="vt-kicker">{fr ? 'En compétition' : 'Competing'}</p><h2>{pLabel}</h2></div>
+                  {candidates.length > preview.length && <a className="vt-link-arrow" href={route('/candidats')}>{fr ? `Voir les ${candidates.length}` : `See all ${candidates.length}`} <span aria-hidden="true">→</span></a>}
+                </div>
+                {candidates.length ? participantsGrid(preview)
+                  : <div className="vt-empty"><span className="vt-empty-mark" aria-hidden="true">?</span><h3>{fr ? 'Aucun participant publié' : 'No participants yet'}</h3></div>}
+              </div>
+            </section>
+            {contest.resultsDisplay !== 'hidden' && (
+              <section className="ev-section ev-section-dark">
+                <div className="ev-wrap">
+                  <div className="ev-section-head"><div><p className="vt-kicker">{fr ? 'Résultats' : 'Results'}</p><h2>{fr ? 'Le classement' : 'Leaderboard'}</h2></div>
+                    <a className="vt-link-arrow" href={route('/classement')}>{fr ? 'Classement complet' : 'Full ranking'} <span aria-hidden="true">→</span></a></div>
+                  <Results slug={contest.slug} realtime={contest.resultsDisplay === 'realtime' && !over} t={t} err={err} />
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {(section === 'home' || section === 'about') && (
+          <section className="ev-section" id="informations">
+            <div className="ev-wrap ev-info">
+              <div className="ev-info-main">
+                <p className="vt-kicker">{fr ? 'À propos' : 'About'}</p>
+                <h2>{fr ? 'L’événement' : 'The event'}</h2>
+                {(site.concept || contest.description) ? <p className="ev-prose">{site.concept || contest.description}</p>
+                  : <p className="ev-prose ev-muted">{fr ? 'L’organisateur n’a pas encore publié de présentation.' : 'No description has been published yet.'}</p>}
+                {site.objectives && <><h3>{fr ? 'Objectifs' : 'Goals'}</h3><p className="ev-prose">{site.objectives}</p></>}
+              </div>
+              <dl className="ev-info-side">
+                {contest.organizerName && <div><dt>{fr ? 'Organisateur' : 'Organiser'}</dt><dd>{contest.organizerName}</dd></div>}
+                {site.location && <div><dt>{fr ? 'Lieu' : 'Venue'}</dt><dd>{site.location}</dd></div>}
+                {starts && <div><dt>{fr ? 'Début des votes' : 'Voting opens'}</dt><dd>{fmtDate(starts)}</dd></div>}
+                {ends && <div><dt>{fr ? 'Fin des votes' : 'Voting closes'}</dt><dd>{fmtDate(ends)}</dd></div>}
+                {site.eligibility && <div><dt>{fr ? 'Éligibilité' : 'Eligibility'}</dt><dd>{site.eligibility}</dd></div>}
+                {contact && <div><dt>Contact</dt><dd className="ev-contact">
+                  {site.contactEmail && <a href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a>}
+                  {site.contactPhone && <a href={`tel:${site.contactPhone}`}>{site.contactPhone}</a>}
+                  {site.websiteUrl && <a href={site.websiteUrl} target="_blank" rel="noreferrer">{fr ? 'Site officiel' : 'Website'} ↗</a>}
+                  {site.instagramUrl && <a href={site.instagramUrl} target="_blank" rel="noreferrer">Instagram ↗</a>}
+                  {site.facebookUrl && <a href={site.facebookUrl} target="_blank" rel="noreferrer">Facebook ↗</a>}
+                </dd></div>}
+                <div><dt>{fr ? 'Règlement' : 'Rules'}</dt><dd><a href={route('/reglement')}>{fr ? 'Lire le règlement' : 'Read the rules'} →</a></dd></div>
+              </dl>
+            </div>
+          </section>
+        )}
+
+        {section === 'candidates' && (
+          <section className="ev-section is-tight">
+            <div className="ev-wrap">
+              <label className="vt-search ev-search">
+                <span className="vt-sr">{fr ? 'Rechercher' : 'Search'}</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="m20 20-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={fr ? 'Nom ou numéro' : 'Name or number'} />
+                {search && <button type="button" className="ev-search-clear" onClick={() => setSearch('')} aria-label={fr ? 'Effacer la recherche' : 'Clear search'}>×</button>}
+              </label>
+              <p className="vt-result-count" role="status">{filtered.length} / {candidates.length}</p>
+              {filtered.length ? participantsGrid(filtered)
+                : <div className="vt-empty"><span className="vt-empty-mark" aria-hidden="true">?</span><h3>{fr ? 'Aucun résultat' : 'No match'}</h3><p className="vt-empty-text">{fr ? 'Essayez un autre nom ou numéro.' : 'Try another name or number.'}</p></div>}
+            </div>
+          </section>
+        )}
+
+        {section === 'ranking' && (
+          <section className="ev-section is-tight"><div className="ev-wrap"><Results slug={contest.slug} realtime={contest.resultsDisplay === 'realtime' && !over} t={t} err={err} /></div></section>
+        )}
+
+        {section === 'rules' && (
+          <section className="ev-section is-tight">
+            <div className="ev-wrap ev-narrow">
+              {contest.rules ? <article className="ev-rules">{contest.rules}</article>
+                : <div className="vt-empty"><span className="vt-empty-mark" aria-hidden="true">§</span><h3>{fr ? 'Règlement non publié' : 'Rules not published yet'}</h3></div>}
+            </div>
+          </section>
+        )}
+
+        {section === 'home' && (
+          <section className="ev-share" id="partager">
+            <div className="ev-wrap ev-share-inner">
+              <div><p className="vt-kicker">{fr ? 'Faites passer le mot' : 'Spread the word'}</p><h2>{fr ? 'Chaque partage rapproche vos favoris de la victoire.' : 'Every share brings your favourites closer to winning.'}</h2></div>
+              {pageUrl && <ShareBar url={pageUrl} text={shareText} t={t} />}
+            </div>
           </section>
         )}
       </main>
 
-      <footer className="public-footer">
-        <div className="public-footer-inner"><div className="public-footer-brand"><span className="public-identity-mark">V</span><span>{contest.name}</span></div>
-          <span>{contest.organizerName ? `Organisé par ${contest.organizerName}` : 'Concours en ligne'}</span>
-          <span>Propulsé par VOTALLY</span>
-        </div>
-      </footer>
+      <EventFooter contest={contest} lang={lang} />
 
       {canVote && chosen.length > 0 && !sheet && (
-        <div className="bar-fixed public-vote-bar"><div className="public-vote-summary"><strong>{chosen.length}</strong><span>{chosen.length > 1 ? 'participants sélectionnés' : 'participant sélectionné'}</span></div>
-          <button className="btn btn-primary block" type="button" onClick={() => setSheet(true)}>{t('voteFor', { n: chosen.length })} <span aria-hidden>↗</span></button>
+        <div className="ev-votebar" role="region" aria-label={fr ? 'Votre sélection' : 'Your selection'}>
+          <div className="ev-votebar-inner">
+            <div><strong>{chosen.length}</strong> <span>{chosen.length > 1 ? (fr ? 'sélectionnés' : 'selected') : (fr ? 'sélectionné' : 'selected')}</span>
+              <small>{chosen.map((c) => c.name).join(', ')}</small></div>
+            <button className="vt-btn vt-btn-primary" type="button" onClick={() => setSheet(true)}>{t('voteFor', { n: chosen.length })}</button>
+          </div>
         </div>
       )}
-      {sheet && (
-        <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }}
-          shareUrl={pageUrl || ''} onClose={() => setSheet(false)} />
-      )}
+      {sheet && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={pageUrl || ''} onClose={() => setSheet(false)} />}
     </div>
   );
 }

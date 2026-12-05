@@ -1,12 +1,11 @@
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
-import { rateLimit } from 'express-rate-limit';
 import { config, isProd, isTest } from './config.js';
 import { errorHandler, ah, HttpError } from './http.js';
 import { q } from './db.js';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { mockProvider } from './providers.js';
 import { handleProviderEvent } from './routes/webhooks.js';
 import { authRouter } from './routes/auth.js';
@@ -15,38 +14,125 @@ import { publicRouter } from './routes/public.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
+import { adminPlatformRouter } from './routes/admin-platform.js';
+import { catalogRouter } from './routes/catalog.js';
+import { discoveryRouter } from './routes/discovery.js';
+import { financeRouter } from './routes/finance.js';
 import { mediaRouter } from './routes/media.js';
+import { ticketingRouter } from './routes/ticketing.js';
+import { creatorTicketingRouter } from './routes/creator-ticketing.js';
+import { votingRouter } from './routes/voting.js';
+import { websiteRouter } from './routes/website.js';
 
-const limiter = (limit: number, windowMs = 60_000) =>
-  rateLimit({ windowMs, limit, standardHeaders: 'draft-7', legacyHeaders: false, skip: () => isTest,
-    message: { error: { code: 'rate_limited', message: 'Trop de requêtes, réessaie dans un instant' } } });
+const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHandler =>
+  (req, res, next) => {
+    if (isTest) { next(); return; }
+    const sourceIp = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+    const ipKey = createHmac('sha256', config.PHONE_HASH_PEPPER).update(sourceIp).digest('hex');
+    const key = `${scope}:${ipKey}`;
+    q(
+      `INSERT INTO api_rate_limits (rate_key, total_hits, reset_at)
+       VALUES ($1, 1, now() + ($2 * interval '1 millisecond'))
+       ON CONFLICT (rate_key) DO UPDATE SET
+         total_hits = CASE WHEN api_rate_limits.reset_at <= now() THEN 1 ELSE api_rate_limits.total_hits + 1 END,
+         reset_at = CASE WHEN api_rate_limits.reset_at <= now() THEN EXCLUDED.reset_at ELSE api_rate_limits.reset_at END,
+         updated_at = now()
+       RETURNING total_hits, reset_at`,
+      [key, windowMs],
+    ).then((result) => {
+      const hits = Number(result.rows[0].total_hits);
+      const resetAt = new Date(result.rows[0].reset_at);
+      const retryAfter = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000));
+      res.setHeader('RateLimit-Policy', `${limit};w=${Math.ceil(windowMs / 1000)}`);
+      res.setHeader('RateLimit-Limit', String(limit));
+      res.setHeader('RateLimit-Remaining', String(Math.max(0, limit - hits)));
+      res.setHeader('RateLimit-Reset', String(retryAfter));
+      if (hits > limit) {
+        res.setHeader('Retry-After', String(retryAfter));
+        res.status(429).json({ error: { code: 'rate_limited', message: 'Trop de requêtes, réessaie après le délai indiqué' } });
+        return;
+      }
+      next();
+    }).catch(next);
+  };
 
 export function createApp() {
   const app = express();
-  app.set('trust proxy', 1);                                   // derrière Cloudflare / un reverse proxy : req.ip fiable
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);             // nombre exact de proxies de confiance devant l'API
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors({ origin: config.CORS_ORIGINS.split(',').map((s) => s.trim()), credentials: true }));
   app.use(cookieParser());
 
-  app.use('/webhooks', express.raw({ type: '*/*', limit: '200kb' }), webhooksRouter);   // corps brut AVANT express.json
+  // Alias « événements » (docs/ARCHITECTURE_PHASE1.md §3.1) : /events/... et /public/events/... servent exactement
+  // les routes /contests/... (même code, mêmes limites de débit, mêmes droits).
+  app.use((req, _res, next) => {
+    if (req.url === '/events' || req.url.startsWith('/events/') || req.url.startsWith('/events?')) req.url = '/contests' + req.url.slice(7);
+    else if (req.url.startsWith('/public/events/')) req.url = '/public/contests/' + req.url.slice(15);
+    next();
+  });
+
+  // Défense CSRF complémentaire : les navigateurs envoient Origin sur les mutations.
+  // Les clients serveur-à-serveur sans Origin (webhooks, applications natives) restent acceptés.
+  const allowedOrigins = new Set(config.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean));
+  app.use((req, _res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const origin = req.get('origin');
+    if (origin && !allowedOrigins.has(origin)) {
+      return next(new HttpError(403, 'Origine non autorisée', 'origin_not_allowed'));
+    }
+    next();
+  });
+
+  app.use('/webhooks', limiter(300, 60_000, 'webhooks'), express.raw({ type: '*/*', limit: '200kb' }), webhooksRouter);   // corps brut AVANT express.json
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', ah(async (_req, res) => { await q('SELECT 1'); res.json({ ok: true }); }));
 
-  app.use('/auth', limiter(20), authRouter);
-  app.use('/contests/:id/candidates/:cid/image', limiter(30));
-  app.use('/contests/:id/banner', limiter(30));
-  app.use('/contests', limiter(300), contestsRouter);
-  app.use('/media', limiter(600), mediaRouter);
-  app.use('/me/kyc/documents', limiter(20));
-  app.use('/payouts', limiter(20));
-  app.use('/admin', limiter(300), adminRouter);
-  app.use(limiter(300), accountRouter);          // /me/kyc, /me/balance, /payouts
-  app.use('/public/contests/:slug/otp', limiter(5));
-  app.use('/public/contests/:slug/votes', limiter(20));
-  app.use('/public/contests/:slug/orders', limiter(20));
-  app.use('/public', limiter(300), publicRouter);
+  // Les limites sont différenciées selon le coût et le risque de chaque opération.
+  app.use('/auth', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  // `app.use` filtre par préfixe : sans ce garde, /auth/login/send-code et /auth/login/verify consommaient aussi
+  // le quota du mot de passe (une connexion normale en utilisait 3 sur 5). On ne compte ici que POST /auth/login.
+  const loginLimiter = limiter(5, 15 * 60_000, 'auth-login');
+  app.use('/auth/login', (req, res, next) => (req.path === '/' ? loginLimiter(req, res, next) : next()));
+  app.use('/auth/login/send-code', limiter(3, 15 * 60_000, 'auth-login-send-code'));
+  app.use('/auth/login/verify', limiter(8, 15 * 60_000, 'auth-login-verify'));
+  app.use('/auth/register', limiter(5, 60 * 60_000, 'auth-register'));
+  app.use('/auth/verify', limiter(10, 15 * 60_000, 'auth-verify'));
+  app.use('/auth/resend-code', limiter(3, 15 * 60_000, 'auth-resend'));
+  app.use('/auth/password/forgot', limiter(3, 15 * 60_000, 'auth-password-forgot'));
+  app.use('/auth/password/reset', limiter(5, 15 * 60_000, 'auth-password-reset'));
+  app.use('/auth', limiter(20, 60_000, 'auth-global'), authRouter);
+  app.use('/contests/:id/candidates/:cid/image', limiter(30, 60_000, 'contest-media-image'));
+  app.use('/contests/:id/banner', limiter(30, 60_000, 'contest-media-banner'));
+  app.use('/contests/:contestId/tickets/check-in', limiter(120, 60_000, 'ticket-check-in'));
+  app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
+  app.use('/contests', limiter(120, 60_000, 'contest-ticketing-global'), creatorTicketingRouter);
+  app.use('/contests', limiter(300, 60_000, 'contest-voting-global'), votingRouter);
+  app.use('/contests/:id/website/assets', limiter(30, 60_000, 'website-assets'));
+  app.use('/contests/:id/media/photos', limiter(30, 60_000, 'website-media'));
+  app.use('/contests', limiter(300, 60_000, 'contest-website-global'), websiteRouter);
+  app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
+  app.use('/public/contests/:slug/ticket-quote', limiter(30, 60_000, 'public-ticket-quotes'));
+  app.use('/public/contests/:slug/ticket-orders', limiter(20, 60_000, 'public-ticket-orders'));
+  app.use('/public/ticket-orders', limiter(60, 60_000, 'public-ticket-order-status'));
+  app.use('/public', limiter(300, 60_000, 'public-ticketing-global'), ticketingRouter);
+  app.use('/me/kyc/documents', limiter(20, 60_000, 'kyc-documents'));
+  app.use('/payouts/otp', limiter(3, 15 * 60_000, 'payouts-otp'));
+  app.use('/payouts', limiter(20, 60_000, 'payouts'));
+  app.use('/admin', limiter(300, 60_000, 'admin-global'), adminRouter, adminPlatformRouter);
+  app.use('/catalog', limiter(120, 60_000, 'catalog'), catalogRouter);
+  app.use('/finance', limiter(120, 60_000, 'finance'), financeRouter);
+  app.use('/me/contacts/challenge', limiter(3, 15 * 60_000, 'contact-challenge'));
+  app.use('/me/contacts/verify', limiter(8, 15 * 60_000, 'contact-verify'));
+  app.use(limiter(300, 60_000, 'account-global'), accountRouter);          // /me/kyc, /me/balance, /payouts
+  app.use('/public/contests/:slug/otp', limiter(5, 60_000, 'public-otp'));
+  app.use('/public/contests/:slug/votes', limiter(20, 60_000, 'public-votes'));
+  app.use('/public/contests/:slug/orders', limiter(20, 60_000, 'public-orders'));
+  // Phase 7 : découverte publique (limite propre à ces adresses, sans toucher aux pages d'événements)
+  app.use(['/public/events', '/public/catalog', '/public/categories'], limiter(120, 60_000, 'public-discovery'));
+  app.use('/public', discoveryRouter);
+  app.use('/public', limiter(300, 60_000, 'public-global'), publicRouter);
 
   if (!isProd) {          // Simulateur d'agrégateur pour le développement : jamais exposé en production
     app.post('/dev/mock-pay/:ref', (req, res) => {
@@ -62,6 +148,24 @@ export function createApp() {
       if (!r) throw new HttpError(404, 'Paiement introuvable', 'not_found');
       mockProvider.setStatus(r.provider_reference, req.body?.status ?? 'succeeded');
       res.json(await handleProviderEvent(mockProvider, 'dev-' + randomUUID(), r.provider_reference, { dev: true }));
+    }));
+  }
+  if (!isProd) {
+    app.post('/dev/mock-pay/ticket-orders/:reference', ah(async (req, res) => {
+      const payment = (await q(
+        `SELECT p.provider_reference FROM ticket_payments p
+          JOIN ticket_orders o ON o.id = p.order_id
+         WHERE o.reference = $1 AND p.provider = 'mock'
+           AND p.provider_reference IS NOT NULL
+         ORDER BY p.initiated_at DESC LIMIT 1`,
+        [req.params.reference],
+      )).rows[0];
+      if (!payment) throw new HttpError(404, 'Paiement de billet introuvable', 'not_found');
+      const status = req.body?.status ?? 'succeeded';
+      mockProvider.setStatus(payment.provider_reference, status);
+      res.json(await handleProviderEvent(
+        mockProvider, 'dev-ticket-' + randomUUID(), payment.provider_reference, { dev: true },
+      ));
     }));
   }
   app.use((_req, _res, next) => next(new HttpError(404, 'Route introuvable', 'not_found')));

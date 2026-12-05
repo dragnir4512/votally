@@ -2,13 +2,20 @@
 import { useState } from 'react';
 import { ApiError } from '../../lib/client';
 import { buildPayload, emptyForm, type FormValues } from '../../lib/creator';
+import { useCatalog } from '../../lib/catalog';
 
 function L({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return <label className="field"><span>{label}</span>{children}{hint && <small className="muted">{hint}</small>}</label>;
 }
 
-export default function ContestForm({ initial = emptyForm, locked, submitLabel, existingTheme, hasExistingPassword = false, onSubmit }:
-  { initial?: FormValues; locked: boolean; submitLabel: string; existingTheme?: Record<string, unknown>; hasExistingPassword?: boolean; onSubmit: (body: Record<string, unknown>) => Promise<void> }) {
+export default function ContestForm({ initial = emptyForm, locked, submitLabel, existingTheme, hasExistingPassword = false, isOwner = true, chooseEventType = false, presetEventType, onSubmit }:
+  { initial?: FormValues; locked: boolean; submitLabel: string; existingTheme?: Record<string, unknown>; hasExistingPassword?: boolean; isOwner?: boolean;
+    /** Création : propose le choix du type d'événement (modifiable ensuite en brouillon, dans « Paramètres »). */
+    chooseEventType?: boolean;
+    /** Phase 7 : type déjà choisi à l'étape précédente de la création (le sélecteur n'est alors pas affiché). */
+    presetEventType?: string; onSubmit: (body: Record<string, unknown>) => Promise<void> }) {
+  const { eventTypes, categories } = useCatalog();
+  const [eventType, setEventType] = useState(presetEventType ?? 'contest');
   const [v, setV] = useState<FormValues>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,18 +56,32 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
       return;
     }
     setBusy(true);
-    try { await onSubmit(buildPayload(v, { locked, existingTheme })); setSaved(true); }
+    try { await onSubmit({ ...buildPayload(v, { locked, existingTheme }), ...(chooseEventType || presetEventType ? { eventType } : {}) }); setSaved(true); }
     catch (err) { setError(err instanceof ApiError ? err.message : 'Une erreur est survenue'); }
     finally { setBusy(false); }
   };
 
   return (
     <form className="form" onSubmit={submit}>
-      <L label="Nom du concours *"><input className="input" required minLength={3} maxLength={120} value={v.name} onChange={(e) => set('name', e.target.value)} placeholder="Miss Yaoundé 2026" /></L>
+      {!isOwner && <p className="muted small">Les paramètres de vote, les tarifs, les dates et la visibilité sont réservés au propriétaire du concours.</p>}
+      <L label="Nom de l’événement *"><input className="input" required minLength={3} maxLength={120} value={v.name} onChange={(e) => set('name', e.target.value)} placeholder="Miss Yaoundé 2026" /></L>
       <L label="Organisateur"><input className="input" maxLength={120} value={v.organizerName} onChange={(e) => set('organizerName', e.target.value)} placeholder="Nom de votre structure" /></L>
-      <L label="Catégorie" hint="Facultatif : beauté, sport, culture, entrepreneuriat…"><input className="input" maxLength={80} value={v.category} onChange={(e) => set('category', e.target.value)} placeholder="Ex. : Beauté et culture" /></L>
+      {chooseEventType && !presetEventType && (
+        <L label="Type d’événement" hint={eventTypes?.find((t) => t.code === eventType)?.description?.fr || 'Détermine les rubriques proposées dans l’espace de gestion.'}>
+          <select className="input" value={eventType} onChange={(e) => setEventType(e.target.value)} aria-label="Type d’événement">
+            {(eventTypes ?? [{ code: 'contest', label: { fr: 'Concours' } }]).map((t) => <option key={t.code} value={t.code}>{t.label.fr}</option>)}
+          </select>
+        </L>
+      )}
+      <L label="Catégorie" hint={v.category && !v.categoryCode ? `Ancienne catégorie saisie : « ${v.category} » (conservée).` : 'Facultatif : sert à classer l’événement.'}>
+        <select className="input" value={v.categoryCode} onChange={(e) => set('categoryCode', e.target.value)} aria-label="Catégorie">
+          <option value="">Aucune</option>
+          {(categories ?? []).map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+          {v.categoryCode && categories && !categories.some((c) => c.code === v.categoryCode) && <option value={v.categoryCode}>{v.categoryCode} (désactivée)</option>}
+        </select>
+      </L>
       <L label="Description"><textarea className="input" rows={3} maxLength={5000} value={v.description} onChange={(e) => set('description', e.target.value)} /></L>
-      <L label="Règlement du concours" hint="Obligatoire avant publication."><textarea className="input" rows={4} maxLength={20000} value={v.rules} onChange={(e) => set('rules', e.target.value)} /></L>
+      <L label="Règlement" hint="Obligatoire avant publication."><textarea className="input" rows={4} maxLength={20000} value={v.rules} onChange={(e) => set('rules', e.target.value)} /></L>
 
             <section className="form-section" aria-labelledby="site-identity-heading">
         <div className="form-section-heading"><h2 id="site-identity-heading">Contenu du mini-site public</h2><p>Ces informations seront visibles sur le site indépendant de votre concours.</p></div>
@@ -82,7 +103,7 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
         <L label="Facebook"><input className="input" type="url" maxLength={500} value={v.facebookUrl} onChange={(e) => set('facebookUrl', e.target.value)} placeholder="https://" /></L>
       </section>
 
-<fieldset className="group" disabled={locked}>
+<fieldset className="group" disabled={locked || !isOwner}>
         <legend>Type de vote {locked && <small className="muted">(verrouillé après publication)</small>}</legend>
         <div className="radios">
           {([['free', 'Gratuit'], ['paid', 'Payant'], ['mixed', 'Mixte']] as const).map(([k, label]) => (
@@ -96,26 +117,42 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
 
       {free && (
         <div className="two">
-          <L label="Votes gratuits par numéro"><input className="input" type="number" min={0} max={100} step={1} required value={v.freeVotesPerPeriod} onChange={(e) => set('freeVotesPerPeriod', e.target.value)} /></L>
-          <L label="…toutes les (heures)"><input className="input" type="number" min={1} max={720} step={1} required value={v.freeVotePeriodHours} onChange={(e) => set('freeVotePeriodHours', e.target.value)} /></L>
+          <L label="Votes gratuits par numéro"><input className="input" type="number" min={0} max={100} step={1} required disabled={!isOwner} value={v.freeVotesPerPeriod} onChange={(e) => set('freeVotesPerPeriod', e.target.value)} /></L>
+          <L label="…toutes les (heures)"><input className="input" type="number" min={1} max={720} step={1} required disabled={!isOwner} value={v.freeVotePeriodHours} onChange={(e) => set('freeVotePeriodHours', e.target.value)} /></L>
         </div>
       )}
       <div className="two">
-        <L label="Début du vote"><input className="input" type="datetime-local" value={v.startsAt} onChange={(e) => set('startsAt', e.target.value)} /></L>
-        <L label="Fin du vote" hint="La date de fin doit être postérieure à la date de début."><input className="input" type="datetime-local" value={v.endsAt} onChange={(e) => set('endsAt', e.target.value)} /></L>
+        <L label="Début du vote"><input className="input" type="datetime-local" disabled={!isOwner} value={v.startsAt} onChange={(e) => set('startsAt', e.target.value)} /></L>
+        <L label="Fin du vote" hint="La date de fin doit être postérieure à la date de début."><input className="input" type="datetime-local" disabled={!isOwner} value={v.endsAt} onChange={(e) => set('endsAt', e.target.value)} /></L>
       </div>
       <div className="two">
-        <L label="Résultats"><select className="input" value={v.resultsDisplay} onChange={(e) => set('resultsDisplay', e.target.value as FormValues['resultsDisplay'])}>
+        <L label="Résultats"><select className="input" disabled={!isOwner} value={v.resultsDisplay} onChange={(e) => set('resultsDisplay', e.target.value as FormValues['resultsDisplay'])}>
           <option value="realtime">Publics en temps réel</option><option value="on_close">Publics à la clôture</option><option value="hidden">Non publics</option></select></L>
         <L label="Langue par défaut"><select className="input" value={v.defaultLocale} onChange={(e) => set('defaultLocale', e.target.value as 'fr' | 'en')}>
           <option value="fr">Français</option><option value="en">English</option></select></L>
       </div>
       <div className="two">
-        <L label="Accès"><select className="input" value={v.visibility} onChange={(e) => set('visibility', e.target.value as 'public' | 'private')}>
+        <L label="Accès"><select className="input" disabled={!isOwner} value={v.visibility} onChange={(e) => set('visibility', e.target.value as 'public' | 'private')}>
           <option value="public">Public</option><option value="private">Privé (mot de passe)</option></select></L>
-        {v.visibility === 'private' && <L label="Mot de passe" hint={hasExistingPassword ? 'Laisser vide pour conserver le mot de passe actuel.' : 'Obligatoire pour protéger un concours privé.'}><input className="input" type="password" autoComplete="new-password" minLength={4} maxLength={100} required={!hasExistingPassword} value={v.accessPassword} onChange={(e) => set('accessPassword', e.target.value)} /></L>}
+        {v.visibility === 'private' && <L label="Mot de passe" hint={hasExistingPassword ? 'Laisser vide pour conserver le mot de passe actuel.' : 'Obligatoire pour protéger un concours privé.'}><input className="input" type="password" disabled={!isOwner} autoComplete="new-password" minLength={4} maxLength={100} required={!hasExistingPassword} value={v.accessPassword} onChange={(e) => set('accessPassword', e.target.value)} /></L>}
       </div>
-      <L label="Couleur principale"><input className="color" type="color" value={v.primaryColor} onChange={(e) => set('primaryColor', e.target.value)} /></L>
+      {v.visibility === 'public' && (
+        <label className="check-line">
+          <input type="checkbox" disabled={!isOwner} checked={v.listedInDiscovery} onChange={(e) => set('listedInDiscovery', e.target.checked)} />
+          <span><b>Afficher dans « Découvrir »</b><br /><small className="muted">L’événement publié apparaît dans la page Découvrir et sa catégorie sur VOTALLY. Décochez pour le rendre accessible uniquement par son lien.</small></span>
+        </label>
+      )}
+      <section className="form-section" aria-labelledby="site-template-heading">
+        <div className="form-section-heading"><h2 id="site-template-heading">Présentation du mini-site</h2><p>Choisissez une composition adaptée à l'identité de votre compétition. Les informations et les règles de vote restent les mêmes.</p></div>
+        <L label="Modèle visuel">
+          <select className="input" value={v.template} onChange={(e) => set('template', e.target.value as FormValues['template'])}>
+            <option value="editorial">Éditorial — présentation complète</option>
+            <option value="spotlight">Spotlight — visuel et candidats au premier plan</option>
+            <option value="minimal">Minimal — design épuré et direct</option>
+          </select>
+        </L>
+        <L label="Couleur principale"><input className="color" type="color" value={v.primaryColor} onChange={(e) => set('primaryColor', e.target.value)} /></L>
+      </section>
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">

@@ -19,3 +19,24 @@ export async function linkBase(slug: string): Promise<string> {
   const host = ((await headers()).get('host') ?? '').toLowerCase();
   return host.startsWith(`${slug.toLowerCase()}.`) ? '' : `/${slug}`;
 }
+
+export type SiteExtra = { site: import('./site/model').ResolvedSite | null; media: import('./site/model').Media[]; ticketTypes: import('./site/model').TicketTypeSummary[]; ticketingEnabled?: boolean };
+
+/** Mini-site publié (null = l'organisateur n'a rien publié : la page historique s'affiche). Ne bloque jamais la page. */
+export async function loadSite(slug: string): Promise<SiteExtra> {
+  try {
+    const res = await fetch(`${API}/public/contests/${encodeURIComponent(slug)}/site`, { next: { revalidate: 10 } });
+    if (!res.ok) return { site: null, media: [], ticketTypes: [], ticketingEnabled: false };
+    return (await res.json()) as SiteExtra;
+  } catch {
+    return { site: null, media: [], ticketTypes: [], ticketingEnabled: false };
+  }
+}
+
+/** Adresse publique canonique : domaine personnalisé ou sous-domaine, sinon l'hôte courant. */
+export async function siteOrigin(): Promise<string> {
+  const h = await headers();
+  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3001';
+  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') || host.includes('.localhost') ? 'http' : 'https');
+  return `${proto}://${host}`;
+}

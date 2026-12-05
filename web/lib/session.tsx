@@ -16,7 +16,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   useEffect(() => {
     api<{ user: Me }>('/auth/me').then((r) => setMe(r.user)).catch(() => router.replace(`/connexion?next=${encodeURIComponent(pathname)}`)).finally(() => setChecked(true));
   }, [router, pathname]);
-  if (!checked || !me) return <p className="muted center pad">Chargement…</p>;
+  if (!checked || !me) return <div className="vt-page-loading" role="status" aria-live="polite"><span className="vt-brand-mark" aria-hidden="true">V</span><span className="vt-spinner"><i aria-hidden="true" /></span><span className="vt-sr">Chargement de votre espace…</span></div>;
   return <MeContext.Provider value={me}>{children}</MeContext.Provider>;
 }
 

@@ -2,16 +2,22 @@ import { Router, type Request } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
-import { q, withTx, type Db } from '../db.js';
-import { consumeOtp, hashTarget, issueOtp, maskPhone, normalizePhone } from '../security.js';
-import { defaultPaymentProvider, sms, type PaymentMethod } from '../providers.js';
-import { isProd } from '../config.js';
+import { q, withTx } from '../db.js';
+import { hashTarget, maskPhone, normalizePhone } from '../security.js';
+import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
+import { reconcileProviderPayment } from './webhooks.js';
+import { publicSitePayload } from '../website/service.js';
+import { initiateProviderPayment } from '../payments/payment.service.js';
+import {
+  assertChoiceRules, assertEligible, assertKindAllowed, assertSessionOpen, assertVoterLimit, listSessions, priceFor,
+  publicSession, resolveSession, resultsVisible, sessionResults,
+} from '../voting/engine.js';
 
 export const publicRouter = Router();
 
 /** Concours visible publiquement (jamais les brouillons ; mot de passe vérifié pour les concours privés). */
 async function loadPublicContest(req: Request, slug: string) {
-  const c = (await q(`SELECT * FROM contests WHERE slug = $1 AND status IN ('active','paused','closed')`, [slug.toLowerCase()])).rows[0];
+  const c = (await q(`SELECT * FROM contests WHERE slug = $1 AND status IN ('active','paused','closed') AND moderation_hidden_at IS NULL`, [slug.toLowerCase()])).rows[0];
   if (!c) throw new HttpError(404, 'Concours introuvable', 'not_found');
   if (c.visibility === 'private' && c.access_password_hash) {
     const given = req.header('x-contest-password') ?? '';
@@ -20,103 +26,101 @@ async function loadPublicContest(req: Request, slug: string) {
   return c;
 }
 
-const resultsVisible = (c: any) => c.results_display === 'realtime' || (c.results_display === 'on_close' && ['closed'].includes(c.status));
-
 // ---------- Page du concours ----------
+/** Données publiques d'un événement (aussi utilisées par l'aperçu du mini-site, même pour un brouillon). */
+export async function publicContestPayload(c: any) {
+  const [cands, sessions, categories, catalog] = await Promise.all([
+    q(`SELECT id, number, name, description, image_key, kind, kind_label, category_id, profile
+         FROM candidates WHERE contest_id = $1 AND is_active ORDER BY sort_order, number`, [c.id]),
+    listSessions(c.id),
+    q('SELECT id, name, description, sort_order FROM event_categories WHERE contest_id = $1 AND is_active ORDER BY sort_order, name', [c.id]),
+    // Phase 7 : type d'événement (vocabulaire des participants) et catégorie de la plateforme, pour l'interface publique.
+    q(`SELECT et.code, et.label, et.vocabulary, pc.code AS category_code, pc.label AS category_label
+         FROM event_types et LEFT JOIN platform_categories pc ON pc.code = $2 WHERE et.code = $1`, [c.event_type ?? 'contest', c.category_code ?? null]),
+  ]);
+  const et = catalog.rows[0];
+  // Les règles affichées au niveau du concours sont celles de la session principale (compatibilité des pages existantes).
+  const primary = sessions.find((x) => x.is_primary) ?? null;
+  const packs = await q('SELECT id, label, votes_count, price_xaf, voting_session_id FROM vote_packs WHERE contest_id = $1 AND is_active ORDER BY votes_count', [c.id]);
+  const rules = primary ?? c;
+  return {
+    contest: toCamel({ id: c.id, name: c.name, slug: c.slug, description: c.description, rules: c.rules, organizer_name: c.organizer_name,
+      status: c.status, vote_type: rules.vote_type, vote_price_xaf: rules.vote_price_xaf, currency: c.currency, starts_at: rules.starts_at, ends_at: rules.ends_at,
+      max_choices_per_vote: rules.max_choices_per_vote, free_votes_per_period: rules.free_votes_per_period, free_vote_period_hours: rules.free_vote_period_hours,
+      results_display: rules.results_display, default_locale: c.default_locale, theme: c.theme, banner_key: c.banner_key, site_content: c.site_content,
+      ticketing_enabled: c.ticketing_enabled === true }),
+    candidates: cands.rows.map((x) => toCamel(x)),
+    // Packs de la session principale sous la clé historique ; tous les packs restent rattachés à leur session.
+    packs: packs.rows.filter((x) => !primary || x.voting_session_id === primary.id).map((x) => toCamel(x)),
+    votingSessions: sessions.map((x) => ({ ...publicSession(c, x), packs: packs.rows.filter((p) => p.voting_session_id === x.id).map((p) => toCamel(p)) })),
+    categories: categories.rows.map((x) => toCamel(x)),
+    eventType: et ? { code: et.code, label: et.label?.fr ?? et.code, participantLabel: et.vocabulary?.participant?.fr ?? 'Participant',
+      participantLabelPlural: et.vocabulary?.participant?.fr_pl ?? 'Participants' } : null,
+    platformCategory: et?.category_code ? { code: et.category_code, label: et.category_label } : null,
+  };
+}
+
 publicRouter.get('/contests/:slug', ah(async (req, res) => {
   const c = await loadPublicContest(req, req.params.slug as string);
-  const [cands, packs] = await Promise.all([
-    q('SELECT id, number, name, description, image_key FROM candidates WHERE contest_id = $1 AND is_active ORDER BY sort_order, number', [c.id]),
-    q('SELECT id, label, votes_count, price_xaf FROM vote_packs WHERE contest_id = $1 AND is_active ORDER BY votes_count', [c.id]),
-  ]);
-  res.json({
-    contest: toCamel({ id: c.id, name: c.name, slug: c.slug, description: c.description, rules: c.rules, organizer_name: c.organizer_name,
-      status: c.status, vote_type: c.vote_type, vote_price_xaf: c.vote_price_xaf, currency: c.currency, starts_at: c.starts_at, ends_at: c.ends_at,
-      max_choices_per_vote: c.max_choices_per_vote, free_votes_per_period: c.free_votes_per_period, free_vote_period_hours: c.free_vote_period_hours,
-      results_display: c.results_display, default_locale: c.default_locale, theme: c.theme, banner_key: c.banner_key, site_content: c.site_content }),
-    candidates: cands.rows.map((x) => toCamel(x)),
-    packs: packs.rows.map((x) => toCamel(x)),
-  });
+  res.json(await publicContestPayload(c));
 }));
 
+// Mini-site publié (null si l'organisateur n'a pas encore publié de design : la page historique s'affiche)
+publicRouter.get('/contests/:slug/site', ah(async (req, res) => {
+  const c = await loadPublicContest(req, req.params.slug as string);
+  res.json(await publicSitePayload(c.id, 'published'));
+}));
+
+// Domaine personnalisé vérifié -> adresse de l'événement (utilisé par le middleware du site)
+publicRouter.get('/domains/:host', ah(async (req, res) => {
+  const host = String(req.params.host).toLowerCase();
+  const r = await q(`SELECT c.slug FROM event_websites w JOIN contests c ON c.id = w.contest_id
+                      WHERE w.custom_domain = $1 AND w.domain_verified_at IS NOT NULL AND c.status IN ('active','paused','closed') AND c.moderation_hidden_at IS NULL`, [host]);
+  if (!r.rows[0]) throw new HttpError(404, 'Domaine inconnu', 'not_found');
+  res.set('Cache-Control', 'public, max-age=300').json({ slug: r.rows[0].slug });
+}));
+
+// Classement global + répartition par catégorie, selon les réglages de la session (?session=<id>, principale par défaut)
 publicRouter.get('/contests/:slug/results', ah(async (req, res) => {
   const c = await loadPublicContest(req, req.params.slug as string);
-  if (!resultsVisible(c)) throw new HttpError(403, 'Les résultats ne sont pas publics pour le moment', 'results_hidden');
-  const r = await q('SELECT candidate_id, number, name, image_key, valid_votes, rank FROM contest_results WHERE contest_id = $1 AND is_active ORDER BY rank, number', [c.id]);
-  const total = r.rows.reduce((s, x) => s + Number(x.valid_votes), 0);
-  res.json({ status: c.status, totalVotes: total,
-    results: r.rows.map((x) => ({ ...toCamel(x), percent: total ? Math.round((Number(x.valid_votes) / total) * 1000) / 10 : 0 })) });
+  const sessionId = typeof req.query.session === 'string' ? z.string().uuid().parse(req.query.session) : null;
+  const s = await resolveSession(c.id, sessionId);
+  if (!resultsVisible(c, s)) throw new HttpError(403, 'Les résultats ne sont pas publics pour le moment', 'results_hidden');
+  const out = await sessionResults(s, { activeOnly: true, withCounts: s.show_vote_counts });
+  res.json({ status: c.status, session: { id: s.id, name: s.name, status: s.status, showVoteCounts: s.show_vote_counts }, ...out });
 }));
 
 // ---------- Choix du votant ----------
 const choicesSchema = z.array(z.object({ candidateId: z.string().uuid(), quantity: z.number().int().min(1).max(100000) })).min(1).max(50)
   .refine((a) => new Set(a.map((x) => x.candidateId)).size === a.length, 'Candidat en double');
 
-/** Le nombre de candidats par vote est vérifié AVANT tout paiement (la base le revérifie en dernier recours). */
-function assertChoiceCount(contest: { max_choices_per_vote: number }, choices: unknown[]) {
-  if (choices.length > contest.max_choices_per_vote) {
-    throw new HttpError(400, `Ce concours autorise ${contest.max_choices_per_vote} candidat(s) par vote au maximum`, 'too_many_choices');
-  }
-}
-
-async function assertCandidates(c: Db, contestId: string, choices: { candidateId: string }[]) {
-  const ids = choices.map((x) => x.candidateId);
-  const ok = await c.query('SELECT count(*)::int AS n FROM candidates WHERE contest_id = $1 AND is_active AND id = ANY($2::uuid[])', [contestId, ids]);
-  if (ok.rows[0].n !== ids.length) throw new HttpError(400, 'Candidat invalide pour ce concours', 'invalid_candidate');
-}
-
-// ---------- Vote gratuit : code SMS puis vote ----------
-publicRouter.post('/contests/:slug/otp', ah(async (req, res) => {
-  const body = z.object({ phone: z.string() }).parse(req.body);
-  const phone = normalizePhone(body.phone);
-  const c = await loadPublicContest(req, req.params.slug as string);
-  if (c.status !== 'active' || !['free', 'mixed'].includes(c.vote_type)) throw new HttpError(409, 'Ce concours n\'accepte pas de votes gratuits actuellement', 'free_votes_closed');
-  const code = await withTx(null, (cx) => issueOtp(cx, 'free_vote', 'sms', phone, req.ip));
-  await sms.send(phone, `VOTALLY : votre code de vote est ${code} (valable 10 min)`);
-  res.json({ message: 'Code envoyé par SMS', ...(isProd ? {} : { devCode: code }) });
-}));
-
+// ---------- Vote gratuit : numéro requis, sans SMS ni code de vérification ----------
 publicRouter.post('/contests/:slug/votes/free', ah(async (req, res) => {
-  const body = z.object({ phone: z.string(), code: z.string().regex(/^\d{6}$/), choices: choicesSchema, locale: z.enum(['fr', 'en']).optional() }).parse(req.body);
+  const body = z.object({ phone: z.string(), choices: choicesSchema, locale: z.enum(['fr', 'en']).optional(),
+    votingSessionId: z.string().uuid().optional() }).parse(req.body);
   const phone = normalizePhone(body.phone);
   const c = await loadPublicContest(req, req.params.slug as string);
-  if (!(await consumeOtp('free_vote', phone, body.code))) throw new HttpError(400, 'Code invalide ou expiré', 'invalid_code');
-
-  assertChoiceCount(c, body.choices);
-  const votes = body.choices.reduce((s, x) => s + x.quantity, 0);
+  const s = await resolveSession(c.id, body.votingSessionId);
+  assertSessionOpen(c, s);
+  assertKindAllowed(s, 'free');
+  const votes = await assertChoiceRules(s, body.choices);
+  const phoneHash = hashTarget(phone);
+  await assertVoterLimit(s, phoneHash, votes);
   const out = await withTx(null, async (cx) => {
-    await assertCandidates(cx, c.id, body.choices);
-    // Le quota par numéro et par période, l'état du concours et la cohérence sont contrôlés par la base (triggers)
+    await assertEligible(c.id, s, body.choices, cx);
+    // Le quota par numéro et par période (et le plafond par votant) reste contrôlé par la base, sous verrou.
     const o = (await cx.query(
-      `INSERT INTO vote_orders (contest_id, kind, status, votes_count, voter_phone_hash, voter_phone_masked, ip, user_agent, locale, expires_at)
-       VALUES ($1,'free','pending',$2,$3,$4,$5,$6,$7, now() + interval '15 minutes') RETURNING id, reference`,
-      [c.id, votes, hashTarget(phone), maskPhone(phone), req.ip ?? null, req.header('user-agent')?.slice(0, 300) ?? null, body.locale ?? null])).rows[0];
+      `INSERT INTO vote_orders (contest_id, voting_session_id, kind, status, votes_count, voter_phone_hash, voter_phone_masked, ip, user_agent, locale, expires_at)
+       VALUES ($1,$2,'free','pending',$3,$4,$5,$6,$7,$8, now() + interval '15 minutes') RETURNING id, reference`,
+      [c.id, s.id, votes, phoneHash, maskPhone(phone), req.ip ?? null, req.header('user-agent')?.slice(0, 300) ?? null, body.locale ?? null])).rows[0];
     for (const ch of body.choices) {
       await cx.query('INSERT INTO vote_order_choices (order_id, contest_id, candidate_id, quantity) VALUES ($1,$2,$3,$4)', [o.id, c.id, ch.candidateId, ch.quantity]);
     }
     await cx.query('SELECT confirm_free_order($1)', [o.id]);
     return o;
   });
-  res.status(201).json({ reference: out.reference, votes, status: 'confirmed' });
+  res.status(201).json({ reference: out.reference, votes, status: 'confirmed', votingSessionId: s.id });
 }));
-
-
-/** Calcul du prix côté serveur (jamais fourni par le client). Partagé par le devis et la création de commande. */
-async function priceFor(c: any, body: { packId?: string; choices: { quantity: number }[] }) {
-  const chosen = body.choices.reduce((s, x) => s + x.quantity, 0);
-  let votes = chosen; let subtotal = chosen * c.vote_price_xaf; let packId: string | null = null;
-  if (body.packId) {
-    const p = (await q('SELECT * FROM vote_packs WHERE id = $1 AND contest_id = $2 AND is_active', [body.packId, c.id])).rows[0];
-    if (!p) throw new HttpError(400, 'Pack invalide', 'invalid_pack');
-    votes = p.votes_count; subtotal = p.price_xaf; packId = p.id;
-  }
-  if (chosen !== votes) throw new HttpError(400, `La répartition (${chosen}) doit totaliser ${votes} vote(s)`, 'choices_mismatch');
-  // Les montants manipulés par JavaScript doivent rester des entiers sûrs avant insertion en base.
-  if (!Number.isSafeInteger(votes) || votes < 1 || !Number.isSafeInteger(subtotal) || subtotal < 1) {
-    throw new HttpError(422, 'Montant ou nombre de votes hors limites.', 'order_amount_out_of_range');
-  }
-  return { votes, subtotal, packId };
-}
 
 // ---------- Vote payant : création de la commande + demande de paiement ----------
 const orderSchema = z.object({
@@ -126,15 +130,18 @@ const orderSchema = z.object({
   packId: z.string().uuid().optional(),
   choices: choicesSchema,
   locale: z.enum(['fr', 'en']).optional(),
+  votingSessionId: z.string().uuid().optional(),
 });
 
 // Devis : le votant voit le total (prix + frais) AVANT de lancer le paiement. Aucun effet de bord.
 publicRouter.post('/contests/:slug/quote', ah(async (req, res) => {
   const body = orderSchema.parse(req.body);
   const c = await loadPublicContest(req, req.params.slug as string);
-  if (c.status !== 'active' || !['paid', 'mixed'].includes(c.vote_type)) throw new HttpError(409, 'Ce concours n\'accepte pas de votes payants actuellement', 'paid_votes_closed');
-  assertChoiceCount(c, body.choices);
-  const { votes, subtotal } = await priceFor(c, body);
+  const s = await resolveSession(c.id, body.votingSessionId);
+  assertSessionOpen(c, s);
+  assertKindAllowed(s, 'paid');
+  await assertChoiceRules(s, body.choices);
+  const { votes, subtotal } = await priceFor(s, body);
   const fee = defaultPaymentProvider().estimateFee(subtotal);
   res.json({ votes, subtotalXaf: subtotal, feeXaf: fee, totalXaf: subtotal + fee, currency: 'XAF' });
 }));
@@ -143,16 +150,14 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
   const body = orderSchema.parse(req.body);
   const idem = req.header('idempotency-key')?.slice(0, 100) || null;
   const c = await loadPublicContest(req, req.params.slug as string);
-  if (c.status !== 'active' || !['paid', 'mixed'].includes(c.vote_type)) throw new HttpError(409, 'Ce concours n\'accepte pas de votes payants actuellement', 'paid_votes_closed');
+  const s = await resolveSession(c.id, body.votingSessionId);
+  assertSessionOpen(c, s);
+  assertKindAllowed(s, 'paid');
   if (!body.phone) throw new HttpError(400, 'Numéro Mobile Money requis', 'phone_required');
- const phone = normalizePhone(body.phone);
-const provider = defaultPaymentProvider();
-
-if (provider.name === 'notchpay' && !body.email) {
-  throw new HttpError(400, 'Adresse e-mail requise pour le paiement', 'email_required');
-}
-
-assertChoiceCount(c, body.choices);
+  const phone = normalizePhone(body.phone);
+  const phoneHash = hashTarget(phone);
+  const provider = defaultPaymentProvider();
+  const requestedVotes = await assertChoiceRules(s, body.choices);
 
   // Rejeu avec la même clé : on renvoie la commande existante
   if (idem) {
@@ -189,8 +194,9 @@ assertChoiceCount(c, body.choices);
   }
 
   const created = await withTx(null, async (cx) => {
-    await assertCandidates(cx, c.id, body.choices);
-    const { votes, subtotal, packId } = await priceFor(c, body);
+    await assertEligible(c.id, s, body.choices, cx);
+    const { votes, subtotal, packId } = await priceFor(s, body, cx);
+    await assertVoterLimit(s, phoneHash, Math.max(votes, requestedVotes), cx);
 
     // Montants calculés côté serveur, jamais fournis par le client ; la base les revérifie (CHECK orders_amounts)
     const fee = provider.estimateFee(subtotal);
@@ -199,13 +205,13 @@ assertChoiceCount(c, body.choices);
     const o = (await cx.query(
       `INSERT INTO vote_orders (contest_id, kind, status, votes_count, pack_id, unit_price_xaf, subtotal_xaf, fee_xaf, total_xaf,
          commission_rate_bps, commission_xaf, creator_net_xaf, voter_phone_hash, voter_phone_masked, ip, user_agent, locale, idempotency_key,
-         expires_at)
+         expires_at, voting_session_id)
        VALUES ($1,'paid','pending',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
-         now() + make_interval(mins => COALESCE(setting_int('order_expiry_minutes'), 15)::int))
+         now() + make_interval(mins => COALESCE(setting_int('order_expiry_minutes'), 15)::int), $17)
        RETURNING id, reference, total_xaf, expires_at`,
-      [c.id, votes, packId, c.vote_price_xaf, subtotal, fee, subtotal + fee, bps, commission, subtotal - commission,
-       hashTarget(phone), maskPhone(phone), req.ip ?? null, req.header('user-agent')?.slice(0, 300) ?? null,
-       body.locale ?? null, idem])).rows[0];
+      [c.id, votes, packId, s.vote_price_xaf, subtotal, fee, subtotal + fee, bps, commission, subtotal - commission,
+       phoneHash, maskPhone(phone), req.ip ?? null, req.header('user-agent')?.slice(0, 300) ?? null,
+       body.locale ?? null, idem, s.id])).rows[0];
     for (const ch of body.choices) {
       await cx.query('INSERT INTO vote_order_choices (order_id, contest_id, candidate_id, quantity) VALUES ($1,$2,$3,$4)', [o.id, c.id, ch.candidateId, ch.quantity]);
     }
@@ -233,12 +239,14 @@ assertChoiceCount(c, body.choices);
   let authorizationUrl: string | undefined;
 
   try {
-    const { providerReference, authorizationUrl: paymentUrl } = await provider.initiate({
+    const { providerReference, authorizationUrl: paymentUrl } = await initiateProviderPayment(provider, {
   reference: created.order.reference,
   amountXaf: created.total,
   method: body.method as PaymentMethod,
   phone,
   email: body.email,
+  purpose: 'vote',
+  eventId: c.id,
 });
 
 authorizationUrl = paymentUrl;
@@ -252,7 +260,13 @@ await q(
   [created.paymentId, providerReference, authorizationUrl ?? null],
 );
   } catch (e) {
-    console.error('[paiement] initiation refusée', e);
+    if (e instanceof PaymentProviderError && e.ambiguous) {
+      // Issue inconnue (délai dépassé, coupure) : la demande a peut-être atteint le téléphone.
+      // On ne conclut PAS à un échec : le paiement reste « initié », le webhook ou le rapprochement tranchera.
+      console.error('[paiement] initiation incertaine', created.order.reference, e.message);
+      throw new HttpError(504, 'Le service de paiement ne répond pas. Si tu as reçu une demande sur ton téléphone, valide-la ; sinon réessaie dans un instant.', 'provider_timeout');
+    }
+    console.error('[paiement] initiation refusée', created.order.reference, e instanceof Error ? e.message : e);
     await q('SELECT fail_payment($1, $2)', [created.paymentId, 'initiation impossible']);
     throw new HttpError(502, 'Le service de paiement est indisponible, réessaie dans un instant', 'provider_unavailable');
   }
@@ -267,7 +281,7 @@ await q(
   expiresAt: created.order.expires_at,
   authorizationUrl: authorizationUrl ?? null,
   instructions: authorizationUrl
-    ? 'Finalise ton paiement sur la page sécurisée de Notch Pay.'
+    ? 'Finalise ton paiement sur la page sécurisée de Mercy Pay.'
     : 'Valide la demande de paiement reçue sur ton téléphone (code USSD)',
 });
 }));
@@ -279,4 +293,56 @@ publicRouter.get('/orders/:reference', ah(async (req, res) => {
        FROM vote_orders o JOIN contests c ON c.id = o.contest_id WHERE o.reference = $1`, [req.params.reference])).rows[0];
   if (!r) throw new HttpError(404, 'Commande introuvable', 'not_found');
   res.json({ order: toCamel(r) });
+}));
+
+
+// Vérification manuelle du paiement auprès de l'agrégateur
+publicRouter.post('/orders/:reference/verify', ah(async (req, res) => {
+  const payment = (await q(
+    `SELECT p.provider, p.provider_reference
+       FROM payments p
+       JOIN vote_orders o ON o.id = p.order_id
+      WHERE o.reference = $1`,
+    [req.params.reference],
+  )).rows[0];
+
+  if (!payment) {
+    throw new HttpError(404, 'Paiement introuvable', 'payment_not_found');
+  }
+
+  if (!payment.provider_reference) {
+    throw new HttpError(409, 'Référence du paiement indisponible', 'provider_reference_missing');
+  }
+
+  if (LEGACY_PAYMENT_PROVIDERS.has(payment.provider)) {
+    throw new HttpError(410, 'Paiement réalisé avec un ancien prestataire : il est conservé tel quel dans l’historique', 'provider_retired');
+  }
+  const provider = getPaymentProvider(payment.provider);
+
+  if (!provider) {
+    throw new HttpError(502, 'Prestataire de paiement indisponible', 'provider_unavailable');
+  }
+
+  const verification = await reconcileProviderPayment(
+    provider,
+    payment.provider_reference,
+  );
+
+  const order = (await q(
+    `SELECT o.reference, o.status, o.kind, o.votes_count, o.total_xaf,
+            o.confirmed_at, c.name AS contest_name, c.slug
+       FROM vote_orders o
+       JOIN contests c ON c.id = o.contest_id
+      WHERE o.reference = $1`,
+    [req.params.reference],
+  )).rows[0];
+
+  if (!order) {
+    throw new HttpError(404, 'Commande introuvable', 'not_found');
+  }
+
+  res.json({
+    verification,
+    order: toCamel(order),
+  });
 }));

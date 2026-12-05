@@ -2,21 +2,44 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
-import { publicUrls, publishChecklist, ROLE_LABEL, STATUS_LABEL, VOTE_TYPE_LABEL, xaf,
+import { eventModules, eventTypeName, participantsLabel, publicUrls, publishChecklist, ROLE_LABEL, STATUS_LABEL, VOTE_TYPE_LABEL, xaf,
   type Dashboard, type MyCandidate, type MyContest, type Role } from '../../lib/creator';
 import CandidatesTab from './CandidatesTab';
 import SettingsTab from './SettingsTab';
-import TeamTab from './TeamTab';
 import VotesTab from './VotesTab';
+import TicketsTab from './TicketsTab';
+import PacksPanel from './PacksPanel';
+import PaymentsTab from './PaymentsTab';
+import StatsTab from './StatsTab';
+import SiteTab from './SiteTab';
+import ParamsTab from './ParamsTab';
 
-type Tab = 'overview' | 'candidates' | 'settings' | 'team' | 'votes';
-const TABS: { key: Tab; label: string; hint: string; icon: string }[] = [
-  { key: 'overview', label: 'Vue d’ensemble', hint: 'Activité et état du concours', icon: '▦' },
-  { key: 'candidates', label: 'Candidats', hint: 'Profils et participation', icon: '◎' },
-  { key: 'votes', label: 'Votes & résultats', hint: 'Classement et commandes', icon: '↗' },
-  { key: 'settings', label: 'Configuration', hint: 'Informations et règles', icon: '⚙' },
-  { key: 'team', label: 'Équipe', hint: 'Accès et collaborateurs', icon: '♧' },
-];
+export type Tab = 'overview' | 'info' | 'participants' | 'votes' | 'results' | 'tickets' | 'site' | 'payments' | 'stats' | 'settings';
+type TabDef = { key: Tab; label: string; hint: string; icon: string };
+
+/**
+ * Rubriques de l'espace de gestion (phase 6). N'affiche que celles qui ont un sens pour le type d'événement
+ * (modules du type) et les options activées ; « Paiements » est réservé au propriétaire (l'API le vérifie aussi).
+ */
+export function tabsFor(contest: MyContest, role: Role): TabDef[] {
+  const mods = eventModules(contest);
+  const voting = mods.has('voting');
+  const ticketing = mods.has('ticketing') || !!contest.ticketingEnabled;
+  const money = (voting && contest.voteType !== 'free') || ticketing;
+  const all: (TabDef & { show: boolean })[] = [
+    { key: 'overview', label: 'Vue d’ensemble', hint: 'Activité et état de l’événement', icon: '▦', show: true },
+    { key: 'info', label: 'Informations générales', hint: 'Identité, textes et règles', icon: '✎', show: true },
+    { key: 'participants', label: participantsLabel(contest), hint: 'Profils et participation', icon: '◎', show: mods.has('participants') || voting },
+    { key: 'votes', label: 'Votes', hint: 'Commandes et packs', icon: '↗', show: voting },
+    { key: 'results', label: 'Résultats', hint: 'Classement', icon: '★', show: voting },
+    { key: 'tickets', label: 'Billetterie', hint: 'Offres, ventes et accès', icon: '▣', show: ticketing },
+    { key: 'site', label: 'Mini-site', hint: 'Design et publication', icon: '✦', show: true },
+    { key: 'payments', label: 'Paiements', hint: 'Revenus, commissions, solde', icon: '₣', show: role === 'owner' && money },
+    { key: 'stats', label: 'Statistiques', hint: 'Évolution et répartition', icon: '◔', show: voting || ticketing },
+    { key: 'settings', label: 'Paramètres', hint: 'Type, équipe et accès', icon: '⚙', show: true },
+  ];
+  return all.filter((t) => t.show).map(({ show: _show, ...t }) => t);
+}
 
 export function Overview({ contest, candidates, role, reload, goTo }: { contest: MyContest; candidates: MyCandidate[]; role: Role; reload: () => Promise<void>; goTo: (t: Tab) => void }) {
   const [dash, setDash] = useState<Dashboard | null>(null);
@@ -46,12 +69,12 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
     <section className="contest-overview">
       {contest.status === 'draft' && (
         <div className="panel contest-panel contest-publish-panel">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">PRÉPARATION</span><h3>Prêt à être publié ?</h3><p>Vérifie ces éléments avant d’ouvrir ton concours au public.</p></div><span className="contest-panel-symbol">✓</span></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">PRÉPARATION</span><h3>Prêt à être publié ?</h3><p>Vérifie ces éléments avant d’ouvrir ton événement au public.</p></div><span className="contest-panel-symbol">✓</span></div>
           <ul className="check contest-checklist">{checklist.map((c) => <li key={c.label} className={c.ok ? 'ok' : 'todo'}>{c.ok ? '✓' : '○'} {c.label}</li>)}</ul>
           <div className="contest-inline-actions">
-            <button type="button" className="btn btn-link" onClick={() => goTo('candidates')}>Gérer les candidats</button>
-            <button type="button" className="btn btn-link" onClick={() => goTo('settings')}>Compléter les paramètres</button>
-            {isOwner && <button type="button" className="btn btn-primary" disabled={busy || !checklist.every((c) => c.ok)} onClick={() => act('activate')}>{busy ? 'Publication…' : 'Publier le concours'}</button>}
+            <button type="button" className="btn btn-link" onClick={() => goTo('participants')}>Gérer les candidats</button>
+            <button type="button" className="btn btn-link" onClick={() => goTo('info')}>Compléter les informations</button>
+            {isOwner && <button type="button" className="btn btn-primary" disabled={busy || !checklist.every((c) => c.ok)} onClick={() => act('activate')}>{busy ? 'Publication…' : 'Publier l’événement'}</button>}
           </div>
         </div>
       )}
@@ -64,25 +87,25 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
               <button type="button" className="btn btn-outline sm" onClick={() => copy(k, u)}>{copied === k ? 'Copié ✓' : 'Copier'}</button>
               <a className="btn btn-ghost sm" href={u} target="_blank" rel="noopener noreferrer">Ouvrir</a></div>))}
           <a className="btn btn-wa sm contest-whatsapp" target="_blank" rel="noopener noreferrer"
-             href={`https://wa.me/?text=${encodeURIComponent(`Vote au concours « ${contest.name} » : ${urls.subdomain}`)}`}>Partager sur WhatsApp</a>
+             href={`https://wa.me/?text=${encodeURIComponent(`Vote sur « ${contest.name} » : ${urls.subdomain}`)}`}>Partager sur WhatsApp</a>
         </div>
       )}
 
       {isOwner && contest.status !== 'draft' && contest.status !== 'archived' && (
         <div className="panel contest-panel">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">ACTIONS</span><h3>Cycle de vie du concours</h3><p>Les actions disponibles dépendent de son statut actuel.</p></div></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">ACTIONS</span><h3>Cycle de vie de l’événement</h3><p>Les actions disponibles dépendent de son statut actuel.</p></div></div>
           <div className="actions contest-inline-actions">
             {contest.status === 'active' && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => act('pause')}>Mettre en pause</button>}
             {contest.status === 'paused' && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act('resume')}>Reprendre</button>}
             {(contest.status === 'active' || contest.status === 'paused') &&
-              <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={() => act('close', 'Clôturer le concours ? Les votes seront bloqués définitivement.')}>Clôturer</button>}
-            {contest.status === 'closed' && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('archive', 'Archiver ce concours ?')}>Archiver</button>}
+              <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={() => act('close', 'Clôturer l’événement ? Les votes seront bloqués définitivement.')}>Clôturer</button>}
+            {contest.status === 'closed' && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('archive', 'Archiver cet événement ?')}>Archiver</button>}
           </div>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
 
-      <div className="contest-section-title"><div><span className="contest-kicker">PERFORMANCE</span><h3>Indicateurs du concours</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
+      <div className="contest-section-title"><div><span className="contest-kicker">PERFORMANCE</span><h3>Indicateurs de l’événement</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
       <div className="stats contest-stats">
         <div className="stat contest-stat"><span>Votes valides</span><b>{dash?.validVotes ?? '…'}</b><small>Total comptabilisé</small></div>
         <div className="stat contest-stat"><span>Votes payants</span><b>{dash?.paidVotes ?? '…'}</b><small>Contributions payées</small></div>
@@ -93,14 +116,16 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
 
       {isOwner && dash && contest.voteType !== 'free' && (
         <div className="panel contest-panel contest-finance">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">SUIVI FINANCIER</span><h3>Finances du concours</h3><p>Vue synthétique des montants générés par les votes.</p></div><span className="contest-panel-symbol">₣</span></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">SUIVI FINANCIER</span><h3>Recettes des votes</h3><p>Vue synthétique des votes payés. Le détail (votes et billets séparés) est dans « Paiements ».</p></div><span className="contest-panel-symbol">₣</span></div>
           <dl className="totals contest-finance-totals">
             <div><dt>Votes payés (hors frais)</dt><dd>{xaf(dash.grossXaf)}</dd></div>
-            <div><dt>Commission VOTALLY (8 %)</dt><dd>− {xaf(dash.commissionXaf)}</dd></div>
-            <div className="grand"><dt>Solde du concours</dt><dd>{xaf(dash.balanceXaf)}</dd></div>
+            <div><dt>Commission VOTALLY sur les votes</dt><dd>− {xaf(dash.commissionXaf)}</dd></div>
+            <div><dt>Net des votes</dt><dd>{xaf(dash.netXaf)}</dd></div>
+            <div className="grand"><dt>Solde de l’événement (votes et billets)</dt><dd>{xaf(dash.balanceXaf)}</dd></div>
           </dl>
-          <p className="muted small">Les frais de transaction sont payés par les votants en plus du prix des votes. Les retraits (Mobile Money) sont possibles après la clôture du concours et un délai de sécurité de 72 h, une fois ton identité vérifiée.</p>
-          <Link href="/espace/compte" className="btn btn-outline sm">Vérifier mon identité / retirer mon argent</Link>
+          <p className="muted small">Les frais de transaction sont payés par les votants en plus du prix des votes. Les retraits (Mobile Money) sont possibles après la clôture de l’événement et un délai de sécurité de 72 h, une fois ton identité vérifiée.</p>
+          <div className="actions"><button type="button" className="btn btn-outline sm" onClick={() => goTo('payments')}>Voir les paiements</button>
+            <Link href="/espace/finances" className="btn btn-ghost sm">Mes finances et retraits</Link></div>
         </div>
       )}
     </section>
@@ -122,47 +147,59 @@ export default function ContestAdmin({ id }: { id: string }) {
   }, [id]);
   useEffect(() => { reload(); }, [reload]);
 
-  if (missing) return <div className="panel center"><h2>Concours introuvable</h2><Link href="/espace" className="btn btn-primary">Retour à mes concours</Link></div>;
-  if (!contest || !role) return <div className="contest-loading"><span className="organizer-spinner" /><p>Chargement de ton espace concours…</p></div>;
+  if (missing) return <div className="panel center"><h2>Événement introuvable</h2><Link href="/espace" className="btn btn-primary">Retour à mes événements</Link></div>;
+  if (!contest || !role) return <div className="contest-loading"><span className="organizer-spinner" /><p>Chargement de l’espace de l’événement…</p></div>;
   const canEdit = role === 'owner' || role === 'manager';
   const activeCount = cands.filter((c) => c.isActive).length;
-  const currentTab = TABS.find((item) => item.key === tab) ?? TABS[0];
+  const tabs = tabsFor(contest, role);
+  const currentTab = tabs.find((item) => item.key === tab) ?? tabs[0]!;
 
   return (
     <div className="contest-admin">
-      <Link href="/espace" className="contest-back">← <span>Retour à mes concours</span></Link>
+      <Link href="/espace" className="contest-back">← <span>Retour à mes événements</span></Link>
       <header className="contest-hero">
         <div className="contest-hero-copy">
-          <span className="contest-kicker">ESPACE ORGANISATEUR / CONCOURS</span>
+          <span className="contest-kicker">ESPACE ORGANISATEUR / {eventTypeName(contest).toUpperCase()}</span>
           <div className="contest-title-line"><h1>{contest.name}</h1><span className={`badge st-${contest.status}`}>{STATUS_LABEL[contest.status]}</span></div>
-          <p>{contest.description || 'Pilote ton concours, suis les participations et configure son fonctionnement depuis cet espace.'}</p>
-          <div className="contest-meta"><span>{VOTE_TYPE_LABEL[contest.voteType]}{contest.voteType !== 'free' && ` · ${xaf(contest.votePriceXaf)} / vote`}</span><span>Ton rôle : {ROLE_LABEL[role]}</span><span>{contest.visibility === 'public' ? 'Concours public' : 'Concours privé'}</span></div>
+          <p>{contest.description || 'Pilote ton événement, suis les participations et configure son fonctionnement depuis cet espace.'}</p>
+          {contest.moderationHiddenAt && <p className="error small" role="alert">Événement masqué par la modération VOTALLY : {contest.moderationReason}</p>}
+          <div className="contest-meta"><span>{eventTypeName(contest)}</span>{eventModules(contest).has('voting') && <span>{VOTE_TYPE_LABEL[contest.voteType]}{contest.voteType !== 'free' && ` · ${xaf(contest.votePriceXaf)} / vote`}</span>}{contest.categoryLabel && <span>{contest.categoryLabel}</span>}<span>Ton rôle : {ROLE_LABEL[role]}</span><span>{contest.visibility === 'public' ? 'Événement public' : 'Événement privé'}</span></div>
         </div>
-        <div className="contest-hero-mark" aria-hidden="true">V.</div>
+        <div className="contest-hero-links">
+          {contest.status !== 'draft' && contest.status !== 'archived'
+            ? <a className="vt-btn vt-btn-primary vt-btn-sm" href={`/${contest.slug}`} target="_blank" rel="noreferrer">Voir la page publique ↗</a>
+            : <span className="contest-hero-hint">{contest.status === 'draft' ? 'Page publique visible après publication' : 'Événement archivé'}</span>}
+          <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Éditer le mini-site</a>
+        </div>
       </header>
 
       <div className="contest-quick-stats">
-        <div><span>Candidats actifs</span><strong>{activeCount}</strong></div>
-        <div><span>Total candidats</span><strong>{cands.length}</strong></div>
-        <div><span>Mode de vote</span><strong>{VOTE_TYPE_LABEL[contest.voteType]}</strong></div>
-        <div><span>Fin du concours</span><strong>{contest.endsAt ? new Date(contest.endsAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Douala' }) : 'Non définie'}</strong></div>
+        <div><span>{participantsLabel(contest)} actifs</span><strong>{activeCount}</strong></div>
+        <div><span>Total {participantsLabel(contest).toLowerCase()}</span><strong>{cands.length}</strong></div>
+        <div><span>Billetterie</span><strong>{contest.ticketingEnabled ? 'Activée' : 'Désactivée'}</strong></div>
+        <div><span>Fin de l’événement</span><strong>{contest.endsAt ? new Date(contest.endsAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Douala' }) : 'Non définie'}</strong></div>
       </div>
 
       <div className="contest-workspace">
-        <nav className="contest-sidebar" aria-label="Navigation du concours">
-          <span className="contest-sidebar-label">GESTION DU CONCOURS</span>
-          {TABS.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)} aria-current={tab === item.key ? 'page' : undefined}>
+        <nav className="contest-sidebar" aria-label="Navigation de l’événement">
+          <span className="contest-sidebar-label">GESTION DE L’ÉVÉNEMENT</span>
+          {tabs.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)} aria-current={tab === item.key ? 'page' : undefined}>
             <span className="contest-tab-icon">{item.icon}</span><span className="contest-tab-copy"><strong>{item.label}</strong><small>{item.hint}</small></span><span className="contest-tab-arrow">›</span>
           </button>)}
           <div className="contest-sidebar-foot"><span className="contest-sidebar-dot" /> Espace sécurisé</div>
         </nav>
         <main className="contest-content">
           <div className="contest-content-heading"><div><span className="contest-kicker">GESTION</span><h2>{currentTab.label}</h2><p>{currentTab.hint}</p></div><span className="contest-role-chip">{ROLE_LABEL[role]}</span></div>
-          {tab === 'overview' && <Overview contest={contest} candidates={cands} role={role} reload={reload} goTo={setTab} />}
-          {tab === 'candidates' && <CandidatesTab contest={contest} candidates={cands} canEdit={canEdit} reload={reload} />}
-          {tab === 'votes' && <VotesTab contestId={contest.id} canSeeOrders={canEdit} />}
-          {tab === 'settings' && <SettingsTab contest={contest} canEdit={canEdit} isOwner={role === 'owner'} reload={reload} />}
-          {tab === 'team' && <TeamTab contestId={contest.id} isOwner={role === 'owner'} />}
+          {currentTab.key === 'overview' && <Overview contest={contest} candidates={cands} role={role} reload={reload} goTo={setTab} />}
+          {currentTab.key === 'info' && <SettingsTab contest={contest} canEdit={canEdit} isOwner={role === 'owner'} reload={reload} />}
+          {currentTab.key === 'participants' && <CandidatesTab contest={contest} candidates={cands} canEdit={canEdit} reload={reload} />}
+          {currentTab.key === 'votes' && <>{contest.voteType !== 'free' && canEdit && <PacksPanel contest={contest} isOwner={role === 'owner'} />}<VotesTab contestId={contest.id} canSeeOrders={canEdit} isOwner={role === 'owner'} show="orders" /></>}
+          {currentTab.key === 'results' && <VotesTab contestId={contest.id} canSeeOrders={canEdit} isOwner={role === 'owner'} show="ranking" />}
+          {currentTab.key === 'tickets' && <TicketsTab contestId={contest.id} canEdit={canEdit} isOwner={role === 'owner'} />}
+          {currentTab.key === 'site' && <SiteTab contest={contest} role={role} />}
+          {currentTab.key === 'payments' && <PaymentsTab contestId={contest.id} showVotes={eventModules(contest).has('voting') && contest.voteType !== 'free'} showTickets={eventModules(contest).has('ticketing') || !!contest.ticketingEnabled} />}
+          {currentTab.key === 'stats' && <StatsTab contestId={contest.id} showVotes={eventModules(contest).has('voting')} showTickets={eventModules(contest).has('ticketing') || !!contest.ticketingEnabled} showCategories={eventModules(contest).has('categories')} />}
+          {currentTab.key === 'settings' && <ParamsTab contest={contest} role={role} reload={reload} />}
         </main>
       </div>
     </div>

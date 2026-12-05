@@ -11,9 +11,9 @@ import { bodyBuffer, checkQuota, rawFile, storeFile } from './media.js';
 export const contestsRouter = Router();
 contestsRouter.use(requireAuth);
 
-type Role = 'owner' | 'manager' | 'viewer';
+export type Role = 'owner' | 'manager' | 'viewer';
 
-async function needRole(req: Request, contestId: string, allowed: Role[]): Promise<Role> {
+export async function needRole(req: Request, contestId: string, allowed: Role[]): Promise<Role> {
   const r = await q('SELECT role FROM contest_members WHERE contest_id = $1 AND user_id = $2 AND status = \'active\'', [contestId, req.user!.id]);
   const role = r.rows[0]?.role as Role | undefined;
   if (!role) throw new HttpError(404, 'Concours introuvable', 'not_found');            // ne révèle pas l'existence
@@ -34,11 +34,15 @@ const contestShape = {
   rules: z.string().max(20000).nullish(),
   organizerName: z.string().max(120).nullish(),
   category: z.string().max(80).nullish(),
+  categoryCode: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/).nullish(),
+  eventType: z.string().regex(/^[a-z][a-z0-9_]{2,39}$/),
   voteType: z.enum(['free', 'paid', 'mixed']),
   votePriceXaf: z.number().int().min(0),
   startsAt: z.coerce.date().nullish(),
   endsAt: z.coerce.date().nullish(),
   visibility: z.enum(['public', 'private']),
+  /** Phase 7 : apparaître dans « Découvrir » et les pages de catégories (jamais pour un événement privé). */
+  listedInDiscovery: z.boolean(),
   accessPassword: z.string().min(4).max(100).nullish(),
   resultsDisplay: z.enum(['realtime', 'on_close', 'hidden']),
   maxChoicesPerVote: z.number().int().min(1).max(50),
@@ -62,9 +66,11 @@ const contestShape = {
 // Création : les valeurs par défaut s'appliquent ici seulement.
 const contestFields = z.object({
   ...contestShape,
+  eventType: contestShape.eventType.default('contest'),
   voteType: contestShape.voteType.default('free'),
   votePriceXaf: contestShape.votePriceXaf.default(0),
   visibility: contestShape.visibility.default('public'),
+  listedInDiscovery: contestShape.listedInDiscovery.default(true),
   resultsDisplay: contestShape.resultsDisplay.default('realtime'),
   maxChoicesPerVote: contestShape.maxChoicesPerVote.default(1),
   freeVotesPerPeriod: contestShape.freeVotesPerPeriod.default(1),
@@ -101,10 +107,10 @@ const contestPatch = z.object(contestShape).partial().superRefine((b, ctx) => {
 
 
 const COLUMNS: Record<string, string> = {
-  name: 'name', description: 'description', rules: 'rules', organizerName: 'organizer_name', category: 'category',
+  name: 'name', description: 'description', rules: 'rules', organizerName: 'organizer_name', category: 'category', categoryCode: 'category_code', eventType: 'event_type',
   voteType: 'vote_type', votePriceXaf: 'vote_price_xaf', startsAt: 'starts_at', endsAt: 'ends_at', visibility: 'visibility',
   resultsDisplay: 'results_display', maxChoicesPerVote: 'max_choices_per_vote', freeVotesPerPeriod: 'free_votes_per_period',
-  freeVotePeriodHours: 'free_vote_period_hours', defaultLocale: 'default_locale', theme: 'theme', siteContent: 'site_content', slug: 'slug',
+  freeVotePeriodHours: 'free_vote_period_hours', listedInDiscovery: 'listed_in_discovery', defaultLocale: 'default_locale', theme: 'theme', siteContent: 'site_content', slug: 'slug',
 };
 
 const publicContest = (r: any) => { const { access_password_hash, ...rest } = r; return toCamel({ ...rest, has_password: !!access_password_hash }); };
@@ -121,11 +127,11 @@ contestsRouter.post('/', ah(async (req, res) => {
       const contest = await withTx(req.user!.id, async (c) => (await c.query(
         `INSERT INTO contests (owner_id, name, slug, description, rules, organizer_name, category, vote_type, vote_price_xaf,
            starts_at, ends_at, visibility, access_password_hash, results_display, max_choices_per_vote,
-           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content, event_type, category_code, listed_in_discovery)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
         [req.user!.id, b.name, slug, b.description ?? null, b.rules ?? null, b.organizerName ?? null, b.category ?? null, b.voteType,
          b.votePriceXaf, b.startsAt ?? null, b.endsAt ?? null, b.visibility, pwHash, b.resultsDisplay, b.maxChoicesPerVote,
-         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent)])).rows[0]);
+         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent), b.eventType, b.categoryCode ?? null, b.listedInDiscovery])).rows[0]);
       return res.status(201).json({ contest: publicContest(contest), url: `https://${contest.slug}.votally.com` });
     } catch (e: any) {
       const taken = e.code === '23505' && e.constraint?.includes('slug');
@@ -137,29 +143,76 @@ contestsRouter.post('/', ah(async (req, res) => {
   throw new HttpError(409, 'Impossible de générer un slug unique, précise-en un', 'slug_taken');
 }));
 
+// Tableau de bord organisateur (phase 6) : tous mes événements avec type, statut, dates, participants, votes,
+// meneur du classement, billetterie et mini-site. Les recettes (séparées votes / billets) ne sont
+// renvoyées que pour les événements dont je suis propriétaire.
 contestsRouter.get('/', ah(async (req, res) => {
   const r = await q(
-    `SELECT c.*, m.role AS my_role,
+    `SELECT c.*, m.role AS my_role, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary,
+            et.default_modules AS event_type_default_modules, et.allowed_modules AS event_type_allowed_modules,
+            pc.label AS category_label,
             (SELECT count(*) FROM candidates WHERE contest_id = c.id AND is_active) AS candidates_count,
-            (SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id) AS total_votes
+            (SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id) AS total_votes,
+            (SELECT json_build_object('name', cr.name, 'number', cr.number, 'validVotes', cr.valid_votes)
+               FROM contest_results cr WHERE cr.contest_id = c.id AND cr.valid_votes > 0 ORDER BY cr.rank, cr.number LIMIT 1) AS leader,
+            (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id
+              WHERE o.contest_id = c.id AND o.status = 'confirmed')::int AS tickets_sold,
+            w.published_version IS NOT NULL AS site_published,
+            CASE WHEN m.role = 'owner' THEN
+              (SELECT COALESCE(sum(creator_net_xaf), 0) FROM vote_orders WHERE contest_id = c.id AND kind = 'paid' AND status = 'confirmed') END AS vote_revenue_xaf,
+            CASE WHEN m.role = 'owner' THEN
+              (SELECT COALESCE(sum(creator_net_xaf), 0) FROM ticket_orders WHERE contest_id = c.id AND status = 'confirmed') END AS ticket_revenue_xaf
        FROM contests c JOIN contest_members m ON m.contest_id = c.id AND m.user_id = $1 AND m.status = 'active'
+       JOIN event_types et ON et.code = c.event_type
+       LEFT JOIN platform_categories pc ON pc.code = c.category_code
+       LEFT JOIN event_websites w ON w.contest_id = c.id
       ORDER BY c.created_at DESC LIMIT 200`, [req.user!.id]);
-  res.json({ contests: r.rows.map(publicContest) });
+  res.json({ contests: r.rows.map((x) => {
+    const out = publicContest(x) as Record<string, unknown>;
+    for (const k of ['totalVotes', 'candidatesCount', 'voteRevenueXaf', 'ticketRevenueXaf']) if (out[k] != null) out[k] = Number(out[k]);
+    return out;
+  }) });
 }));
 
 contestsRouter.get('/:id', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   const role = await needRole(req, id, ['owner', 'manager', 'viewer']);
-  const c = (await q('SELECT * FROM contests WHERE id = $1', [id])).rows[0];
+  const c = (await q(
+    `SELECT c.*, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary, et.default_modules AS event_type_default_modules,
+            et.allowed_modules AS event_type_allowed_modules, pc.label AS category_label, w.published_version IS NOT NULL AS site_published,
+            w.published_at AS site_published_at, w.draft_version AS site_draft_version
+       FROM contests c JOIN event_types et ON et.code = c.event_type LEFT JOIN platform_categories pc ON pc.code = c.category_code
+       LEFT JOIN event_websites w ON w.contest_id = c.id WHERE c.id = $1`, [id])).rows[0];
   res.json({ contest: publicContest(c), myRole: role });
 }));
 
 contestsRouter.patch('/:id', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
-  await needRole(req, id, ['owner', 'manager']);
+  const role = await needRole(req, id, ['owner', 'manager']);
   const b = contestPatch.parse(req.body) as Record<string, any>;
-  const current = (await q('SELECT visibility, access_password_hash, starts_at, ends_at, vote_type, vote_price_xaf FROM contests WHERE id = $1', [id])).rows[0];
+  const current = (await q(`SELECT slug, visibility, access_password_hash, starts_at, ends_at, vote_type, event_type,
+      vote_price_xaf, max_choices_per_vote, free_votes_per_period, free_vote_period_hours, results_display, listed_in_discovery
+    FROM contests WHERE id = $1`, [id])).rows[0];
   if (!current) throw new HttpError(404, 'Concours introuvable', 'not_found');
+  if (role !== 'owner') {
+    const sameDate = (a: unknown, b: unknown) => a == null && b == null ||
+      a != null && b != null && new Date(a as any).getTime() === new Date(b as any).getTime();
+    const restrictedChange =
+      b.slug !== undefined && String(b.slug).toLowerCase() !== String(current.slug).toLowerCase() ||
+      b.eventType !== undefined && b.eventType !== current.event_type ||
+      b.voteType !== undefined && b.voteType !== current.vote_type ||
+      b.votePriceXaf !== undefined && b.votePriceXaf !== Number(current.vote_price_xaf) ||
+      b.maxChoicesPerVote !== undefined && b.maxChoicesPerVote !== Number(current.max_choices_per_vote) ||
+      b.freeVotesPerPeriod !== undefined && b.freeVotesPerPeriod !== Number(current.free_votes_per_period) ||
+      b.freeVotePeriodHours !== undefined && b.freeVotePeriodHours !== Number(current.free_vote_period_hours) ||
+      b.startsAt !== undefined && !sameDate(b.startsAt, current.starts_at) ||
+      b.endsAt !== undefined && !sameDate(b.endsAt, current.ends_at) ||
+      b.visibility !== undefined && b.visibility !== current.visibility ||
+      b.listedInDiscovery !== undefined && b.listedInDiscovery !== current.listed_in_discovery ||
+      b.resultsDisplay !== undefined && b.resultsDisplay !== current.results_display ||
+      b.accessPassword !== undefined && (b.accessPassword ? true : Boolean(current.access_password_hash));
+    if (restrictedChange) throw new HttpError(403, 'Seul le propriétaire peut modifier les paramètres structurants du vote', 'owner_permission_required');
+  }
   // Valide l'état final, pas seulement les champs présents dans le PATCH.
   const nextStartsAt = b.startsAt === undefined ? current.starts_at : b.startsAt;
   const nextEndsAt = b.endsAt === undefined ? current.ends_at : b.endsAt;
@@ -214,8 +267,22 @@ contestsRouter.delete('/:id', ah(async (req, res) => {
   res.status(204).end();
 }));
 
-// ---------- Candidats ----------
-const candidateBody = z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(2000).nullish(), sortOrder: z.number().int().optional() });
+// ---------- Candidats = éléments soumis au vote (personne, équipe, artiste, projet, œuvre…) ----------
+const CANDIDATE_KINDS = ['person', 'candidate', 'team', 'group', 'artist', 'project', 'artwork', 'participant', 'list', 'other'] as const;
+const candidateFields = {
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(2000).nullish(),
+  sortOrder: z.number().int().optional(),
+  kind: z.enum(CANDIDATE_KINDS).optional(),
+  kindLabel: z.string().trim().min(1).max(40).nullish(),          // libellé libre (« Plat », « Startup »…), obligatoire pour « other »
+  categoryId: z.string().uuid().nullish(),
+  profile: z.record(z.string().max(60), z.union([z.string().max(1000), z.number(), z.boolean(), z.null()]))
+    .refine((o) => Object.keys(o).length <= 30, 'Trop de champs de profil').optional(),
+};
+const otherNeedsLabel = (b: { kind?: string; kindLabel?: string | null }, ctx: z.RefinementCtx) => {
+  if (b.kind === 'other' && !b.kindLabel) ctx.addIssue({ code: 'custom', path: ['kindLabel'], message: 'Indique ce qui est soumis au vote (ex. « Plat », « Startup »).' });
+};
+const candidateBody = z.object(candidateFields).superRefine(otherNeedsLabel);
 
 contestsRouter.get('/:id/candidates', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
@@ -232,8 +299,11 @@ contestsRouter.post('/:id/candidates', ah(async (req, res) => {
   const rows = await withTx(req.user!.id, async (c) => {
     const out = [];
     for (const [i, it] of items.entries()) {
-      out.push((await c.query('INSERT INTO candidates (contest_id, name, description, sort_order) VALUES ($1,$2,$3,$4) RETURNING *',
-        [id, it.name, it.description ?? null, it.sortOrder ?? i])).rows[0]);
+      out.push((await c.query(
+        `INSERT INTO candidates (contest_id, name, description, sort_order, kind, kind_label, category_id, profile)
+         VALUES ($1,$2,$3,$4,COALESCE($5,'candidate'),$6,$7,$8) RETURNING *`,
+        [id, it.name, it.description ?? null, it.sortOrder ?? i, it.kind ?? null, it.kindLabel ?? null, it.categoryId ?? null,
+         JSON.stringify(it.profile ?? {})])).rows[0]);
     }
     return out;
   });
@@ -243,11 +313,18 @@ contestsRouter.post('/:id/candidates', ah(async (req, res) => {
 contestsRouter.patch('/:id/candidates/:cid', ah(async (req, res) => {
   const id = uuidParam(req, 'id'); const cid = uuidParam(req, 'cid');
   await needRole(req, id, ['owner', 'manager']);
-  const b = candidateBody.partial().extend({ isActive: z.boolean().optional() }).parse(req.body);
-  const r = await q(
-    `UPDATE candidates SET name = COALESCE($3, name), description = COALESCE($4, description),
-            sort_order = COALESCE($5, sort_order), is_active = COALESCE($6, is_active)
-      WHERE id = $2 AND contest_id = $1 RETURNING *`, [id, cid, b.name ?? null, b.description ?? null, b.sortOrder ?? null, b.isActive ?? null]);
+  const b = z.object(candidateFields).partial().extend({ isActive: z.boolean().optional() }).superRefine(otherNeedsLabel).parse(req.body);
+  const cols: Record<string, string> = { name: 'name', description: 'description', sortOrder: 'sort_order', isActive: 'is_active',
+    kind: 'kind', kindLabel: 'kind_label', categoryId: 'category_id', profile: 'profile' };
+  const sets: string[] = []; const vals: unknown[] = [id, cid];
+  for (const [k, col] of Object.entries(cols)) {
+    const v = (b as Record<string, unknown>)[k];
+    if (v === undefined || (k === 'name' && v === null)) continue;
+    vals.push(k === 'profile' ? JSON.stringify(v ?? {}) : v);
+    sets.push(`${col} = $${vals.length}`);
+  }
+  if (!sets.length) throw new HttpError(400, 'Aucun champ à modifier', 'empty_patch');
+  const r = await q(`UPDATE candidates SET ${sets.join(', ')} WHERE id = $2 AND contest_id = $1 RETURNING *`, vals);
   if (!r.rows[0]) throw new HttpError(404, 'Candidat introuvable', 'not_found');
   res.json({ candidate: toCamel(r.rows[0]) });
 }));
@@ -294,14 +371,16 @@ contestsRouter.post('/:id/logo', rawFile, ah(async (req, res) => {
 // ---------- Packs de votes ----------
 contestsRouter.post('/:id/packs', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
-  await needRole(req, id, ['owner', 'manager']);
-  const b = z.object({ votesCount: z.number().int().min(1).max(100000), priceXaf: z.number().int().min(1), label: z.string().max(60).nullish() }).parse(req.body);
-  const r = await q('INSERT INTO vote_packs (contest_id, label, votes_count, price_xaf) VALUES ($1,$2,$3,$4) RETURNING *', [id, b.label ?? null, b.votesCount, b.priceXaf]);
+  await needRole(req, id, ['owner']);
+  const b = z.object({ votesCount: z.number().int().min(1).max(100000), priceXaf: z.number().int().min(1), label: z.string().max(60).nullish(),
+    votingSessionId: z.string().uuid().optional() }).parse(req.body);   // session principale par défaut
+  const r = await q('INSERT INTO vote_packs (contest_id, label, votes_count, price_xaf, voting_session_id) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+    [id, b.label ?? null, b.votesCount, b.priceXaf, b.votingSessionId ?? null]);
   res.status(201).json({ pack: toCamel(r.rows[0]) });
 }));
 contestsRouter.delete('/:id/packs/:pid', ah(async (req, res) => {
   const id = uuidParam(req, 'id'); const pid = uuidParam(req, 'pid');
-  await needRole(req, id, ['owner', 'manager']);
+  await needRole(req, id, ['owner']);
   // Suppression douce : une commande passée peut référencer ce pack
   const r = await q('UPDATE vote_packs SET is_active = false WHERE id = $2 AND contest_id = $1 RETURNING id', [id, pid]);
   if (!r.rows[0]) throw new HttpError(404, 'Pack introuvable', 'not_found');
@@ -319,16 +398,17 @@ contestsRouter.post('/:id/members/invite', ah(async (req, res) => {
   await needRole(req, id, ['owner']);
   const b = z.object({ role: z.enum(['manager', 'viewer']) }).parse(req.body);
   const token = randomToken();
-  await q(`INSERT INTO contest_members (contest_id, role, status, invite_token_hash, invited_by, invite_expires_at)
-           VALUES ($1, $2, 'invited', $3, $4, now() + interval '7 days')`, [id, b.role, sha256(token), req.user!.id]);
+  // withTx : l'auteur est renseigné dans le journal d'audit (migration 032).
+  await withTx(req.user!.id, (c) => c.query(`INSERT INTO contest_members (contest_id, role, status, invite_token_hash, invited_by, invite_expires_at)
+           VALUES ($1, $2, 'invited', $3, $4, now() + interval '7 days')`, [id, b.role, sha256(token), req.user!.id]));
   res.status(201).json({ inviteToken: token, expiresInDays: 7 });    // à partager par lien (WhatsApp, email) ; seul le haché est conservé
 }));
 
 contestsRouter.post('/invitations/accept', ah(async (req, res) => {
   const { token } = z.object({ token: z.string().min(10) }).parse(req.body);
-  const r = await q(
+  const r = await withTx(req.user!.id, (c) => c.query(
     `UPDATE contest_members SET user_id = $2, status = 'active', accepted_at = now(), invite_token_hash = NULL
-      WHERE invite_token_hash = $1 AND status = 'invited' AND invite_expires_at > now() RETURNING contest_id, role`, [sha256(token), req.user!.id]);
+      WHERE invite_token_hash = $1 AND status = 'invited' AND invite_expires_at > now() RETURNING contest_id, role`, [sha256(token), req.user!.id]));
   if (!r.rows[0]) throw new HttpError(400, 'Invitation invalide ou expirée', 'invalid_invitation');
   res.json(toCamel(r.rows[0]));
 }));
@@ -341,11 +421,23 @@ contestsRouter.get('/:id/members', ah(async (req, res) => {
   res.json({ members: r.rows.map((x) => toCamel(x)) });
 }));
 
+contestsRouter.patch('/:id/members/:mid', ah(async (req, res) => {
+  const id = uuidParam(req, 'id'); const mid = uuidParam(req, 'mid');
+  await needRole(req, id, ['owner']);
+  const { role } = z.object({ role: z.enum(['manager', 'viewer']) }).parse(req.body);
+  const r = await withTx(req.user!.id, (c) => c.query(`UPDATE contest_members
+    SET role = $3
+    WHERE id = $2 AND contest_id = $1 AND role <> 'owner' AND status IN ('active', 'invited')
+    RETURNING id, role, status`, [id, mid, role]));
+  if (!r.rows[0]) throw new HttpError(404, 'Membre ou invitation introuvable', 'member_not_found');
+  res.json({ member: toCamel(r.rows[0]) });
+}));
+
 contestsRouter.delete('/:id/members/:mid', ah(async (req, res) => {
   const id = uuidParam(req, 'id'); const mid = uuidParam(req, 'mid');
   await needRole(req, id, ['owner']);
-  const r = await q(`UPDATE contest_members SET status = 'revoked', revoked_at = now(), invite_token_hash = NULL
-                      WHERE id = $2 AND contest_id = $1 AND role <> 'owner' RETURNING id`, [id, mid]);
+  const r = await withTx(req.user!.id, (c) => c.query(`UPDATE contest_members SET status = 'revoked', revoked_at = now(), invite_token_hash = NULL
+                      WHERE id = $2 AND contest_id = $1 AND role <> 'owner' RETURNING id`, [id, mid]));
   if (!r.rows[0]) throw new HttpError(404, 'Membre introuvable', 'not_found');
   res.status(204).end();
 }));
@@ -373,6 +465,46 @@ contestsRouter.get('/:id/dashboard', ah(async (req, res) => {
   res.json({ dashboard: dash });
 }));
 
+// Statistiques de l'événement (phase 6) : uniquement des volumes, jamais de montants (ceux-ci sont dans « Paiements »).
+// Votes et billets sont présentés séparément.
+contestsRouter.get('/:id/stats', ah(async (req, res) => {
+  const id = uuidParam(req, 'id');
+  await needRole(req, id, ['owner', 'manager', 'viewer']);
+  const days = z.coerce.number().int().min(7).max(90).default(30).parse(req.query.days ?? 30);
+  const [votes, tickets, byType, byCategory, totals] = await Promise.all([
+    q(`SELECT to_char(d, 'YYYY-MM-DD') AS day,
+              COALESCE(sum(v.quantity) FILTER (WHERE o.kind = 'paid'), 0)::int AS paid,
+              COALESCE(sum(v.quantity) FILTER (WHERE o.kind = 'free'), 0)::int AS free
+         FROM generate_series((now() AT TIME ZONE 'Africa/Douala')::date - ($2::int - 1), (now() AT TIME ZONE 'Africa/Douala')::date, interval '1 day') d
+         LEFT JOIN votes v ON v.contest_id = $1 AND v.is_valid AND (v.created_at AT TIME ZONE 'Africa/Douala')::date = d::date
+         LEFT JOIN vote_orders o ON o.id = v.order_id
+        GROUP BY d ORDER BY d`, [id, days]),
+    q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, count(t.id)::int AS sold
+         FROM generate_series((now() AT TIME ZONE 'Africa/Douala')::date - ($2::int - 1), (now() AT TIME ZONE 'Africa/Douala')::date, interval '1 day') d
+         LEFT JOIN ticket_orders o ON o.contest_id = $1 AND o.status = 'confirmed' AND (o.confirmed_at AT TIME ZONE 'Africa/Douala')::date = d::date
+         LEFT JOIN tickets t ON t.order_id = o.id
+        GROUP BY d ORDER BY d`, [id, days]),
+    q(`SELECT tt.id, tt.name, tt.capacity, tt.is_active,
+              (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE t.ticket_type_id = tt.id AND o.status = 'confirmed')::int AS sold,
+              (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE t.ticket_type_id = tt.id AND o.status = 'confirmed' AND t.status = 'checked_in')::int AS checked_in
+         FROM ticket_types tt WHERE tt.contest_id = $1 ORDER BY tt.created_at`, [id]),
+    q(`SELECT ec.id, ec.name, COALESCE(sum(cvc.valid_votes), 0)::bigint AS valid_votes, count(DISTINCT ca.id)::int AS participants
+         FROM event_categories ec LEFT JOIN candidates ca ON ca.category_id = ec.id AND ca.is_active
+         LEFT JOIN candidate_vote_counts cvc ON cvc.candidate_id = ca.id
+        WHERE ec.contest_id = $1 AND ec.is_active GROUP BY ec.id ORDER BY ec.sort_order, ec.name`, [id]),
+    q(`SELECT (SELECT count(*) FROM vote_orders WHERE contest_id = $1 AND status = 'confirmed' AND kind = 'paid')::int AS paid_orders,
+              (SELECT count(*) FROM vote_orders WHERE contest_id = $1 AND status = 'confirmed' AND kind = 'free')::int AS free_orders,
+              (SELECT count(*) FROM vote_orders WHERE contest_id = $1 AND status IN ('failed','expired'))::int AS failed_orders,
+              (SELECT count(DISTINCT voter_phone_hash) FROM vote_orders WHERE contest_id = $1 AND status = 'confirmed')::int AS unique_voters,
+              (SELECT count(*) FROM ticket_orders WHERE contest_id = $1 AND status = 'confirmed')::int AS ticket_orders,
+              (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE o.contest_id = $1 AND o.status = 'confirmed' AND t.status = 'checked_in')::int AS checked_in`, [id]),
+  ]);
+  res.json({ stats: {
+    days, votesByDay: votes.rows, ticketsByDay: tickets.rows, ticketTypes: byType.rows.map((x) => toCamel(x)),
+    categories: byCategory.rows.map((x) => ({ ...toCamel(x), validVotes: Number(x.valid_votes) })), totals: toCamel(totals.rows[0]),
+  } });
+}));
+
 contestsRouter.get('/:id/results', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner', 'manager', 'viewer']);
@@ -390,10 +522,11 @@ contestsRouter.get('/:id/results.csv', ah(async (req, res) => {
 
 contestsRouter.get('/:id/orders', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
-  await needRole(req, id, ['owner', 'manager']);
+  const role = await needRole(req, id, ['owner', 'manager']);
   const limit = Math.min(Number(req.query.limit) || 50, 200);
+  const financialColumns = role === 'owner' ? ', subtotal_xaf, fee_xaf, total_xaf' : '';
   const r = await q(
-    `SELECT reference, kind, status, votes_count, subtotal_xaf, fee_xaf, total_xaf, voter_phone_masked, country_code, created_at, confirmed_at
+    `SELECT reference, kind, status, votes_count${financialColumns}, voter_phone_masked, country_code, created_at, confirmed_at
        FROM vote_orders WHERE contest_id = $1 ORDER BY created_at DESC LIMIT $2`, [id, limit]);
   res.json({ orders: r.rows.map((x) => toCamel(x)) });
 }));

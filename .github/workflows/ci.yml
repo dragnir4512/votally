@@ -3,11 +3,14 @@ name: VOTALLY CI
 on:
   push:
     branches:
-      - feature/votally-figma-redesign
+      - main
+      - claude/epic-gates-5cwi1l
   pull_request:
     branches:
       - main
-      - feature/votally-figma-redesign
+      - claude/epic-gates-5cwi1l
+  # Lancement manuel sur n'importe quelle branche (ex. branches de phase empilées).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,15 +51,52 @@ jobs:
             api/package-lock.json
             web/package-lock.json
       - name: Install root migration dependency
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Provide empty local env file for the API test command
+        run: touch .env
       - name: Install API dependencies
         run: npm ci --prefix api --no-audit --no-fund
       - name: Apply database migrations
         run: node scripts/migrate.js up
+      - name: Migration rollback round trip (024+)
+        run: |
+          schema() { docker exec "$(docker ps -q --filter ancestor=postgres:16)" pg_dump --schema-only -U votally votally_test | grep -Ev '^.(un)?restrict'; }
+          schema > /tmp/schema-up.sql
+          node scripts/migrate.js down 032
+          node scripts/migrate.js down 031
+          node scripts/migrate.js down 030
+          node scripts/migrate.js down 029
+          node scripts/migrate.js down 028
+          node scripts/migrate.js down 027
+          node scripts/migrate.js down 026
+          node scripts/migrate.js down 025
+          node scripts/migrate.js down 024
+          node scripts/migrate.js up
+          schema > /tmp/schema-again.sql
+          diff /tmp/schema-up.sql /tmp/schema-again.sql
+      - name: Database invariants
+        run: docker exec -i "$(docker ps -q --filter ancestor=postgres:16)" psql -U votally -d votally_test -v ON_ERROR_STOP=1 < db/tests/invariants.sql
       - name: API TypeScript check
         run: npm --prefix api run typecheck
       - name: API test suite
         run: npm --prefix api test
+      - name: Mercy Pay Sandbox end-to-end (votes et billets)
+        env:
+          MERCYPAY_SANDBOX_API_KEY: ${{ secrets.MERCYPAY_SANDBOX_API_KEY }}
+          MERCYPAY_SANDBOX_WEBHOOK_SECRET: ${{ secrets.MERCYPAY_SANDBOX_WEBHOOK_SECRET }}
+        run: |
+          if [ -z "$MERCYPAY_SANDBOX_API_KEY" ]; then
+            echo "::notice::Sandbox Mercy Pay non exécutée : ajoute le secret GitHub MERCYPAY_SANDBOX_API_KEY (clé mp_sandbox_…)."
+            exit 0
+          fi
+          case "$MERCYPAY_SANDBOX_API_KEY" in
+            mp_sandbox_*) ;;
+            *)
+              # Garde de sécurité : jamais de clé de production dans la CI.
+              echo "::error::Le secret MERCYPAY_SANDBOX_API_KEY n'est pas une clé sandbox (mp_sandbox_…). Test refusé."
+              exit 1 ;;
+          esac
+          npm --prefix api run mercypay:sandbox
 
   web:
     name: Web — typecheck, tests and production build

@@ -72,8 +72,9 @@ describe('PayoutPanel', () => {
     routes = {
       'GET /me/balance': () => ({ json: { balance: { totalXaf: 5520, withdrawableXaf: withdrawable, inFlightXaf: 0, lockedXaf: 5520 - withdrawable, minPayoutXaf: 5000, delayHours: 72, kycStatus: 'approved' } } }),
       'GET /payouts': () => ({ json: { payouts: [] } }),
+      'GET /me/contacts': () => ({ json: { contacts: { email: 'a@b.cm', emailVerified: true, phone: null, phoneVerified: false } } }),
       'GET /payouts/quote?amountXaf=5000': () => ({ json: { amountXaf: 5000, feeXaf: 100, netXaf: 4900 } }),
-      'POST /payouts/otp': () => ({ json: { devCode: '654321' } }),
+      'POST /payouts/otp': () => ({ json: { devCode: '654321', challenge: 'test-payout-challenge' } }),
       'POST /payouts': () => ({ status: 201, json: { payout: { status: 'succeeded', netXaf: 4900 } } }),
     };
     return render(<PayoutPanel payoutPhone="+237** *** *56" />);
@@ -99,7 +100,7 @@ describe('PayoutPanel', () => {
     fireEvent.change(screen.getByLabelText('Code de confirmation'), { target: { value: '654321' } });
     fireEvent.click(screen.getByRole('button', { name: /Confirmer le retrait/ }));
     await screen.findByText(/envoyés sur ton compte Mobile Money/);
-    expect(calls.find((c) => c.key === 'POST /payouts')!.body).toEqual({ amountXaf: 5000, code: '654321' });
+    expect(calls.find((c) => c.key === 'POST /payouts')!.body).toEqual({ amountXaf: 5000, code: '654321', challenge: 'test-payout-challenge' });
   });
 });
 
@@ -113,6 +114,7 @@ describe('AdminPanel', () => {
 
   it('validation d\'un dossier KYC : la confirmation du nom est obligatoire', async () => {
     routes = {
+      'GET /admin/me': () => ({ json: { staffRole: 'super_admin', permissions: ['overview.read','users.read','users.manage','staff.manage','events.read','events.moderate','catalog.manage','finance.read','finance.manage','kyc.review','fraud.review','disputes.read','disputes.manage','settings.read','settings.manage'] } }),
       'GET /admin/overview': () => ({ json: { overview: { pendingKyc: 1, refundsDue: 0, openFraudFlags: 0, payoutsInFlight: 0, payoutsFailed7d: 0, unprocessedWebhooks: 0, activeContests: 2, ledgerImbalanceXaf: 0 } } }),
       'GET /admin/kyc?status=pending': () => ({ json: { items: [{ id: 'k1', legalName: 'Mikey Test', type: 'individual', fullName: 'Mikey', submittedAt: '2026-10-28T10:00:00Z' }] } }),
       'GET /admin/kyc/k1': () => ({ json: { kyc: { id: 'k1', legalName: 'Mikey Test', status: 'pending', payoutMethod: 'mtn_momo', payoutPhone: '+237677123456', payoutAccountName: 'MIKEY TEST' }, documents: [{ label: 'Carte nationale d\'identité', key: 'abc.png' }] } }),
@@ -133,7 +135,7 @@ describe('AdminPanel', () => {
   });
 
   it('alerte visible si le grand livre est déséquilibré', async () => {
-    routes = { 'GET /admin/overview': () => ({ json: { overview: { pendingKyc: 0, refundsDue: 0, openFraudFlags: 0, payoutsInFlight: 0, payoutsFailed7d: 0, unprocessedWebhooks: 0, activeContests: 0, ledgerImbalanceXaf: 250 } } }) };
+    routes = { 'GET /admin/me': () => ({ json: { staffRole: 'finance', permissions: ['overview.read', 'finance.read'] } }), 'GET /admin/overview': () => ({ json: { overview: { pendingKyc: 0, refundsDue: 0, openFraudFlags: 0, payoutsInFlight: 0, payoutsFailed7d: 0, unprocessedWebhooks: 0, activeContests: 0, ledgerImbalanceXaf: 250 } } }) };
     renderAs('admin');
     await screen.findByText(/Grand livre déséquilibré/);
   });
