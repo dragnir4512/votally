@@ -47,6 +47,8 @@ services:
         generateValue: true
       - key: PHONE_HASH_PEPPER  # NE JAMAIS le changer ni le perdre : en garder une copie (guide §4)
         generateValue: true
+      - key: MOCK_WEBHOOK_SECRET  # simulateur inutilisé en production, mais l'API exige une valeur non publique
+        generateValue: true
       - key: BCRYPT_COST
         value: '12'
       - key: CORS_ORIGINS
@@ -94,7 +96,7 @@ services:
     plan: 0.5c-512mb
     branch: main
     autoDeployTrigger: checksPass
-    buildCommand: npm --prefix web ci && npm --prefix web run build
+    buildCommand: npm --prefix web ci --include=dev && npm --prefix web run build
     startCommand: cd web && ./node_modules/.bin/next start -H 0.0.0.0 -p $PORT
     healthCheckPath: /
     domains:

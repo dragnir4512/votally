@@ -91,7 +91,7 @@ Garde-les dans un gestionnaire de mots de passe, jamais dans un email ni dans le
 | `FEE_RATE_BPS` | défaut `250` (2,5 % affichés au votant) ; à ajouter seulement pour changer le barème | Inutile |
 | `PAYOUT_PROVIDER` | vide = Mercy Pay | Inutile |
 | `MERCYPAY_PAYOUT_FEE_BPS` | défaut `230` ; à ajuster quand la commission réelle de retrait sera connue | Inutile |
-| `MOCK_WEBHOOK_SECRET` | simulateur de développement | Inutile |
+| `MOCK_WEBHOOK_SECRET` | aléatoire (simulateur inutilisé, mais l'API refuse de démarrer avec la valeur d'exemple) | Générée |
 | `RESEND_API_KEY` | `re_…` | **Demandée** |
 | `EMAIL_FROM` | `VOTALLY <no-reply@votally.com>` | **Demandée** |
 | `SMS_PROVIDER` | `smspro` | Blueprint |
