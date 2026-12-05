@@ -30,8 +30,7 @@ export default function MotDePasseOublie() {
     } catch (err) { setError(err instanceof ApiError ? err.message : 'La réinitialisation a échoué.'); }
     finally { setBusy(false); }
   };
-  return <main className="authbox auth-page">
-    <a className="auth-brand" href="/"><span className="brand-mark">V</span> VOTALLY</a>
+  return <div className="auth-forms">
     {step === 'request' ? <form className="panel auth-card" onSubmit={requestCode}>
       <span className="auth-eyebrow">RÉCUPÉRATION DU COMPTE</span><h1>Mot de passe oublié ?</h1>
       <p className="auth-intro">Le code est envoyé à l’adresse email ou au numéro de téléphone vérifié associé à ton compte.</p>
@@ -49,5 +48,5 @@ export default function MotDePasseOublie() {
       <button className="btn btn-primary block" type="submit" disabled={busy || code.length !== 6 || newPassword.length < 10}>{busy ? 'Modification…' : 'Modifier le mot de passe'}</button>
       <button className="btn btn-link block" type="button" disabled={busy} onClick={() => requestCode()}>{busy ? 'Envoi…' : 'Renvoyer un code'}</button>
     </form>}
-  </main>;
+  </div>;
 }

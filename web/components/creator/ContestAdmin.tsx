@@ -165,7 +165,12 @@ export default function ContestAdmin({ id }: { id: string }) {
           {contest.moderationHiddenAt && <p className="error small" role="alert">Événement masqué par la modération VOTALLY : {contest.moderationReason}</p>}
           <div className="contest-meta"><span>{eventTypeName(contest)}</span>{eventModules(contest).has('voting') && <span>{VOTE_TYPE_LABEL[contest.voteType]}{contest.voteType !== 'free' && ` · ${xaf(contest.votePriceXaf)} / vote`}</span>}{contest.categoryLabel && <span>{contest.categoryLabel}</span>}<span>Ton rôle : {ROLE_LABEL[role]}</span><span>{contest.visibility === 'public' ? 'Événement public' : 'Événement privé'}</span></div>
         </div>
-        <div className="contest-hero-mark" aria-hidden="true">V.</div>
+        <div className="contest-hero-links">
+          {contest.status !== 'draft' && contest.status !== 'archived'
+            ? <a className="vt-btn vt-btn-primary vt-btn-sm" href={`/${contest.slug}`} target="_blank" rel="noreferrer">Voir la page publique ↗</a>
+            : <span className="contest-hero-hint">{contest.status === 'draft' ? 'Page publique visible après publication' : 'Événement archivé'}</span>}
+          <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Éditer le mini-site</a>
+        </div>
       </header>
 
       <div className="contest-quick-stats">

@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/client';
+import { onboardingProgress, onboardingSteps } from '../../lib/onboarding';
+import { MeContext } from '../../lib/session';
 import { eventModules, eventTypeName, participantsLabel, ROLE_LABEL, STATUS_LABEL, xaf, type MyContest, type Status } from '../../lib/creator';
 
 const dateRange = (c: MyContest) => {
@@ -24,6 +26,8 @@ export default function MesEvenements() {
   const [items, setItems] = useState<MyContest[] | null>(null);
   const [hasError, setHasError] = useState(false);
   const [filter, setFilter] = useState<'all' | Status>('all');
+  const me = useContext(MeContext);
+  const onboarding = items ? onboardingProgress(onboardingSteps({ kycStatus: me?.kycStatus, contests: items })) : null;
 
   useEffect(() => {
     let alive = true;
@@ -59,6 +63,12 @@ export default function MesEvenements() {
         </div>
       </section>
 
+      {onboarding && !onboarding.complete && (
+        <div className="onb-banner" role="status">
+          <div><strong>Démarrage : {onboarding.done} / {onboarding.total} étapes</strong><span>Prochaine étape : {onboarding.next?.title ?? 'vérification en cours'}</span></div>
+          <Link className="vt-btn vt-btn-dark vt-btn-sm" href="/espace/bienvenue">Continuer le démarrage</Link>
+        </div>
+      )}
       <section className="organizer-stats" aria-label="Vue d'ensemble">
         <article className="organizer-stat"><span className="organizer-stat-icon red">▤</span><div><small>Mes événements</small><strong>{items ? stats.total : '—'}</strong><span>Tous statuts confondus</span></div></article>
         <article className="organizer-stat"><span className="organizer-stat-icon green">↗</span><div><small>En cours</small><strong>{items ? stats.active : '—'}</strong><span>Actifs ou en pause</span></div></article>

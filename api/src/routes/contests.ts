@@ -41,6 +41,8 @@ const contestShape = {
   startsAt: z.coerce.date().nullish(),
   endsAt: z.coerce.date().nullish(),
   visibility: z.enum(['public', 'private']),
+  /** Phase 7 : apparaître dans « Découvrir » et les pages de catégories (jamais pour un événement privé). */
+  listedInDiscovery: z.boolean(),
   accessPassword: z.string().min(4).max(100).nullish(),
   resultsDisplay: z.enum(['realtime', 'on_close', 'hidden']),
   maxChoicesPerVote: z.number().int().min(1).max(50),
@@ -68,6 +70,7 @@ const contestFields = z.object({
   voteType: contestShape.voteType.default('free'),
   votePriceXaf: contestShape.votePriceXaf.default(0),
   visibility: contestShape.visibility.default('public'),
+  listedInDiscovery: contestShape.listedInDiscovery.default(true),
   resultsDisplay: contestShape.resultsDisplay.default('realtime'),
   maxChoicesPerVote: contestShape.maxChoicesPerVote.default(1),
   freeVotesPerPeriod: contestShape.freeVotesPerPeriod.default(1),
@@ -107,7 +110,7 @@ const COLUMNS: Record<string, string> = {
   name: 'name', description: 'description', rules: 'rules', organizerName: 'organizer_name', category: 'category', categoryCode: 'category_code', eventType: 'event_type',
   voteType: 'vote_type', votePriceXaf: 'vote_price_xaf', startsAt: 'starts_at', endsAt: 'ends_at', visibility: 'visibility',
   resultsDisplay: 'results_display', maxChoicesPerVote: 'max_choices_per_vote', freeVotesPerPeriod: 'free_votes_per_period',
-  freeVotePeriodHours: 'free_vote_period_hours', defaultLocale: 'default_locale', theme: 'theme', siteContent: 'site_content', slug: 'slug',
+  freeVotePeriodHours: 'free_vote_period_hours', listedInDiscovery: 'listed_in_discovery', defaultLocale: 'default_locale', theme: 'theme', siteContent: 'site_content', slug: 'slug',
 };
 
 const publicContest = (r: any) => { const { access_password_hash, ...rest } = r; return toCamel({ ...rest, has_password: !!access_password_hash }); };
@@ -124,11 +127,11 @@ contestsRouter.post('/', ah(async (req, res) => {
       const contest = await withTx(req.user!.id, async (c) => (await c.query(
         `INSERT INTO contests (owner_id, name, slug, description, rules, organizer_name, category, vote_type, vote_price_xaf,
            starts_at, ends_at, visibility, access_password_hash, results_display, max_choices_per_vote,
-           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content, event_type, category_code)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
+           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content, event_type, category_code, listed_in_discovery)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
         [req.user!.id, b.name, slug, b.description ?? null, b.rules ?? null, b.organizerName ?? null, b.category ?? null, b.voteType,
          b.votePriceXaf, b.startsAt ?? null, b.endsAt ?? null, b.visibility, pwHash, b.resultsDisplay, b.maxChoicesPerVote,
-         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent), b.eventType, b.categoryCode ?? null])).rows[0]);
+         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent), b.eventType, b.categoryCode ?? null, b.listedInDiscovery])).rows[0]);
       return res.status(201).json({ contest: publicContest(contest), url: `https://${contest.slug}.votally.com` });
     } catch (e: any) {
       const taken = e.code === '23505' && e.constraint?.includes('slug');
@@ -188,7 +191,7 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
   const role = await needRole(req, id, ['owner', 'manager']);
   const b = contestPatch.parse(req.body) as Record<string, any>;
   const current = (await q(`SELECT slug, visibility, access_password_hash, starts_at, ends_at, vote_type, event_type,
-      vote_price_xaf, max_choices_per_vote, free_votes_per_period, free_vote_period_hours, results_display
+      vote_price_xaf, max_choices_per_vote, free_votes_per_period, free_vote_period_hours, results_display, listed_in_discovery
     FROM contests WHERE id = $1`, [id])).rows[0];
   if (!current) throw new HttpError(404, 'Concours introuvable', 'not_found');
   if (role !== 'owner') {
@@ -205,6 +208,7 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
       b.startsAt !== undefined && !sameDate(b.startsAt, current.starts_at) ||
       b.endsAt !== undefined && !sameDate(b.endsAt, current.ends_at) ||
       b.visibility !== undefined && b.visibility !== current.visibility ||
+      b.listedInDiscovery !== undefined && b.listedInDiscovery !== current.listed_in_discovery ||
       b.resultsDisplay !== undefined && b.resultsDisplay !== current.results_display ||
       b.accessPassword !== undefined && (b.accessPassword ? true : Boolean(current.access_password_hash));
     if (restrictedChange) throw new HttpError(403, 'Seul le propriétaire peut modifier les paramètres structurants du vote', 'owner_permission_required');

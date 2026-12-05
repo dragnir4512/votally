@@ -16,6 +16,7 @@ import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
 import { adminPlatformRouter } from './routes/admin-platform.js';
 import { catalogRouter } from './routes/catalog.js';
+import { discoveryRouter } from './routes/discovery.js';
 import { financeRouter } from './routes/finance.js';
 import { mediaRouter } from './routes/media.js';
 import { ticketingRouter } from './routes/ticketing.js';
@@ -125,6 +126,9 @@ export function createApp() {
   app.use('/public/contests/:slug/otp', limiter(5, 60_000, 'public-otp'));
   app.use('/public/contests/:slug/votes', limiter(20, 60_000, 'public-votes'));
   app.use('/public/contests/:slug/orders', limiter(20, 60_000, 'public-orders'));
+  // Phase 7 : découverte publique (limite propre à ces adresses, sans toucher aux pages d'événements)
+  app.use(['/public/events', '/public/catalog', '/public/categories'], limiter(120, 60_000, 'public-discovery'));
+  app.use('/public', discoveryRouter);
   app.use('/public', limiter(300, 60_000, 'public-global'), publicRouter);
 
   if (!isProd) {          // Simulateur d'agrégateur pour le développement : jamais exposé en production

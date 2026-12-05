@@ -41,10 +41,9 @@ export default function Connexion() {
     finally { setBusy(false); }
   };
   return (
-    <main className="authbox auth-page">
-      <a className="auth-brand" href="/"> <span className="brand-mark">V</span> VOTALLY </a>
+    <div className="auth-forms">
       {step === 'credentials' ? <form className="panel auth-card" onSubmit={submit}>
-        <span className="auth-eyebrow">ESPACE PERSONNEL</span><h1>Heureux de vous revoir.</h1><p className="auth-intro">Connectez-vous pour gérer vos concours et suivre vos activités.</p>
+        <span className="auth-eyebrow">ESPACE PERSONNEL</span><h1>Heureux de vous revoir.</h1><p className="auth-intro">Connectez-vous pour gérer vos événements et suivre vos résultats.</p>
         <label className="field"><span>Email ou téléphone</span><input className="input" required autoComplete="username" value={id} onChange={(e) => setId(e.target.value)} placeholder="vous@exemple.com ou 690000000" /></label>
         <label className="field"><span>Mot de passe</span><input className="input" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         <p className="small"><Link href="/mot-de-passe-oublie">Mot de passe oublié ?</Link></p>
@@ -62,6 +61,6 @@ export default function Connexion() {
         <button className="btn btn-primary block" type="submit" disabled={busy || code.length !== 6}>Valider et se connecter</button>
         <button className="btn btn-link block" type="button" disabled={busy} onClick={() => { setStep('credentials'); setCode(''); setError(null); }}>Retour</button>
       </form>}
-    </main>
+    </div>
   );
 }
