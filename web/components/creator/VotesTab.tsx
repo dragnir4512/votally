@@ -7,18 +7,19 @@ interface Row { candidateId: string; number: number; name: string; validVotes: n
 interface Order { reference: string; kind: 'free' | 'paid'; status: string; votesCount: number; totalXaf?: number | null; voterPhoneMasked: string | null; createdAt: string }
 const STATUS: Record<string, string> = { pending: 'En attente', confirmed: 'Confirmé', failed: 'Échoué', expired: 'Expiré', cancelled: 'Annulé', refunded: 'Remboursé' };
 
-export default function VotesTab({ contestId, canSeeOrders, isOwner }: { contestId: string; canSeeOrders: boolean; isOwner: boolean }) {
+/** « Résultats » (classement) et « Votes » (commandes) sont deux rubriques distinctes de l'espace de gestion. */
+export default function VotesTab({ contestId, canSeeOrders, isOwner, show = 'all' }: { contestId: string; canSeeOrders: boolean; isOwner: boolean; show?: 'all' | 'ranking' | 'orders' }) {
   const [rows, setRows] = useState<Row[] | null>(null); const [orders, setOrders] = useState<Order[]>([]);
   const load = useCallback(async () => {
-    const r = await api<{ results: Row[] }>(`/contests/${contestId}/results`).catch(() => null);
-    if (r) setRows(r.results);
-    if (canSeeOrders) { const o = await api<{ orders: Order[] }>(`/contests/${contestId}/orders?limit=50`).catch(() => null); if (o) setOrders(o.orders); }
-  }, [contestId, canSeeOrders]);
+    if (show !== 'orders') { const r = await api<{ results: Row[] }>(`/contests/${contestId}/results`).catch(() => null); if (r) setRows(r.results); }
+    if (canSeeOrders && show !== 'ranking') { const o = await api<{ orders: Order[] }>(`/contests/${contestId}/orders?limit=50`).catch(() => null); if (o) setOrders(o.orders); }
+  }, [contestId, canSeeOrders, show]);
   useEffect(() => { load(); const id = setInterval(load, 20_000); return () => clearInterval(id); }, [load]);
   const total = rows?.reduce((s, r) => s + r.validVotes, 0) ?? 0;
 
   return (
     <section>
+      {show !== 'orders' && <>
       <div className="head-row"><h3>Classement</h3>
         {canSeeOrders && <a className="btn btn-ghost sm" href={`/api/contests/${contestId}/results.csv`}>Exporter en CSV</a>}</div>
       {!rows ? <p className="muted">Chargement…</p> : (
@@ -29,7 +30,9 @@ export default function VotesTab({ contestId, canSeeOrders, isOwner }: { contest
               <td className="num"><strong>{r.validVotes}</strong></td><td className="num">{r.paidVotes}</td><td className="num">{r.freeVotes}</td>
               <td className="num">{total ? Math.round((r.validVotes / total) * 1000) / 10 : 0}</td></tr>))}</tbody></table></div>
       )}
-      {canSeeOrders && (
+      </>}
+      {show === 'orders' && !canSeeOrders && <p className="muted">Le détail des commandes est réservé au propriétaire et aux gestionnaires.</p>}
+      {canSeeOrders && show !== 'ranking' && (
         <>
           <div className="head-row"><h3>Dernières commandes</h3><button type="button" className="btn btn-ghost sm" onClick={load}>Actualiser</button></div>
           <div className="tablewrap"><table className="table">

@@ -11,7 +11,27 @@ export interface MyContest {
   visibility: 'public' | 'private'; hasPassword: boolean; resultsDisplay: 'realtime' | 'on_close' | 'hidden';
   maxChoicesPerVote: number; freeVotesPerPeriod: number; freeVotePeriodHours: number; defaultLocale: 'fr' | 'en';
   theme: Record<string, unknown>; siteContent?: Record<string, unknown>; bannerKey?: string | null; myRole?: Role; candidatesCount?: number; totalVotes?: number;
+  // Phase 6 : type d'événement, catégorie, options et indicateurs du tableau de bord (renvoyés par l'API).
+  eventType?: string; eventTypeLabel?: { fr: string; en?: string }; eventTypeVocabulary?: Vocabulary;
+  eventTypeDefaultModules?: Module[]; eventTypeAllowedModules?: Module[];
+  categoryCode?: string | null; categoryLabel?: string | null; ticketingEnabled?: boolean; ticketsSold?: number;
+  leader?: { name: string; number: number; validVotes: number } | null; sitePublished?: boolean; sitePublishedAt?: string | null;
+  voteRevenueXaf?: number | null; ticketRevenueXaf?: number | null; moderationHiddenAt?: string | null; moderationReason?: string | null;
 }
+export type Module = 'participants' | 'categories' | 'voting' | 'results' | 'ticketing';
+export interface Vocabulary { participant?: { fr: string; fr_pl: string } }
+export interface EventTypeOption { code: string; label: { fr: string; en?: string }; description?: { fr?: string }; vocabulary: Vocabulary; defaultModules: Module[]; allowedModules: Module[] }
+export interface CategoryOption { code: string; label: string }
+
+/** Modules pertinents pour l'événement : ceux de son type (par défaut et proposés). Sans type connu : tous (comportement historique). */
+export function eventModules(c: Pick<MyContest, 'eventTypeDefaultModules' | 'eventTypeAllowedModules'>): Set<Module> {
+  if (!c.eventTypeDefaultModules && !c.eventTypeAllowedModules) return new Set<Module>(['participants', 'categories', 'voting', 'results', 'ticketing']);
+  return new Set<Module>([...(c.eventTypeDefaultModules ?? []), ...(c.eventTypeAllowedModules ?? [])]);
+}
+/** Libellé des participants selon le type (« Candidats », « Artistes », « Équipes »…). */
+export const participantsLabel = (c: Pick<MyContest, 'eventTypeVocabulary'>, plural = true) =>
+  (plural ? c.eventTypeVocabulary?.participant?.fr_pl : c.eventTypeVocabulary?.participant?.fr) ?? (plural ? 'Participants' : 'Participant');
+export const eventTypeName = (c: Pick<MyContest, 'eventTypeLabel'>) => c.eventTypeLabel?.fr ?? 'Concours';
 export interface MyCandidate { id: string; number: number; name: string; description: string | null; imageKey: string | null; isActive: boolean }
 export interface Dashboard {
   validVotes: number; paidVotes: number; freeVotes: number; pendingOrders: number; openFraudFlags: number;
@@ -58,7 +78,7 @@ export function parseBulk(text: string): { name: string; description?: string }[
 }
 
 export interface FormValues {
-  name: string; description: string; rules: string; organizerName: string; category: string;
+  name: string; description: string; rules: string; organizerName: string; category: string; categoryCode: string;
   voteType: VoteType; votePriceXaf: string; maxChoicesPerVote: string; freeVotesPerPeriod: string; freeVotePeriodHours: string;
   startsAt: string; endsAt: string; visibility: 'public' | 'private'; accessPassword: string;
   resultsDisplay: 'realtime' | 'on_close' | 'hidden'; defaultLocale: 'fr' | 'en'; primaryColor: string; template: 'editorial' | 'spotlight' | 'minimal';
@@ -66,14 +86,14 @@ export interface FormValues {
 }
 
 export const emptyForm: FormValues = {
-  name: '', description: '', rules: '', organizerName: '', category: '', voteType: 'free', votePriceXaf: '100', maxChoicesPerVote: '1',
+  name: '', description: '', rules: '', organizerName: '', category: '', categoryCode: '', voteType: 'free', votePriceXaf: '100', maxChoicesPerVote: '1',
   freeVotesPerPeriod: '1', freeVotePeriodHours: '24', startsAt: '', endsAt: '', visibility: 'public', accessPassword: '',
   resultsDisplay: 'realtime', defaultLocale: 'fr', primaryColor: '#D71920', template: 'editorial', tagline: '', objectives: '', concept: '', location: '', eligibility: '', contactEmail: '', contactPhone: '', websiteUrl: '', instagramUrl: '', facebookUrl: '',
 };
 
 export function formFromContest(c: MyContest): FormValues {
   return {
-    name: c.name, description: c.description ?? '', rules: c.rules ?? '', organizerName: c.organizerName ?? '', category: c.category ?? '', voteType: c.voteType,
+    name: c.name, description: c.description ?? '', rules: c.rules ?? '', organizerName: c.organizerName ?? '', category: c.category ?? '', categoryCode: c.categoryCode ?? '', voteType: c.voteType,
     votePriceXaf: String(c.votePriceXaf || 100), maxChoicesPerVote: String(c.maxChoicesPerVote), freeVotesPerPeriod: String(c.freeVotesPerPeriod),
     freeVotePeriodHours: String(c.freeVotePeriodHours), startsAt: toInput(c.startsAt), endsAt: toInput(c.endsAt), visibility: c.visibility,
     accessPassword: '', resultsDisplay: c.resultsDisplay, defaultLocale: c.defaultLocale,
@@ -87,7 +107,7 @@ export function formFromContest(c: MyContest): FormValues {
 export function buildPayload(v: FormValues, opts: { locked: boolean; existingTheme?: Record<string, unknown> }) {
   const nz = (s: string) => (s.trim() === '' ? null : s.trim());
   const body: Record<string, unknown> = {
-    name: v.name.trim(), description: nz(v.description), rules: nz(v.rules), organizerName: nz(v.organizerName), category: nz(v.category),
+    name: v.name.trim(), description: nz(v.description), rules: nz(v.rules), organizerName: nz(v.organizerName), categoryCode: nz(v.categoryCode),
     freeVotesPerPeriod: Number(v.freeVotesPerPeriod) || 0, freeVotePeriodHours: Number(v.freeVotePeriodHours) || 24,
     startsAt: v.startsAt ? new Date(v.startsAt).toISOString() : null, endsAt: v.endsAt ? new Date(v.endsAt).toISOString() : null,
     visibility: v.visibility, resultsDisplay: v.resultsDisplay, defaultLocale: v.defaultLocale,

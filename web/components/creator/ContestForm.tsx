@@ -2,13 +2,18 @@
 import { useState } from 'react';
 import { ApiError } from '../../lib/client';
 import { buildPayload, emptyForm, type FormValues } from '../../lib/creator';
+import { useCatalog } from '../../lib/catalog';
 
 function L({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return <label className="field"><span>{label}</span>{children}{hint && <small className="muted">{hint}</small>}</label>;
 }
 
-export default function ContestForm({ initial = emptyForm, locked, submitLabel, existingTheme, hasExistingPassword = false, isOwner = true, onSubmit }:
-  { initial?: FormValues; locked: boolean; submitLabel: string; existingTheme?: Record<string, unknown>; hasExistingPassword?: boolean; isOwner?: boolean; onSubmit: (body: Record<string, unknown>) => Promise<void> }) {
+export default function ContestForm({ initial = emptyForm, locked, submitLabel, existingTheme, hasExistingPassword = false, isOwner = true, chooseEventType = false, onSubmit }:
+  { initial?: FormValues; locked: boolean; submitLabel: string; existingTheme?: Record<string, unknown>; hasExistingPassword?: boolean; isOwner?: boolean;
+    /** Création : propose le choix du type d'événement (modifiable ensuite en brouillon, dans « Paramètres »). */
+    chooseEventType?: boolean; onSubmit: (body: Record<string, unknown>) => Promise<void> }) {
+  const { eventTypes, categories } = useCatalog();
+  const [eventType, setEventType] = useState('contest');
   const [v, setV] = useState<FormValues>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +54,7 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
       return;
     }
     setBusy(true);
-    try { await onSubmit(buildPayload(v, { locked, existingTheme })); setSaved(true); }
+    try { await onSubmit({ ...buildPayload(v, { locked, existingTheme }), ...(chooseEventType ? { eventType } : {}) }); setSaved(true); }
     catch (err) { setError(err instanceof ApiError ? err.message : 'Une erreur est survenue'); }
     finally { setBusy(false); }
   };
@@ -59,7 +64,20 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
       {!isOwner && <p className="muted small">Les paramètres de vote, les tarifs, les dates et la visibilité sont réservés au propriétaire du concours.</p>}
       <L label="Nom du concours *"><input className="input" required minLength={3} maxLength={120} value={v.name} onChange={(e) => set('name', e.target.value)} placeholder="Miss Yaoundé 2026" /></L>
       <L label="Organisateur"><input className="input" maxLength={120} value={v.organizerName} onChange={(e) => set('organizerName', e.target.value)} placeholder="Nom de votre structure" /></L>
-      <L label="Catégorie" hint="Facultatif : beauté, sport, culture, entrepreneuriat…"><input className="input" maxLength={80} value={v.category} onChange={(e) => set('category', e.target.value)} placeholder="Ex. : Beauté et culture" /></L>
+      {chooseEventType && (
+        <L label="Type d’événement" hint={eventTypes?.find((t) => t.code === eventType)?.description?.fr || 'Détermine les rubriques proposées dans l’espace de gestion.'}>
+          <select className="input" value={eventType} onChange={(e) => setEventType(e.target.value)} aria-label="Type d’événement">
+            {(eventTypes ?? [{ code: 'contest', label: { fr: 'Concours' } }]).map((t) => <option key={t.code} value={t.code}>{t.label.fr}</option>)}
+          </select>
+        </L>
+      )}
+      <L label="Catégorie" hint={v.category && !v.categoryCode ? `Ancienne catégorie saisie : « ${v.category} » (conservée).` : 'Facultatif : sert à classer l’événement.'}>
+        <select className="input" value={v.categoryCode} onChange={(e) => set('categoryCode', e.target.value)} aria-label="Catégorie">
+          <option value="">Aucune</option>
+          {(categories ?? []).map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+          {v.categoryCode && categories && !categories.some((c) => c.code === v.categoryCode) && <option value={v.categoryCode}>{v.categoryCode} (désactivée)</option>}
+        </select>
+      </L>
       <L label="Description"><textarea className="input" rows={3} maxLength={5000} value={v.description} onChange={(e) => set('description', e.target.value)} /></L>
       <L label="Règlement du concours" hint="Obligatoire avant publication."><textarea className="input" rows={4} maxLength={20000} value={v.rules} onChange={(e) => set('rules', e.target.value)} /></L>
 

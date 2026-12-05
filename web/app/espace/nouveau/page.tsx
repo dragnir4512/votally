@@ -40,11 +40,11 @@ export default function NouveauConcours() {
 
   return (
     <div className="create-flow">
-      <p className="small"><Link href="/espace">← Mes concours</Link></p>
+      <p className="small"><Link href="/espace">← Mes événements</Link></p>
       <header className="create-flow-heading">
         <span className="create-flow-kicker">ESPACE ORGANISATEUR</span>
-        <h1>Nouveau concours</h1>
-        <p>Configure ton concours, ajoute tes candidats et prépare sa publication.</p>
+        <h1>Nouvel événement</h1>
+        <p>Choisis le type d’événement, configure-le, ajoute les participants et prépare sa publication.</p>
       </header>
 
       <nav className="create-stepper" aria-label="Étapes de création">
@@ -57,10 +57,10 @@ export default function NouveauConcours() {
         <section className="create-flow-card">
           <div className="create-flow-card-heading">
             <span className="create-flow-kicker">ÉTAPE 1 / 2</span>
-            <h2>Les informations du concours</h2>
-            <p>Le concours sera d’abord enregistré en brouillon. Tu pourras encore le modifier avant sa publication.</p>
+            <h2>Les informations de l’événement</h2>
+            <p>L’événement sera d’abord enregistré en brouillon. Tu pourras encore le modifier avant sa publication.</p>
           </div>
-          <ContestForm locked={false} submitLabel="Enregistrer et continuer"
+          <ContestForm locked={false} chooseEventType submitLabel="Enregistrer et continuer"
             onSubmit={async (body) => {
               const r = await api<{ contest: { id: string } }>('/contests', { body });
               setContestId(r.contest.id);
