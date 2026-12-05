@@ -18,6 +18,7 @@ import { mediaRouter } from './routes/media.js';
 import { ticketingRouter } from './routes/ticketing.js';
 import { creatorTicketingRouter } from './routes/creator-ticketing.js';
 import { votingRouter } from './routes/voting.js';
+import { websiteRouter } from './routes/website.js';
 
 const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHandler =>
   (req, res, next) => {
@@ -101,6 +102,9 @@ export function createApp() {
   app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
   app.use('/contests', limiter(120, 60_000, 'contest-ticketing-global'), creatorTicketingRouter);
   app.use('/contests', limiter(300, 60_000, 'contest-voting-global'), votingRouter);
+  app.use('/contests/:id/website/assets', limiter(30, 60_000, 'website-assets'));
+  app.use('/contests/:id/media/photos', limiter(30, 60_000, 'website-media'));
+  app.use('/contests', limiter(300, 60_000, 'contest-website-global'), websiteRouter);
   app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
   app.use('/public/contests/:slug/ticket-quote', limiter(30, 60_000, 'public-ticket-quotes'));
   app.use('/public/contests/:slug/ticket-orders', limiter(20, 60_000, 'public-ticket-orders'));
