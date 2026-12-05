@@ -464,6 +464,8 @@ La matrice de `docs/permissions.md` est conservée et étendue :
 
 ### 5.2 Plan des migrations
 
+> **Mise à jour phase 2 (5/12/2026)** : le moteur de vote (lots C et D) a été livré en premier, sous les numéros 024 (éléments votables, catégories), 025 (sessions de vote) et 026 (moteur sur les sessions). Les migrations ci-dessous non encore écrites (types, modules, mini-site, programme) prendront les numéros 027 et suivants. Détail : `docs/VOTING_ENGINE.md`.
+
 | N° | Contenu | Remplissage des données existantes | Retour arrière (`down`) |
 |---|---|---|---|
 | 024 | `website_themes`, `event_types`, `event_type_versions` ; seed des 11 types et 3 thèmes | — | `DROP` des 3 tables (refusé si une colonne y fait référence : 025 doit être annulée d'abord) |

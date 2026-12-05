@@ -56,6 +56,18 @@ jobs:
         run: npm ci --prefix api --no-audit --no-fund
       - name: Apply database migrations
         run: node scripts/migrate.js up
+      - name: Migration rollback round trip (024+)
+        run: |
+          schema() { docker exec "$(docker ps -q --filter ancestor=postgres:16)" pg_dump --schema-only -U votally votally_test | grep -Ev '^.(un)?restrict'; }
+          schema > /tmp/schema-up.sql
+          node scripts/migrate.js down 026
+          node scripts/migrate.js down 025
+          node scripts/migrate.js down 024
+          node scripts/migrate.js up
+          schema > /tmp/schema-again.sql
+          diff /tmp/schema-up.sql /tmp/schema-again.sql
+      - name: Database invariants
+        run: docker exec -i "$(docker ps -q --filter ancestor=postgres:16)" psql -U votally -d votally_test -v ON_ERROR_STOP=1 < db/tests/invariants.sql
       - name: API TypeScript check
         run: npm --prefix api run typecheck
       - name: API test suite
@@ -72,6 +84,13 @@ jobs:
             echo "::notice::Sandbox Notch Pay non exécuté : configure le secret NOTCHPAY_TEST_PUBLIC_KEY pour activer ce contrôle."
             exit 0
           fi
+          case "$NOTCHPAY_PUBLIC_KEY" in
+            pk_test_*|test_*) ;;
+            *)
+              # Garde de sécurité : on ne lance jamais ce test avec une clé de production.
+              echo "::warning::Sandbox Notch Pay non exécuté : le secret NOTCHPAY_TEST_PUBLIC_KEY n'est pas une clé Sandbox (pk_test_ ou test_)."
+              exit 0 ;;
+          esac
           npm --prefix api run notchpay:sandbox
 
       - name: Optional Notch Pay Sandbox smoke test (Orange Money, phone only)
@@ -86,6 +105,13 @@ jobs:
             echo "::notice::Sandbox Orange Money non exécuté : configure le secret NOTCHPAY_TEST_PUBLIC_KEY pour activer ce contrôle."
             exit 0
           fi
+          case "$NOTCHPAY_PUBLIC_KEY" in
+            pk_test_*|test_*) ;;
+            *)
+              # Garde de sécurité : on ne lance jamais ce test avec une clé de production.
+              echo "::warning::Sandbox Orange Money non exécuté : le secret NOTCHPAY_TEST_PUBLIC_KEY n'est pas une clé Sandbox (pk_test_ ou test_)."
+              exit 0 ;;
+          esac
           npm --prefix api run notchpay:sandbox
 
   web:

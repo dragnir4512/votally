@@ -17,6 +17,7 @@ import { adminRouter } from './routes/admin.js';
 import { mediaRouter } from './routes/media.js';
 import { ticketingRouter } from './routes/ticketing.js';
 import { creatorTicketingRouter } from './routes/creator-ticketing.js';
+import { votingRouter } from './routes/voting.js';
 
 const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHandler =>
   (req, res, next) => {
@@ -58,6 +59,14 @@ export function createApp() {
   app.use(cors({ origin: config.CORS_ORIGINS.split(',').map((s) => s.trim()), credentials: true }));
   app.use(cookieParser());
 
+  // Alias « événements » (docs/ARCHITECTURE_PHASE1.md §3.1) : /events/... et /public/events/... servent exactement
+  // les routes /contests/... (même code, mêmes limites de débit, mêmes droits).
+  app.use((req, _res, next) => {
+    if (req.url === '/events' || req.url.startsWith('/events/') || req.url.startsWith('/events?')) req.url = '/contests' + req.url.slice(7);
+    else if (req.url.startsWith('/public/events/')) req.url = '/public/contests/' + req.url.slice(15);
+    next();
+  });
+
   // Défense CSRF complémentaire : les navigateurs envoient Origin sur les mutations.
   // Les clients serveur-à-serveur sans Origin (webhooks, applications natives) restent acceptés.
   const allowedOrigins = new Set(config.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean));
@@ -91,6 +100,7 @@ export function createApp() {
   app.use('/contests/:contestId/tickets/check-in', limiter(120, 60_000, 'ticket-check-in'));
   app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
   app.use('/contests', limiter(120, 60_000, 'contest-ticketing-global'), creatorTicketingRouter);
+  app.use('/contests', limiter(300, 60_000, 'contest-voting-global'), votingRouter);
   app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
   app.use('/public/contests/:slug/ticket-quote', limiter(30, 60_000, 'public-ticket-quotes'));
   app.use('/public/contests/:slug/ticket-orders', limiter(20, 60_000, 'public-ticket-orders'));
