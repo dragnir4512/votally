@@ -1,5 +1,7 @@
 # VOTALLY — Passation (état au 30 octobre 2026)
 
+> **Document historique** (blocs 1 à 6, octobre 2026). Pour l’état actuel, le démarrage et la documentation à jour, voir [README.md](README.md).
+
 ## Avancement
 | Bloc | Contenu | État |
 |---|---|---|

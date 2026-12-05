@@ -296,7 +296,9 @@ code { background: #e9edf1; padding: .1em .4em; border-radius: 6px; }
 .creator-shell { width: min(1240px, calc(100% - 56px)); min-height: calc(100vh - 150px); margin: 0 auto; padding: 48px 0 76px; }
 .creator-footer { min-height: 72px; padding: 0 max(28px, calc((100% - 1240px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 18px; border-top: 1px solid #e9e9ec; background: #fff; color: #777780; font-size: .73rem; }
 .creator-footer span { color: #a0a0a6; }
-.organizer-dashboard { display: grid; gap: 34px; }
+.organizer-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; }
+/* Phase 8 : une colonne « auto » prenait la largeur minimale de son contenu (tableaux) et débordait sur mobile. */
+.organizer-dashboard > * { min-width: 0; }
 .organizer-welcome { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; padding: 34px 38px; border-radius: 16px; background: #17171b; color: #fff; overflow: hidden; position: relative; }
 .organizer-welcome:after { content: ""; position: absolute; width: 300px; height: 300px; right: 12%; top: -210px; border: 1px solid #ffffff20; border-radius: 50%; box-shadow: 0 0 0 35px #ffffff08, 0 0 0 75px #ffffff06; pointer-events: none; }
 .organizer-welcome > div, .organizer-welcome > a { position: relative; z-index: 1; }
@@ -1097,7 +1099,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .results-podium-number { margin-top:3px; color:var(--muted); font-size:.67rem; }
 .results-podium-votes { margin-top:13px; color:#202026; font-size:1.2rem; font-weight:950; font-variant-numeric:tabular-nums; }
 .results-podium-votes small { color:var(--muted); font-size:.65rem; font-weight:650; }
-.results-podium-bar { display:flex; align-items:end; justify-content:center; width:100%; height:8px; margin-top:15px; overflow:hidden; background:#f2f2f4; }
+.results-podium-bar { display:flex; align-items:flex-end; justify-content:center; width:100%; height:8px; margin-top:15px; overflow:hidden; background:#f2f2f4; }
 .results-podium-bar span { display:block; width:100%; border-radius:5px 5px 0 0; background:var(--primary); opacity:.8; }
 .rank-1 .results-podium-bar span { background:#55555D; }
 .results-podium-card.is-empty { min-height:190px; justify-content:center; gap:12px; color:#9999a1; font-size:.72rem; }
@@ -1560,7 +1562,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .ticket-type-form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-bottom: 14px; }
 .ticket-type-form label { display: grid; gap: 5px; font-size: .82rem; font-weight: 650; }
 .ticket-type-form .wide { grid-column: 1 / -1; }
-.ticket-type-form input, .ticket-type-form textarea, .ticket-type-form select { font: inherit; padding: 9px 10px; border: 1px solid #dcdce2; border-radius: 9px; background: #fff; }
+.ticket-type-form input, .ticket-type-form textarea, .ticket-type-form select { font: inherit; padding: 9px 10px; border: 1px solid #dcdce2; border-radius: 9px; background: #fff; width: 100%; min-width: 0; box-sizing: border-box; }
 .ticket-bars { display: grid; gap: 10px; }
 .ticket-bar { display: grid; gap: 4px; font-size: .85rem; }
 .ticket-bar-track { height: 8px; background: #f0f0f3; border-radius: 99px; overflow: hidden; }

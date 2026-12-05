@@ -1,10 +1,11 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
-import { q } from '../db.js';
+import { q, withTx } from '../db.js';
 import { requireAuth } from '../security.js';
 import { TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
 import { TICKET_STATUS_LABELS } from './ticketing.js';
+import { ensureTicketsSection } from '../website/service.js';
 
 export const creatorTicketingRouter = Router();
 creatorTicketingRouter.use(requireAuth);
@@ -101,17 +102,21 @@ creatorTicketingRouter.patch('/:contestId/ticketing', ah(async (req, res) => {
     const n = (await q('SELECT count(*)::int AS n FROM ticket_types WHERE contest_id = $1 AND is_active', [contestId])).rows[0].n;
     if (n === 0) throw new HttpError(409, 'Crée au moins une offre de billet active avant d’ouvrir la billetterie', 'no_ticket_types');
   }
-  const r = (await q(
-    `UPDATE contests SET ticketing_enabled = $2,
-            ticketing_enabled_at = CASE WHEN $2 AND NOT ticketing_enabled THEN now() ELSE ticketing_enabled_at END
-      WHERE id = $1
-      RETURNING ticketing_enabled, ticketing_enabled_at, status`, [contestId, enabled])).rows[0];
+  const { r, siteSections } = await withTx(req.user!.id, async (c) => {
+    const row = (await c.query(
+      `UPDATE contests SET ticketing_enabled = $2,
+              ticketing_enabled_at = CASE WHEN $2 AND NOT ticketing_enabled THEN now() ELSE ticketing_enabled_at END
+        WHERE id = $1
+        RETURNING ticketing_enabled, ticketing_enabled_at, status`, [contestId, enabled])).rows[0];
+    // Mini-site déjà créé sans section « Billets » : on l'ajoute pour que l'achat soit possible depuis le site (phase 8).
+    return { r: row, siteSections: enabled ? await ensureTicketsSection(c, contestId) : [] };
+  });
   await q(
     `INSERT INTO audit_logs (actor_user_id, actor_type, action, object_type, object_id, after_data, ip)
      VALUES ($1, 'user', $2, 'contest', $3, $4, $5)`,
     [req.user!.id, enabled ? 'ticketing.enabled' : 'ticketing.disabled', contestId,
-      JSON.stringify({ ticketingEnabled: enabled }), req.ip ?? null]);
-  res.json({ ticketing: toCamel(r) });
+      JSON.stringify({ ticketingEnabled: enabled, websiteTicketsSectionAddedTo: siteSections }), req.ip ?? null]);
+  res.json({ ticketing: toCamel(r), websiteTicketsSectionAddedTo: siteSections });
 }));
 
 creatorTicketingRouter.get('/:contestId/ticket-types', ah(async (req, res) => {
@@ -158,11 +163,12 @@ creatorTicketingRouter.patch('/:contestId/ticket-types/:ticketTypeId', ah(async 
     return `${COLUMNS[key]} = $${values.length}`;
   });
   if (assignments.length === 0) throw new HttpError(400, 'Aucune modification fournie', 'empty_patch');
-  const result = await q(
+  // withTx : l'auteur de la modification (prix, capacité…) est inscrit au journal d'audit (migration 032).
+  const result = await withTx(req.user!.id, (c) => c.query(
     `UPDATE ticket_types SET ${assignments.join(', ')}
       WHERE id = $1 AND contest_id = $2 RETURNING *`,
     values,
-  ).catch((error: any) => {
+  )).catch((error: any) => {
     if (error?.code === '23514' && !error.constraint) throw new HttpError(422, error.message, 'ticket_type_rule');
     throw error;
   });

@@ -126,6 +126,9 @@
 .organizer-section-heading .tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; border-radius: 999px; background: #fff; border: 1px solid var(--vt-line); padding: 4px; scrollbar-width: none; }
 .organizer-section-heading .tabs button { flex: none; white-space: nowrap; padding: 0 .9rem; border-radius: 999px; min-height: 36px; font-size: .86rem; }
 .organizer-section-heading .tabs button.on { background: var(--vt-black); color: #fff; box-shadow: none; }
+/* Phase 8 : sur mobile, les filtres défilent dans leur pastille au lieu d’élargir la page. */
+.organizer-section-heading { min-width: 0; max-width: 100%; }
+.organizer-section-heading > * { min-width: 0; max-width: 100%; }
 .create-stepper { grid-template-columns: 1fr 40px 1fr 40px 1fr !important; }
 .create-stepper > div.done > span { border-color: var(--vt-black) !important; }
 @media (max-width: 640px) { .create-stepper { grid-template-columns: 1fr 12px 1fr 12px 1fr !important; } .create-stepper small { display: none !important; } }
