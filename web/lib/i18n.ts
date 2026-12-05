@@ -13,7 +13,7 @@ const fr = {
   simulate: 'Simuler le paiement (mode test)',
   doneTitle: 'Merci, ton vote est enregistré !', doneBody: 'Référence : {ref}', shareTitle: 'Partage pour aider ton candidat',
   failedTitle: 'Paiement non abouti', failedBody: 'Aucun vote n\'a été compté. Si ton compte a été débité, le montant te sera remboursé.', retry: 'Réessayer',
-  close: 'Fermer', back: 'Retour', share: 'Partager', copyLink: 'Copier le lien', copied: 'Lien copié', shareText: 'Vote pour {name} au concours « {contest} » !',
+  close: 'Fermer', back: 'Retour', share: 'Partager', copyLink: 'Copier le lien', copied: 'Lien copié', shareText: 'Vote pour {name} sur « {contest} » !',
   noResults: 'Pas encore de votes', resultsHidden: 'Les résultats seront publiés plus tard.', poweredBy: 'Propulsé par VOTALLY',
   privateContest: 'Ce concours est privé', privateBody: 'Demande le lien d\'accès à l\'organisateur.',
   notFoundTitle: 'Concours introuvable', notFoundBody: 'Vérifie l\'adresse ou demande le lien à l\'organisateur.',

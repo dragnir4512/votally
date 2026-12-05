@@ -127,7 +127,7 @@ export function buildPayload(v: FormValues, opts: { locked: boolean; existingThe
 /** Points à vérifier avant publication (les mêmes règles sont appliquées par la base). */
 export function publishChecklist(c: MyContest, activeCandidates: number) {
   return [
-    { ok: !!c.rules && c.rules.trim() !== '', label: 'Règlement du concours rédigé' },
+    { ok: !!c.rules && c.rules.trim() !== '', label: 'Règlement rédigé' },
     { ok: activeCandidates >= 2, label: `Au moins 2 candidats (${activeCandidates} actuellement)` },
     { ok: !c.endsAt || new Date(c.endsAt).getTime() > Date.now(), label: 'Date de fin non dépassée' },
   ];

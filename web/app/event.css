@@ -198,9 +198,14 @@
 .pack, .methods label, .stepper button { border-color: var(--vt-line-strong); border-radius: 12px; }
 .pack.on, .methods label.on { border-color: var(--vt-black); background: #fff; box-shadow: inset 0 0 0 1px var(--vt-black); }
 .totals { background: var(--vt-bg-soft); border-radius: 14px; }
-.ok { background: var(--vt-black); box-shadow: 0 0 0 8px var(--vt-red-soft); }
-.ko { background: var(--vt-red); }
+.sheet .ok { background: var(--vt-black); box-shadow: 0 0 0 8px var(--vt-red-soft); }
+.sheet .ko { background: var(--vt-red); }
+/* Les listes de contrôle réutilisent .ok / .todo : jamais la pastille ronde des feuilles de paiement */
+.check li.ok, .check li.todo { width: auto; height: auto; margin: 0; display: list-item; border-radius: 0; background: none; box-shadow: none; font-size: inherit; font-weight: 600; color: var(--vt-ink); }
+.check li.todo { color: var(--vt-muted); font-weight: 500; }
 .spinner { border-color: var(--vt-line); border-top-color: var(--vt-red); }
 .devhint { background: var(--vt-bg-soft); border: 1px dashed var(--vt-line-strong); color: var(--vt-ink-2); }
 .chip { background: var(--vt-bg-soft); }
 .error { color: var(--vt-red); font-weight: 600; }
+.ticket-success-mark { background: var(--vt-black) !important; color: #fff !important; box-shadow: 0 0 0 8px var(--vt-red-soft); }
+.check li.ok, .check li.todo { font-size: .95rem; }

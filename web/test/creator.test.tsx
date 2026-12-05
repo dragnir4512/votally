@@ -95,14 +95,14 @@ describe('ContestAdmin', () => {
 
   it('publication bloquée tant que la liste de contrôle n\'est pas complète, puis active le concours', async () => {
     setup('owner', contest({ status: 'draft' }), [cand(1)]);
-    const publish = await screen.findByRole('button', { name: 'Publier le concours' });
+    const publish = await screen.findByRole('button', { name: 'Publier l’événement' });
     expect((publish as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Au moins 2 candidats \(1 actuellement\)/)).toBeTruthy();
     cleanup();
 
     setup('owner', contest({ status: 'draft' }), [cand(1), cand(2)]);
     routes['POST /contests/c1/actions/activate'] = () => ({ json: { contest: contest({ status: 'active' }) } });
-    const ready = await screen.findByRole('button', { name: 'Publier le concours' });
+    const ready = await screen.findByRole('button', { name: 'Publier l’événement' });
     await waitFor(() => expect((ready as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(ready);
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /contests/c1/actions/activate')).toBe(true));

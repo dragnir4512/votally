@@ -69,12 +69,12 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
     <section className="contest-overview">
       {contest.status === 'draft' && (
         <div className="panel contest-panel contest-publish-panel">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">PRÉPARATION</span><h3>Prêt à être publié ?</h3><p>Vérifie ces éléments avant d’ouvrir ton concours au public.</p></div><span className="contest-panel-symbol">✓</span></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">PRÉPARATION</span><h3>Prêt à être publié ?</h3><p>Vérifie ces éléments avant d’ouvrir ton événement au public.</p></div><span className="contest-panel-symbol">✓</span></div>
           <ul className="check contest-checklist">{checklist.map((c) => <li key={c.label} className={c.ok ? 'ok' : 'todo'}>{c.ok ? '✓' : '○'} {c.label}</li>)}</ul>
           <div className="contest-inline-actions">
             <button type="button" className="btn btn-link" onClick={() => goTo('participants')}>Gérer les candidats</button>
             <button type="button" className="btn btn-link" onClick={() => goTo('info')}>Compléter les informations</button>
-            {isOwner && <button type="button" className="btn btn-primary" disabled={busy || !checklist.every((c) => c.ok)} onClick={() => act('activate')}>{busy ? 'Publication…' : 'Publier le concours'}</button>}
+            {isOwner && <button type="button" className="btn btn-primary" disabled={busy || !checklist.every((c) => c.ok)} onClick={() => act('activate')}>{busy ? 'Publication…' : 'Publier l’événement'}</button>}
           </div>
         </div>
       )}
@@ -87,25 +87,25 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
               <button type="button" className="btn btn-outline sm" onClick={() => copy(k, u)}>{copied === k ? 'Copié ✓' : 'Copier'}</button>
               <a className="btn btn-ghost sm" href={u} target="_blank" rel="noopener noreferrer">Ouvrir</a></div>))}
           <a className="btn btn-wa sm contest-whatsapp" target="_blank" rel="noopener noreferrer"
-             href={`https://wa.me/?text=${encodeURIComponent(`Vote au concours « ${contest.name} » : ${urls.subdomain}`)}`}>Partager sur WhatsApp</a>
+             href={`https://wa.me/?text=${encodeURIComponent(`Vote sur « ${contest.name} » : ${urls.subdomain}`)}`}>Partager sur WhatsApp</a>
         </div>
       )}
 
       {isOwner && contest.status !== 'draft' && contest.status !== 'archived' && (
         <div className="panel contest-panel">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">ACTIONS</span><h3>Cycle de vie du concours</h3><p>Les actions disponibles dépendent de son statut actuel.</p></div></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">ACTIONS</span><h3>Cycle de vie de l’événement</h3><p>Les actions disponibles dépendent de son statut actuel.</p></div></div>
           <div className="actions contest-inline-actions">
             {contest.status === 'active' && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => act('pause')}>Mettre en pause</button>}
             {contest.status === 'paused' && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act('resume')}>Reprendre</button>}
             {(contest.status === 'active' || contest.status === 'paused') &&
-              <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={() => act('close', 'Clôturer le concours ? Les votes seront bloqués définitivement.')}>Clôturer</button>}
-            {contest.status === 'closed' && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('archive', 'Archiver ce concours ?')}>Archiver</button>}
+              <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={() => act('close', 'Clôturer l’événement ? Les votes seront bloqués définitivement.')}>Clôturer</button>}
+            {contest.status === 'closed' && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('archive', 'Archiver cet événement ?')}>Archiver</button>}
           </div>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
 
-      <div className="contest-section-title"><div><span className="contest-kicker">PERFORMANCE</span><h3>Indicateurs du concours</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
+      <div className="contest-section-title"><div><span className="contest-kicker">PERFORMANCE</span><h3>Indicateurs de l’événement</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
       <div className="stats contest-stats">
         <div className="stat contest-stat"><span>Votes valides</span><b>{dash?.validVotes ?? '…'}</b><small>Total comptabilisé</small></div>
         <div className="stat contest-stat"><span>Votes payants</span><b>{dash?.paidVotes ?? '…'}</b><small>Contributions payées</small></div>
@@ -123,7 +123,7 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
             <div><dt>Net des votes</dt><dd>{xaf(dash.netXaf)}</dd></div>
             <div className="grand"><dt>Solde de l’événement (votes et billets)</dt><dd>{xaf(dash.balanceXaf)}</dd></div>
           </dl>
-          <p className="muted small">Les frais de transaction sont payés par les votants en plus du prix des votes. Les retraits (Mobile Money) sont possibles après la clôture du concours et un délai de sécurité de 72 h, une fois ton identité vérifiée.</p>
+          <p className="muted small">Les frais de transaction sont payés par les votants en plus du prix des votes. Les retraits (Mobile Money) sont possibles après la clôture de l’événement et un délai de sécurité de 72 h, une fois ton identité vérifiée.</p>
           <div className="actions"><button type="button" className="btn btn-outline sm" onClick={() => goTo('payments')}>Voir les paiements</button>
             <Link href="/espace/finances" className="btn btn-ghost sm">Mes finances et retraits</Link></div>
         </div>
@@ -181,7 +181,7 @@ export default function ContestAdmin({ id }: { id: string }) {
       </div>
 
       <div className="contest-workspace">
-        <nav className="contest-sidebar" aria-label="Navigation du concours">
+        <nav className="contest-sidebar" aria-label="Navigation de l’événement">
           <span className="contest-sidebar-label">GESTION DE L’ÉVÉNEMENT</span>
           {tabs.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)} aria-current={tab === item.key ? 'page' : undefined}>
             <span className="contest-tab-icon">{item.icon}</span><span className="contest-tab-copy"><strong>{item.label}</strong><small>{item.hint}</small></span><span className="contest-tab-arrow">›</span>
