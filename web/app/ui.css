@@ -19,6 +19,8 @@
 }
 body { font-family: var(--vt-font); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 ::selection { background: var(--vt-red); color: #fff; }
+/* Mini-sites : entièrement personnalisables, la sélection suit la couleur du thème de l’organisateur */
+.vs-page ::selection { background: var(--vs-primary); color: var(--vs-on-primary, #fff); }
 :focus-visible { outline: 3px solid var(--vt-red); outline-offset: 2px; }
 .vt-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
