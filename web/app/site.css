@@ -11,7 +11,7 @@
 .vs.has-bg-img { background: linear-gradient(color-mix(in srgb, var(--vs-bg) 86%, transparent), color-mix(in srgb, var(--vs-bg) 86%, transparent)), var(--vs-page-img) center / cover fixed; }
 .vs-page *, .vs-page *::before, .vs-page *::after { box-sizing: border-box; }
 .vs-page img { max-width: 100%; display: block; }
-.vs-page a { color: inherit; }
+:where(.vs-page) a { color: inherit; }
 .vs-page :focus-visible { outline: 3px solid var(--vs-primary); outline-offset: 3px; border-radius: 4px; }
 .vs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .vs-skip { position: absolute; left: 1rem; top: -4rem; z-index: 50; background: var(--vs-primary); color: var(--vs-on-primary); padding: .6rem 1rem; border-radius: 8px; }
@@ -486,3 +486,13 @@
 .vs-theme-dynamic .vs-head .vs-sub { margin-top: 1.2rem; }
 .vs-theme-dynamic .vs-hero-media { rotate: -3deg; border-radius: calc(var(--vs-card-radius) * 1.4); }
 .vs-theme-dynamic .vs-person-num { background: linear-gradient(90deg, var(--vs-primary), var(--vs-accent)); color: #fff; }
+
+/* Ajustements après vérification visuelle */
+.vs-menu nav a { white-space: nowrap; }
+.vs-theme-dynamic .vs-head .vs-eyebrow { display: flex; width: fit-content; }
+.vs-theme-artistic .vs-hero-deco span:nth-child(2) { left: auto; right: 3%; bottom: 6%; }
+@container vs (min-width: 700px) { .vs-people-magazine > li:first-child .vs-person-body { flex: none; } }
+.vs-hero.vs-l-poster.has-img .vs-h1 span:nth-child(even) { color: transparent; text-shadow: none; }
+.vs-hero.vs-l-poster .vs-h1 span:nth-child(even) { -webkit-text-stroke: max(2px, .025em) var(--vs-text); }
+.vs-hero.vs-l-poster.has-img .vs-h1 span:nth-child(even) { -webkit-text-stroke-color: #fff; }
+@container vs (max-width: 900px) { .vs-theme-artistic .vs-hero-deco span:nth-child(2), .vs-theme-artistic .vs-hero-deco span:nth-child(3) { display: none; } }
