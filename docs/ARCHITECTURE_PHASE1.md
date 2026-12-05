@@ -160,7 +160,7 @@ Exemples de champs `details` par type :
 
 ### 2.5 Statuts : séparer publication, vote et vente
 
-Aujourd'hui un seul statut pilote tout. Proposition :
+Aujourd'hui un seul statut pilote tout. **Décision validée par Dorcas (5/12/2026)** : la publication de l'événement et l'ouverture des votes sont distinctes ; un organisateur peut publier son site et lancer les votes plus tard.
 
 - **Statut de l'événement** (`contests.status`, inchangé : `draft → active → paused → closed → archived`) = visibilité du mini-site et cycle de vie global. `active` signifie « publié ».
 - **Statut de chaque session de vote** (`voting_sessions.status` : `scheduled`, `open`, `paused`, `closed`) = ouverture des votes, avec ses propres dates.
@@ -519,6 +519,6 @@ Chaque lot est livrable seul, testé, et sans effet visible pour les concours ex
 1. **Nom de la table** : garder `contests` en base (recommandé, §3.1) ou renommer en `events` ?
 2. **Plusieurs sessions de vote par événement dès la phase 2**, ou une seule session dans un premier temps (le modèle le permet, l'interface peut attendre) ?
 3. **Vidéos** : liens externes uniquement (recommandé) ou hébergement chez VOTALLY ?
-4. **Publication séparée de l'ouverture des votes** : confirmer que c'est souhaité (cela change le sens du bouton « Publier » pour les nouveaux événements).
+4. ~~Publication séparée de l'ouverture des votes~~ — **décidé (Dorcas, 5/12/2026) : oui.** Un organisateur peut publier son site et lancer les votes plus tard.
 5. **Commission par type** : votes 8 %, billets 5 % aujourd'hui. Faut-il des taux différents selon le type d'événement (ex. associatif) ? Le modèle peut le porter dans `event_types` si oui.
 6. **Création de types par l'administration** : interface d'administration pour créer un type (schéma de formulaire) dès la phase 2, ou types gérés par migration pour commencer ?
