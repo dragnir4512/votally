@@ -6,6 +6,7 @@ import CandidateCard from './CandidateCard';
 import Results from './Results';
 import ShareBar from './ShareBar';
 import VoteSheet from './VoteSheet';
+import TicketSheet from './TicketSheet';
 import { useLang } from './useLang';
 
 export type PublicSection = 'home' | 'candidates' | 'ranking' | 'rules' | 'about';
@@ -106,6 +107,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
               <div className="experience-hero-actions">
                 <a className="experience-primary-action" href={route('/candidats')}>{canVote ? 'Découvrir les candidats' : 'Voir les candidats'} <span>↗</span></a>
                 <a className="experience-secondary-action" href={route('/classement')}>Voir le classement</a>
+                <TicketSheet slug={contest.slug} lang={lang} />
               </div>
             </div>
             <aside className="experience-hero-panel">

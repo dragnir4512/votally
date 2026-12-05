@@ -15,6 +15,8 @@ import { webhooksRouter } from './routes/webhooks.js';
 import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
 import { mediaRouter } from './routes/media.js';
+import { ticketingRouter } from './routes/ticketing.js';
+import { creatorTicketingRouter } from './routes/creator-ticketing.js';
 
 const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHandler =>
   (req, res, next) => {
@@ -86,8 +88,14 @@ export function createApp() {
   app.use('/auth', limiter(20, 60_000, 'auth-global'), authRouter);
   app.use('/contests/:id/candidates/:cid/image', limiter(30, 60_000, 'contest-media-image'));
   app.use('/contests/:id/banner', limiter(30, 60_000, 'contest-media-banner'));
+  app.use('/contests/:contestId/tickets/check-in', limiter(120, 60_000, 'ticket-check-in'));
   app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
+  app.use('/contests', limiter(120, 60_000, 'contest-ticketing-global'), creatorTicketingRouter);
   app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
+  app.use('/public/contests/:slug/ticket-quote', limiter(30, 60_000, 'public-ticket-quotes'));
+  app.use('/public/contests/:slug/ticket-orders', limiter(20, 60_000, 'public-ticket-orders'));
+  app.use('/public/ticket-orders', limiter(60, 60_000, 'public-ticket-order-status'));
+  app.use('/public', limiter(300, 60_000, 'public-ticketing-global'), ticketingRouter);
   app.use('/me/kyc/documents', limiter(20, 60_000, 'kyc-documents'));
   app.use('/payouts/otp', limiter(3, 15 * 60_000, 'payouts-otp'));
   app.use('/payouts', limiter(20, 60_000, 'payouts'));
@@ -114,6 +122,24 @@ export function createApp() {
       if (!r) throw new HttpError(404, 'Paiement introuvable', 'not_found');
       mockProvider.setStatus(r.provider_reference, req.body?.status ?? 'succeeded');
       res.json(await handleProviderEvent(mockProvider, 'dev-' + randomUUID(), r.provider_reference, { dev: true }));
+    }));
+  }
+  if (!isProd) {
+    app.post('/dev/mock-pay/ticket-orders/:reference', ah(async (req, res) => {
+      const payment = (await q(
+        `SELECT p.provider_reference FROM ticket_payments p
+          JOIN ticket_orders o ON o.id = p.order_id
+         WHERE o.reference = $1 AND p.provider = 'mock'
+           AND p.provider_reference IS NOT NULL
+         ORDER BY p.initiated_at DESC LIMIT 1`,
+        [req.params.reference],
+      )).rows[0];
+      if (!payment) throw new HttpError(404, 'Paiement de billet introuvable', 'not_found');
+      const status = req.body?.status ?? 'succeeded';
+      mockProvider.setStatus(payment.provider_reference, status);
+      res.json(await handleProviderEvent(
+        mockProvider, 'dev-ticket-' + randomUUID(), payment.provider_reference, { dev: true },
+      ));
     }));
   }
   app.use((_req, _res, next) => next(new HttpError(404, 'Route introuvable', 'not_found')));

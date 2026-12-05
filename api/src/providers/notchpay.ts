@@ -81,8 +81,11 @@ export const notchPayProvider: PaymentProvider = {
     return Math.ceil((subtotalXaf * config.FEE_RATE_BPS) / 10_000);
   },
 
-  async initiate({ reference, amountXaf, email, phone, method }) {
-    if (!email?.trim()) throw new Error('Une adresse e-mail est obligatoire pour Notch Pay.');
+  async initiate({ reference, amountXaf, email, phone, name, method }) {
+    const customerEmail = email?.trim() || undefined;
+    if (!customerEmail && !phone) {
+      throw new Error('Un numéro de téléphone ou une adresse e-mail est requis pour Notch Pay.');
+    }
     if (!Number.isSafeInteger(amountXaf) || amountXaf < 1) throw new Error('Montant invalide pour Notch Pay.');
 
     const callbackUrl = new URL(config.NOTCHPAY_CALLBACK_URL!);
@@ -91,13 +94,17 @@ export const notchPayProvider: PaymentProvider = {
     const payload = {
       amount: amountXaf,
       currency: 'XAF',
-      customer: { email: email.trim(), ...(phone ? { phone } : {}) },
+      customer: {
+        ...(customerEmail ? { email: customerEmail } : {}),
+        ...(phone ? { phone } : {}),
+        ...(name ? { name } : {}),
+      },
       reference,
       locked_currency: 'XAF',
       locked_country: 'CM',
       locked_channel: method === 'mtn_momo' ? 'cm.mtn' : 'cm.orange',
       callback: callbackUrl.toString(),
-      description: `Paiement des votes VOTALLY - ${reference}`,
+      description: `Paiement VOTALLY - ${reference}`,
     };
 
     let response: Response;

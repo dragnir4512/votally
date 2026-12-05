@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/client';
-import { distribute, formatXaf, uuid, validPhone } from '../lib/format';
+import { distribute, formatXaf, inferCameroonPaymentMethod, uuid, validPhone } from '../lib/format';
 import type { T } from '../lib/i18n';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
 import ShareBar from './ShareBar';
@@ -94,7 +94,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
     body: {
       method,
       phone: needsPhone ? phone : undefined,
-      email: email.trim(),
+      email: email.trim() || undefined,
       packId: pack?.id,
       choices,
       locale: lang,
@@ -213,14 +213,13 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               </>
             )}{mode === 'paid' && (
   <label className="field">
-    <span>{lang === 'fr' ? 'Adresse e-mail' : 'Email address'}</span>
+    <span>{lang === 'fr' ? 'Adresse e-mail (facultatif)' : 'Email address (optional)'}</span>
     <input
       type="email"
       autoComplete="email"
       value={email}
       placeholder="exemple@email.com"
       onChange={(e) => setEmail(e.target.value)}
-      required
     />
   </label>
 )}
@@ -232,8 +231,9 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               <label className="field"><span>{t('phone')}</span>
                 <div className="phone"><span className="prefix">+237</span>
                   <input type="tel" inputMode="tel" autoComplete="tel-national" value={phone} placeholder={t('phoneHelp')}
-                    onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, ''))} aria-invalid={phone !== '' && !phoneOk} /></div>
+                    onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected) setMethod(detected); }} aria-invalid={phone !== '' && !phoneOk} /></div>
                 {phone !== '' && !phoneOk && <small className="error">{t('invalidPhone')}</small>}
+                {inferCameroonPaymentMethod(phone) && <small className="muted">{lang === 'fr' ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Tu peux modifier le choix si ton numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if your number was ported.`}</small>}
               </label>
             )}
 
