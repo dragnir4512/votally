@@ -524,3 +524,5 @@ Chaque lot est livrable seul, testé, et sans effet visible pour les concours ex
 4. **Publication et ouverture des votes séparées** : un organisateur peut publier son site et lancer les votes plus tard (§2.5).
 5. **Commission** : mêmes taux pour tous les types d'événements, soit 8 % sur les votes et 5 % sur les billets. Aucun taux par type dans `event_types` pour l'instant.
 6. **Nouveaux types d'événements** : ajoutés par migration par l'équipe technique pour commencer. Une interface d'administration viendra plus tard.
+
+> **Mise à jour phase 3 (5/12/2026)** : le mini-site par sections est livré sous le numéro **027** (et non 030). Détail : `docs/MINI_SITES.md`.

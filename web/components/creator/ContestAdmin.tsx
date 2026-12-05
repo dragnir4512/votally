@@ -156,6 +156,7 @@ export default function ContestAdmin({ id }: { id: string }) {
           {TABS.filter((item) => item.key !== 'team' || role !== 'viewer').map((item) => <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)} aria-current={tab === item.key ? 'page' : undefined}>
             <span className="contest-tab-icon">{item.icon}</span><span className="contest-tab-copy"><strong>{item.label}</strong><small>{item.hint}</small></span><span className="contest-tab-arrow">›</span>
           </button>)}
+          {role !== 'viewer' && <Link href={`/espace/${contest.id}/site`} className="contest-site-link"><span aria-hidden>✦</span><span><b>Mini-site</b><small>Design, sections et publication</small></span><span aria-hidden>↗</span></Link>}
           <div className="contest-sidebar-foot"><span className="contest-sidebar-dot" /> Espace sécurisé</div>
         </nav>
         <main className="contest-content">

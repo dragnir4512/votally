@@ -6,6 +6,7 @@ import { q, withTx } from '../db.js';
 import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
+import { publicSitePayload } from '../website/service.js';
 import { initiateProviderPayment } from '../payments/payment.service.js';
 import {
   assertChoiceRules, assertEligible, assertKindAllowed, assertSessionOpen, assertVoterLimit, listSessions, priceFor,
@@ -26,8 +27,8 @@ async function loadPublicContest(req: Request, slug: string) {
 }
 
 // ---------- Page du concours ----------
-publicRouter.get('/contests/:slug', ah(async (req, res) => {
-  const c = await loadPublicContest(req, req.params.slug as string);
+/** Données publiques d'un événement (aussi utilisées par l'aperçu du mini-site, même pour un brouillon). */
+export async function publicContestPayload(c: any) {
   const [cands, sessions, categories] = await Promise.all([
     q(`SELECT id, number, name, description, image_key, kind, kind_label, category_id, profile
          FROM candidates WHERE contest_id = $1 AND is_active ORDER BY sort_order, number`, [c.id]),
@@ -38,7 +39,7 @@ publicRouter.get('/contests/:slug', ah(async (req, res) => {
   const primary = sessions.find((x) => x.is_primary) ?? null;
   const packs = await q('SELECT id, label, votes_count, price_xaf, voting_session_id FROM vote_packs WHERE contest_id = $1 AND is_active ORDER BY votes_count', [c.id]);
   const rules = primary ?? c;
-  res.json({
+  return {
     contest: toCamel({ id: c.id, name: c.name, slug: c.slug, description: c.description, rules: c.rules, organizer_name: c.organizer_name,
       status: c.status, vote_type: rules.vote_type, vote_price_xaf: rules.vote_price_xaf, currency: c.currency, starts_at: rules.starts_at, ends_at: rules.ends_at,
       max_choices_per_vote: rules.max_choices_per_vote, free_votes_per_period: rules.free_votes_per_period, free_vote_period_hours: rules.free_vote_period_hours,
@@ -48,7 +49,27 @@ publicRouter.get('/contests/:slug', ah(async (req, res) => {
     packs: packs.rows.filter((x) => !primary || x.voting_session_id === primary.id).map((x) => toCamel(x)),
     votingSessions: sessions.map((x) => ({ ...publicSession(c, x), packs: packs.rows.filter((p) => p.voting_session_id === x.id).map((p) => toCamel(p)) })),
     categories: categories.rows.map((x) => toCamel(x)),
-  });
+  };
+}
+
+publicRouter.get('/contests/:slug', ah(async (req, res) => {
+  const c = await loadPublicContest(req, req.params.slug as string);
+  res.json(await publicContestPayload(c));
+}));
+
+// Mini-site publié (null si l'organisateur n'a pas encore publié de design : la page historique s'affiche)
+publicRouter.get('/contests/:slug/site', ah(async (req, res) => {
+  const c = await loadPublicContest(req, req.params.slug as string);
+  res.json(await publicSitePayload(c.id, 'published'));
+}));
+
+// Domaine personnalisé vérifié -> adresse de l'événement (utilisé par le middleware du site)
+publicRouter.get('/domains/:host', ah(async (req, res) => {
+  const host = String(req.params.host).toLowerCase();
+  const r = await q(`SELECT c.slug FROM event_websites w JOIN contests c ON c.id = w.contest_id
+                      WHERE w.custom_domain = $1 AND w.domain_verified_at IS NOT NULL AND c.status IN ('active','paused','closed')`, [host]);
+  if (!r.rows[0]) throw new HttpError(404, 'Domaine inconnu', 'not_found');
+  res.set('Cache-Control', 'public, max-age=300').json({ slug: r.rows[0].slug });
 }));
 
 // Classement global + répartition par catégorie, selon les réglages de la session (?session=<id>, principale par défaut)
