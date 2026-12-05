@@ -146,30 +146,44 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
   }, WAIT_MS + 60_000);
 
   /**
-   * Retraits : la documentation indique « Clé live seulement ». Ce test constate le comportement réel de la
-   * sandbox sans rien supposer : soit un refus net (aucun retrait créé, traité comme un échec définitif,
-   * jamais comme une issue incertaine), soit un retrait sandbox cohérent que l'on relit par GET /payouts/{id}.
-   * Le résultat est écrit dans le journal de la CI.
+   * Retraits : la documentation indique « Clé live seulement », mais la sandbox accepte les retraits
+   * (constaté en CI le 5/12/2026). Pour chaque numéro de test « retrait » officiel, on crée un retrait,
+   * on vérifie l'idempotence réelle (même clé = même retrait), puis on suit le retrait par GET /payouts/{id}
+   * jusqu'à son issue, qui doit correspondre à l'issue annoncée par Mercy Pay pour ce numéro.
+   * Les commissions réellement appliquées sont écrites dans le journal de la CI.
    */
-  it('retrait sandbox : refus net (clé live seulement) ou retrait cohérent et relu', async () => {
+  it('retraits sandbox : création idempotente, suivi jusqu\'à l\'issue annoncée, commission observée', async () => {
     const { mercyPayProvider } = await import('../src/providers/mercypay');
-    const n = numbers.find((x) => x.applies_to === 'payout' && (x.provider === 'MTN_MOMO_CMR' || x.provider === 'ORANGE_CMR'))
-      ?? numbers.find((x) => x.provider === 'MTN_MOMO_CMR');
-    expect(n, 'aucun numéro de test sandbox pour le Cameroun').toBeDefined();
-    const reference = crypto.randomUUID();
-    const r = await mercyPayProvider.disburse({ reference, amountXaf: 500, netXaf: 490, method: n!.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo',
-      phone: n!.phone, name: 'SANDBOX VOTALLY' });
-    console.info('[sandbox retrait]', JSON.stringify({ outcome: n!.outcome, applies_to: n!.applies_to, ...r }));
-    if (r.status === 'failed' && !r.providerReference) {
-      expect(r.reason).toBeTruthy();                       // refus à la création : rien n'a été créé
-      return;
+    const payoutNumbers = numbers.filter((x) => x.applies_to === 'payout' && (x.provider === 'MTN_MOMO_CMR' || x.provider === 'ORANGE_CMR'));
+    console.info('[sandbox retrait] numéros de test', JSON.stringify(payoutNumbers.map((n) => ({ provider: n.provider, outcome: n.outcome }))));
+    expect(payoutNumbers.length, 'aucun numéro de test « retrait » pour le Cameroun').toBeGreaterThan(0);
+    const expected: Record<string, string[]> = { succeeded: ['succeeded'], paid: ['succeeded'], failed: ['failed'], pending: ['processing'] };
+
+    for (const n of payoutNumbers) {
+      const reference = crypto.randomUUID();
+      const input = { reference, amountXaf: 1000, netXaf: 980, method: (n.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo') as 'mtn_momo' | 'orange_money', phone: n.phone, name: 'SANDBOX VOTALLY' };
+      const r = await mercyPayProvider.disburse(input);
+      console.info('[sandbox retrait] création', n.provider, n.outcome, JSON.stringify(r));
+      expect(r.providerReference).toMatch(/^po_/);
+      expect((await mercyPayProvider.disburse(input)).providerReference).toBe(r.providerReference);     // idempotence réelle
+      let v = await mercyPayProvider.verifyPayout(reference, { providerReference: r.providerReference, amountXaf: 1000 });
+      const deadline = Date.now() + 45_000;
+      while (v.status === 'processing' && !['pending'].includes(n.outcome) && Date.now() < deadline) {
+        await new Promise((res) => setTimeout(res, 3000));
+        v = await mercyPayProvider.verifyPayout(reference, { providerReference: r.providerReference, amountXaf: 1000 });
+      }
+      console.info('[sandbox retrait] issue', n.provider, n.outcome, JSON.stringify(v));
+      if (expected[n.outcome]) expect(expected[n.outcome]).toContain(v.status);
     }
-    expect(r.providerReference).toMatch(/^po_/);
-    const again = await mercyPayProvider.disburse({ reference, amountXaf: 500, netXaf: 490, method: n!.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo',
-      phone: n!.phone, name: 'SANDBOX VOTALLY' });
-    expect(again.providerReference).toBe(r.providerReference);          // idempotence réelle
-    const v = await mercyPayProvider.verifyPayout(reference, { providerReference: r.providerReference, amountXaf: 500 });
-    expect(v.status).not.toBe('unknown');
-    console.info('[sandbox retrait relu]', JSON.stringify(v));
-  }, 60_000);
+
+    // Commission réellement appliquée selon le montant (la documentation annonce 2 %, sans préciser l'arrondi).
+    const probe = payoutNumbers.find((n) => n.outcome === 'failed') ?? payoutNumbers[0]!;
+    const fees: Record<number, unknown> = {};
+    for (const amountXaf of [100, 500, 1000, 1250, 4000, 5000, 5025, 10_000, 100_000]) {
+      const r = await mercyPayProvider.disburse({ reference: crypto.randomUUID(), amountXaf, netXaf: amountXaf, method: probe.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo',
+        phone: probe.phone, name: 'SANDBOX VOTALLY' });
+      fees[amountXaf] = r.status === 'failed' && !r.providerReference ? `refus : ${r.reason}` : { fee: r.providerFeeXaf, net: r.providerNetXaf, estimate: mercyPayProvider.estimatePayoutFee(amountXaf) };
+    }
+    console.info('[sandbox retrait] commissions', JSON.stringify(fees));
+  }, 300_000);
 });
