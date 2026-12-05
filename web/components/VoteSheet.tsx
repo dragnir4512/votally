@@ -213,7 +213,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               </>
             )}{mode === 'paid' && (
   <label className="field">
-    <span>{lang === 'fr' ? 'Adresse e-mail (facultatif)' : 'Email address (optional)'}</span>
+    <span>{lang === 'fr' ? 'Adresse e-mail' : 'Email address'}</span>
     <input
       type="email"
       autoComplete="email"

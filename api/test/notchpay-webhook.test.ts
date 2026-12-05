@@ -1,6 +1,6 @@
 
 import { createHmac } from 'node:crypto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { notchPayProvider } from '../src/providers/notchpay';
 
@@ -152,6 +152,10 @@ describe('Notch Pay — vérification serveur du paiement', () => {
 
 
 describe('Notch Pay — initialisation du checkout hébergé', () => {
+  // Ces tests simulent fetch : ils ne doivent pas dépendre du .env local du développeur (absent en CI).
+  const originalCallbackUrl = config.NOTCHPAY_CALLBACK_URL;
+  beforeAll(() => { config.NOTCHPAY_CALLBACK_URL ??= 'https://votally.test/paiement/retour'; });
+  afterAll(() => { config.NOTCHPAY_CALLBACK_URL = originalCallbackUrl; });
   afterEach(() => vi.unstubAllGlobals());
 
   it('envoie le montant XAF, le canal demandé et conserve la référence VOTALLY', async () => {

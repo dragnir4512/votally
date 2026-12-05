@@ -90,12 +90,13 @@ describe('VoteSheet — vote payant', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     sheet(contest());
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '677000111' } });
+    fireEvent.change(screen.getByPlaceholderText('exemple@email.com'), { target: { value: 'votant@example.com' } });   // e-mail exigé avant paiement
     const pay = await screen.findByRole('button', { name: /Payer 103 FCFA/ });          // le total vient du devis serveur (jamais calculé ici)
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
     fireEvent.click(pay);
     await screen.findByText('Valide le paiement sur ton téléphone');
     const order = calls.find((c) => c.url.endsWith('/orders') && c.body?.method)!;
-    expect(order.body).toMatchObject({ method: 'mtn_momo', phone: '677000111', choices: [{ candidateId: 'a', quantity: 1 }] });
+    expect(order.body).toMatchObject({ method: 'mtn_momo', phone: '677000111', email: 'votant@example.com', choices: [{ candidateId: 'a', quantity: 1 }] });
     expect(order.body.total).toBeUndefined();                                              // aucun montant envoyé par le navigateur
     expect(String((order.headers as any)['Idempotency-Key']).length).toBeGreaterThan(20);
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });                  // 1er suivi : encore en attente
@@ -123,6 +124,7 @@ describe('VoteSheet — vote payant', () => {
     sheet(contest());
     fireEvent.click(screen.getByRole('button', { name: /10 votes/ }));                  // pack de 10 votes à 900 FCFA
     fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '690000000' } });
+    fireEvent.change(screen.getByPlaceholderText('exemple@email.com'), { target: { value: 'votant@example.com' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
     expect(calls.filter((c) => c.url.endsWith('/quote')).at(-1)!.body).toMatchObject({ packId: 'p10', method: 'orange_money' });
     const pay = await screen.findByRole('button', { name: /Payer \d.*923 FCFA|Payer .*923/ });
