@@ -34,6 +34,8 @@ const contestShape = {
   rules: z.string().max(20000).nullish(),
   organizerName: z.string().max(120).nullish(),
   category: z.string().max(80).nullish(),
+  categoryCode: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/).nullish(),
+  eventType: z.string().regex(/^[a-z][a-z0-9_]{2,39}$/),
   voteType: z.enum(['free', 'paid', 'mixed']),
   votePriceXaf: z.number().int().min(0),
   startsAt: z.coerce.date().nullish(),
@@ -62,6 +64,7 @@ const contestShape = {
 // Création : les valeurs par défaut s'appliquent ici seulement.
 const contestFields = z.object({
   ...contestShape,
+  eventType: contestShape.eventType.default('contest'),
   voteType: contestShape.voteType.default('free'),
   votePriceXaf: contestShape.votePriceXaf.default(0),
   visibility: contestShape.visibility.default('public'),
@@ -101,7 +104,7 @@ const contestPatch = z.object(contestShape).partial().superRefine((b, ctx) => {
 
 
 const COLUMNS: Record<string, string> = {
-  name: 'name', description: 'description', rules: 'rules', organizerName: 'organizer_name', category: 'category',
+  name: 'name', description: 'description', rules: 'rules', organizerName: 'organizer_name', category: 'category', categoryCode: 'category_code', eventType: 'event_type',
   voteType: 'vote_type', votePriceXaf: 'vote_price_xaf', startsAt: 'starts_at', endsAt: 'ends_at', visibility: 'visibility',
   resultsDisplay: 'results_display', maxChoicesPerVote: 'max_choices_per_vote', freeVotesPerPeriod: 'free_votes_per_period',
   freeVotePeriodHours: 'free_vote_period_hours', defaultLocale: 'default_locale', theme: 'theme', siteContent: 'site_content', slug: 'slug',
@@ -121,11 +124,11 @@ contestsRouter.post('/', ah(async (req, res) => {
       const contest = await withTx(req.user!.id, async (c) => (await c.query(
         `INSERT INTO contests (owner_id, name, slug, description, rules, organizer_name, category, vote_type, vote_price_xaf,
            starts_at, ends_at, visibility, access_password_hash, results_display, max_choices_per_vote,
-           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content, event_type, category_code)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
         [req.user!.id, b.name, slug, b.description ?? null, b.rules ?? null, b.organizerName ?? null, b.category ?? null, b.voteType,
          b.votePriceXaf, b.startsAt ?? null, b.endsAt ?? null, b.visibility, pwHash, b.resultsDisplay, b.maxChoicesPerVote,
-         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent)])).rows[0]);
+         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent), b.eventType, b.categoryCode ?? null])).rows[0]);
       return res.status(201).json({ contest: publicContest(contest), url: `https://${contest.slug}.votally.com` });
     } catch (e: any) {
       const taken = e.code === '23505' && e.constraint?.includes('slug');
@@ -137,20 +140,46 @@ contestsRouter.post('/', ah(async (req, res) => {
   throw new HttpError(409, 'Impossible de générer un slug unique, précise-en un', 'slug_taken');
 }));
 
+// Tableau de bord organisateur (phase 6) : tous mes événements avec type, statut, dates, participants, votes,
+// meneur du classement, billetterie et mini-site. Les recettes (séparées votes / billets) ne sont
+// renvoyées que pour les événements dont je suis propriétaire.
 contestsRouter.get('/', ah(async (req, res) => {
   const r = await q(
-    `SELECT c.*, m.role AS my_role,
+    `SELECT c.*, m.role AS my_role, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary,
+            et.default_modules AS event_type_default_modules, et.allowed_modules AS event_type_allowed_modules,
+            pc.label AS category_label,
             (SELECT count(*) FROM candidates WHERE contest_id = c.id AND is_active) AS candidates_count,
-            (SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id) AS total_votes
+            (SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id) AS total_votes,
+            (SELECT json_build_object('name', cr.name, 'number', cr.number, 'validVotes', cr.valid_votes)
+               FROM contest_results cr WHERE cr.contest_id = c.id AND cr.valid_votes > 0 ORDER BY cr.rank, cr.number LIMIT 1) AS leader,
+            (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id
+              WHERE o.contest_id = c.id AND o.status = 'confirmed')::int AS tickets_sold,
+            w.published_version IS NOT NULL AS site_published,
+            CASE WHEN m.role = 'owner' THEN
+              (SELECT COALESCE(sum(creator_net_xaf), 0) FROM vote_orders WHERE contest_id = c.id AND kind = 'paid' AND status = 'confirmed') END AS vote_revenue_xaf,
+            CASE WHEN m.role = 'owner' THEN
+              (SELECT COALESCE(sum(creator_net_xaf), 0) FROM ticket_orders WHERE contest_id = c.id AND status = 'confirmed') END AS ticket_revenue_xaf
        FROM contests c JOIN contest_members m ON m.contest_id = c.id AND m.user_id = $1 AND m.status = 'active'
+       JOIN event_types et ON et.code = c.event_type
+       LEFT JOIN platform_categories pc ON pc.code = c.category_code
+       LEFT JOIN event_websites w ON w.contest_id = c.id
       ORDER BY c.created_at DESC LIMIT 200`, [req.user!.id]);
-  res.json({ contests: r.rows.map(publicContest) });
+  res.json({ contests: r.rows.map((x) => {
+    const out = publicContest(x) as Record<string, unknown>;
+    for (const k of ['totalVotes', 'candidatesCount', 'voteRevenueXaf', 'ticketRevenueXaf']) if (out[k] != null) out[k] = Number(out[k]);
+    return out;
+  }) });
 }));
 
 contestsRouter.get('/:id', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   const role = await needRole(req, id, ['owner', 'manager', 'viewer']);
-  const c = (await q('SELECT * FROM contests WHERE id = $1', [id])).rows[0];
+  const c = (await q(
+    `SELECT c.*, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary, et.default_modules AS event_type_default_modules,
+            et.allowed_modules AS event_type_allowed_modules, pc.label AS category_label, w.published_version IS NOT NULL AS site_published,
+            w.published_at AS site_published_at, w.draft_version AS site_draft_version
+       FROM contests c JOIN event_types et ON et.code = c.event_type LEFT JOIN platform_categories pc ON pc.code = c.category_code
+       LEFT JOIN event_websites w ON w.contest_id = c.id WHERE c.id = $1`, [id])).rows[0];
   res.json({ contest: publicContest(c), myRole: role });
 }));
 
@@ -158,7 +187,7 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   const role = await needRole(req, id, ['owner', 'manager']);
   const b = contestPatch.parse(req.body) as Record<string, any>;
-  const current = (await q(`SELECT slug, visibility, access_password_hash, starts_at, ends_at, vote_type,
+  const current = (await q(`SELECT slug, visibility, access_password_hash, starts_at, ends_at, vote_type, event_type,
       vote_price_xaf, max_choices_per_vote, free_votes_per_period, free_vote_period_hours, results_display
     FROM contests WHERE id = $1`, [id])).rows[0];
   if (!current) throw new HttpError(404, 'Concours introuvable', 'not_found');
@@ -167,6 +196,7 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
       a != null && b != null && new Date(a as any).getTime() === new Date(b as any).getTime();
     const restrictedChange =
       b.slug !== undefined && String(b.slug).toLowerCase() !== String(current.slug).toLowerCase() ||
+      b.eventType !== undefined && b.eventType !== current.event_type ||
       b.voteType !== undefined && b.voteType !== current.vote_type ||
       b.votePriceXaf !== undefined && b.votePriceXaf !== Number(current.vote_price_xaf) ||
       b.maxChoicesPerVote !== undefined && b.maxChoicesPerVote !== Number(current.max_choices_per_vote) ||
@@ -428,6 +458,46 @@ contestsRouter.get('/:id/dashboard', ah(async (req, res) => {
     Object.assign(dash, toCamel(f), toCamel(bal));
   }
   res.json({ dashboard: dash });
+}));
+
+// Statistiques de l'événement (phase 6) : uniquement des volumes, jamais de montants (ceux-ci sont dans « Paiements »).
+// Votes et billets sont présentés séparément.
+contestsRouter.get('/:id/stats', ah(async (req, res) => {
+  const id = uuidParam(req, 'id');
+  await needRole(req, id, ['owner', 'manager', 'viewer']);
+  const days = z.coerce.number().int().min(7).max(90).default(30).parse(req.query.days ?? 30);
+  const [votes, tickets, byType, byCategory, totals] = await Promise.all([
+    q(`SELECT to_char(d, 'YYYY-MM-DD') AS day,
+              COALESCE(sum(v.quantity) FILTER (WHERE o.kind = 'paid'), 0)::int AS paid,
+              COALESCE(sum(v.quantity) FILTER (WHERE o.kind = 'free'), 0)::int AS free
+         FROM generate_series((now() AT TIME ZONE 'Africa/Douala')::date - ($2::int - 1), (now() AT TIME ZONE 'Africa/Douala')::date, interval '1 day') d
+         LEFT JOIN votes v ON v.contest_id = $1 AND v.is_valid AND (v.created_at AT TIME ZONE 'Africa/Douala')::date = d::date
+         LEFT JOIN vote_orders o ON o.id = v.order_id
+        GROUP BY d ORDER BY d`, [id, days]),
+    q(`SELECT to_char(d, 'YYYY-MM-DD') AS day, count(t.id)::int AS sold
+         FROM generate_series((now() AT TIME ZONE 'Africa/Douala')::date - ($2::int - 1), (now() AT TIME ZONE 'Africa/Douala')::date, interval '1 day') d
+         LEFT JOIN ticket_orders o ON o.contest_id = $1 AND o.status = 'confirmed' AND (o.confirmed_at AT TIME ZONE 'Africa/Douala')::date = d::date
+         LEFT JOIN tickets t ON t.order_id = o.id
+        GROUP BY d ORDER BY d`, [id, days]),
+    q(`SELECT tt.id, tt.name, tt.capacity, tt.is_active,
+              (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE t.ticket_type_id = tt.id AND o.status = 'confirmed')::int AS sold,
+              (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE t.ticket_type_id = tt.id AND o.status = 'confirmed' AND t.status = 'checked_in')::int AS checked_in
+         FROM ticket_types tt WHERE tt.contest_id = $1 ORDER BY tt.created_at`, [id]),
+    q(`SELECT ec.id, ec.name, COALESCE(sum(cvc.valid_votes), 0)::bigint AS valid_votes, count(DISTINCT ca.id)::int AS participants
+         FROM event_categories ec LEFT JOIN candidates ca ON ca.category_id = ec.id AND ca.is_active
+         LEFT JOIN candidate_vote_counts cvc ON cvc.candidate_id = ca.id
+        WHERE ec.contest_id = $1 AND ec.is_active GROUP BY ec.id ORDER BY ec.sort_order, ec.name`, [id]),
+    q(`SELECT (SELECT count(*) FROM vote_orders WHERE contest_id = $1 AND status = 'confirmed' AND kind = 'paid')::int AS paid_orders,
+              (SELECT count(*) FROM vote_orders WHERE contest_id = $1 AND status = 'confirmed' AND kind = 'free')::int AS free_orders,
+              (SELECT count(*) FROM vote_orders WHERE contest_id = $1 AND status IN ('failed','expired'))::int AS failed_orders,
+              (SELECT count(DISTINCT voter_phone_hash) FROM vote_orders WHERE contest_id = $1 AND status = 'confirmed')::int AS unique_voters,
+              (SELECT count(*) FROM ticket_orders WHERE contest_id = $1 AND status = 'confirmed')::int AS ticket_orders,
+              (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE o.contest_id = $1 AND o.status = 'confirmed' AND t.status = 'checked_in')::int AS checked_in`, [id]),
+  ]);
+  res.json({ stats: {
+    days, votesByDay: votes.rows, ticketsByDay: tickets.rows, ticketTypes: byType.rows.map((x) => toCamel(x)),
+    categories: byCategory.rows.map((x) => ({ ...toCamel(x), validVotes: Number(x.valid_votes) })), totals: toCamel(totals.rows[0]),
+  } });
 }));
 
 contestsRouter.get('/:id/results', ah(async (req, res) => {

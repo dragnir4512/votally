@@ -4,6 +4,7 @@ import { ah, HttpError } from '../http.js';
 import { q, withTx } from '../db.js';
 import { getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, type PaymentProvider } from '../providers.js';
 import { transactionTypeOf, verifyProviderPayment } from '../payments/payment.service.js';
+import { reconcilePayout } from '../payouts.js';
 
 export const webhooksRouter = Router();
 
@@ -189,6 +190,48 @@ export async function handleProviderEvent(
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Événement de retrait. Le contenu du webhook ne décide jamais : il désigne le retrait, dont l'état est
+ * relu chez l'agrégateur (GET /payouts/{id}) avant toute écriture. Rejouer l'événement ne change rien.
+ */
+export async function handlePayoutEvent(provider: PaymentProvider, eventId: string, payoutReference: string, payload: unknown, merchantPayoutId?: string) {
+  await q(`INSERT INTO webhook_events (provider, event_id, signature_valid, payload) VALUES ($1, $2, true, $3)
+           ON CONFLICT (provider, event_id) DO NOTHING`, [provider.name, eventId, payload]);
+  const claim = await q(
+    `UPDATE webhook_events SET processing_started_at = now(), processing_error = NULL
+      WHERE provider = $1 AND event_id = $2 AND processed_at IS NULL
+        AND (processing_started_at IS NULL OR processing_started_at < now() - interval '2 minutes')
+      RETURNING id`, [provider.name, eventId]);
+  const rowId = claim.rows[0]?.id;
+  if (!rowId) return { received: true, duplicate: true as const };
+
+  try {
+    // Rattachement : par la référence de l'agrégateur, sinon par notre identifiant (création à l'issue incertaine).
+    let payout = (await q(`SELECT id FROM payouts WHERE provider = $1 AND provider_reference = $2`, [provider.name, payoutReference])).rows[0];
+    if (!payout && merchantPayoutId && UUID_RE.test(merchantPayoutId)) {
+      payout = (await q(`SELECT id FROM payouts WHERE id = $1 AND provider = $2 AND provider_reference IS NULL`, [merchantPayoutId, provider.name])).rows[0];
+    }
+    let result: Record<string, unknown>;
+    if (!payout) {
+      // Retrait inconnu de VOTALLY (ex. créé depuis le tableau de bord Mercy Pay) : journalisé, sans effet.
+      console.warn('[webhook] retrait inconnu de VOTALLY, ignoré', provider.name, payoutReference);
+      result = { received: true, ignored: true, reason: 'unknown_payout' };
+    } else {
+      // Rattache la référence si elle manquait, puis relit l'état chez l'agrégateur.
+      await q(`UPDATE payouts SET provider_reference = $2 WHERE id = $1 AND provider_reference IS NULL`, [payout.id, payoutReference]);
+      result = { received: true, payoutStatus: await reconcilePayout(payout.id, provider) };
+    }
+    await q(`UPDATE webhook_events SET processed_at = now(), processing_started_at = NULL, processing_error = NULL WHERE id = $1`, [rowId]);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await q(`UPDATE webhook_events SET processing_started_at = NULL, processing_error = $2 WHERE id = $1`, [rowId, message.slice(0, 500)]);
+    throw error;
+  }
+}
+
 /** Webhook d'agrégateur. Corps brut pour vérifier la signature. */
 webhooksRouter.post(
   '/payments/:provider',
@@ -222,7 +265,12 @@ webhooksRouter.post(
       throw new HttpError(400, error instanceof Error ? error.message : 'Webhook invalide', 'bad_webhook');
     }
 
-    // Événement authentique sans effet sur un encaissement (ex. payout.paid) : journalisé, puis ignoré.
+    // Retrait (payout.paid / payout.failed / payout.canceled) : anti-rejeu, puis relecture chez l'agrégateur.
+    if (event.payoutReference) {
+      return res.json(await handlePayoutEvent(provider, event.eventId, event.payoutReference, payload, event.merchantPayoutId));
+    }
+
+    // Événement authentique sans effet (type non suivi) : journalisé, puis ignoré.
     if (!event.providerReference) {
       await q(
         `INSERT INTO webhook_events (provider, event_id, signature_valid, payload, processed_at)

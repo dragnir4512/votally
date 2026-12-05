@@ -114,6 +114,7 @@ describe('AdminPanel', () => {
 
   it('validation d\'un dossier KYC : la confirmation du nom est obligatoire', async () => {
     routes = {
+      'GET /admin/me': () => ({ json: { staffRole: 'super_admin', permissions: ['overview.read','users.read','users.manage','staff.manage','events.read','events.moderate','catalog.manage','finance.read','finance.manage','kyc.review','fraud.review','disputes.read','disputes.manage','settings.read','settings.manage'] } }),
       'GET /admin/overview': () => ({ json: { overview: { pendingKyc: 1, refundsDue: 0, openFraudFlags: 0, payoutsInFlight: 0, payoutsFailed7d: 0, unprocessedWebhooks: 0, activeContests: 2, ledgerImbalanceXaf: 0 } } }),
       'GET /admin/kyc?status=pending': () => ({ json: { items: [{ id: 'k1', legalName: 'Mikey Test', type: 'individual', fullName: 'Mikey', submittedAt: '2026-10-28T10:00:00Z' }] } }),
       'GET /admin/kyc/k1': () => ({ json: { kyc: { id: 'k1', legalName: 'Mikey Test', status: 'pending', payoutMethod: 'mtn_momo', payoutPhone: '+237677123456', payoutAccountName: 'MIKEY TEST' }, documents: [{ label: 'Carte nationale d\'identité', key: 'abc.png' }] } }),
@@ -134,7 +135,7 @@ describe('AdminPanel', () => {
   });
 
   it('alerte visible si le grand livre est déséquilibré', async () => {
-    routes = { 'GET /admin/overview': () => ({ json: { overview: { pendingKyc: 0, refundsDue: 0, openFraudFlags: 0, payoutsInFlight: 0, payoutsFailed7d: 0, unprocessedWebhooks: 0, activeContests: 0, ledgerImbalanceXaf: 250 } } }) };
+    routes = { 'GET /admin/me': () => ({ json: { staffRole: 'finance', permissions: ['overview.read', 'finance.read'] } }), 'GET /admin/overview': () => ({ json: { overview: { pendingKyc: 0, refundsDue: 0, openFraudFlags: 0, payoutsInFlight: 0, payoutsFailed7d: 0, unprocessedWebhooks: 0, activeContests: 0, ledgerImbalanceXaf: 250 } } }) };
     renderAs('admin');
     await screen.findByText(/Grand livre déséquilibré/);
   });

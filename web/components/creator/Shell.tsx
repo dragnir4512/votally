@@ -15,6 +15,7 @@ function Header() {
   };
   const links = [
     { href: '/espace', label: 'Tableau de bord', short: 'Accueil' },
+    { href: '/espace/finances', label: 'Finances', short: 'Finances' },
     { href: '/espace/compte', label: 'Mon compte', short: 'Compte' },
     { href: '/espace/securite', label: 'Sécurité', short: 'Sécurité' },
   ];

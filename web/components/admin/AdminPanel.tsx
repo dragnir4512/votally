@@ -3,9 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
 import { dateTime, xaf } from '../../lib/creator';
 import { useMe } from '../../lib/session';
+import { Categories, Commissions, Disputes, Events, EventTypes, Moderation, Organizers, Settings, Transactions, Users, Websites, type Can } from './modules';
 
-type Tab = 'overview' | 'kyc' | 'refunds' | 'contests' | 'fraud' | 'payouts';
-const TABS: [Tab, string][] = [['overview', 'Vue d\'ensemble'], ['kyc', 'Identités'], ['refunds', 'Remboursements'], ['contests', 'Concours'], ['fraud', 'Fraude'], ['payouts', 'Retraits']];
 
 function useList<T>(path: string) {
   const [items, setItems] = useState<T[] | null>(null);
@@ -87,27 +86,6 @@ function Refunds() {
   );
 }
 
-function Contests() {
-  const [term, setTerm] = useState(''); const { items, load } = useList<any>(`/admin/contests?q=${encodeURIComponent(term)}`); const [error, setError] = useState<string | null>(null);
-  const toggle = async (c: any) => {
-    try {
-      if (c.payoutFrozenAt) await api(`/admin/contests/${c.id}/unfreeze`, { body: {} });
-      else { const reason = window.prompt('Motif du gel des fonds :'); if (!reason) return; await api(`/admin/contests/${c.id}/freeze`, { body: { reason } }); }
-      await load();
-    } catch (e) { setError(msg(e)); }
-  };
-  return (
-    <section>
-      <input className="input" placeholder="Rechercher un concours (nom ou adresse)" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Recherche" />
-      <div className="tablewrap"><table className="table"><thead><tr><th>Concours</th><th>Organisateur</th><th>Statut</th><th>Votes</th><th>Fonds</th><th /></tr></thead>
-        <tbody>{items?.map((c) => <tr key={c.id}><td><strong>{c.name}</strong><div className="muted small">{c.slug}</div></td><td>{c.ownerName ?? c.ownerEmail}</td><td>{c.status}</td><td>{c.totalVotes}</td>
-          <td>{c.payoutFrozenAt ? <span className="error">Gelés<div className="small">{c.payoutFrozenReason}</div></span> : 'Normaux'}</td>
-          <td><button type="button" className="btn btn-ghost sm" onClick={() => toggle(c)}>{c.payoutFrozenAt ? 'Dégeler' : 'Geler les fonds'}</button></td></tr>)}</tbody></table></div>
-      {error && <p className="error" role="alert">{error}</p>}
-    </section>
-  );
-}
-
 function Fraud() {
   const { items, load } = useList<any>('/admin/fraud?status=open');
   const review = async (id: number, status: 'confirmed' | 'dismissed') => { await api(`/admin/fraud/${id}/review`, { body: { status } }); await load(); };
@@ -127,44 +105,71 @@ function Payouts() {
   return (
     <section><div className="tablewrap"><table className="table"><thead><tr><th>Date</th><th>Créateur</th><th>Montant</th><th>Statut</th><th>Détail</th></tr></thead>
       <tbody>{items?.length === 0 && <tr><td colSpan={5} className="muted">Aucun retrait en cours ou échoué.</td></tr>}
-        {items?.map((p) => <tr key={p.id}><td>{dateTime(p.requestedAt)}</td><td>{p.fullName ?? p.email}</td><td>{xaf(p.amountXaf)} (reçu {xaf(p.netXaf)})</td><td>{p.status}</td><td className="small">{p.failureReason}</td></tr>)}</tbody></table></div></section>
+        {items?.map((p) => <tr key={p.id}><td>{dateTime(p.requestedAt)}</td><td>{p.fullName ?? p.email}</td><td>{xaf(p.amountXaf)} (reçu {xaf(p.netXaf)})</td><td>{p.status}</td>
+          <td className="small">{p.provider && <div>{p.provider}{p.providerReference && <> · <code>{p.providerReference}</code></>}{p.providerStatus && <> · {p.providerStatus}{p.providerStatusDetail ? ` (${p.providerStatusDetail})` : ''}</>}</div>}
+            {p.failureReason}{p.providerFailureCode && <> <code>{p.providerFailureCode}</code></>}
+            {p.dispatchAttempts > 1 && <div className="muted">{p.dispatchAttempts} envois (même clé d’idempotence)</div>}</td></tr>)}</tbody></table></div></section>
   );
 }
 
-const TAB_DESCRIPTIONS: Record<Tab, string> = {
-  overview: 'Surveille les opérations sensibles et les indicateurs de contrôle de la plateforme.',
-  kyc: 'Examine les justificatifs et vérifie la concordance des informations avant validation.',
-  refunds: 'Contrôle les paiements qui nécessitent une régularisation après remboursement chez l’agrégateur.',
-  contests: 'Consulte les concours et contrôle le gel ou le dégel des fonds associés.',
-  fraud: 'Analyse les alertes générées par les mécanismes de détection disponibles.',
-  payouts: 'Suit les demandes de retrait et leurs statuts de traitement.',
-};
+type Tab = 'overview' | 'users' | 'organizers' | 'kyc' | 'events' | 'categories' | 'eventTypes' | 'moderation' | 'websites'
+  | 'transactions' | 'commissions' | 'refunds' | 'payouts' | 'disputes' | 'settings';
+interface ModuleDef { key: Tab; label: string; group: string; perm: string | string[]; description: string; render: (can: Can) => React.ReactElement }
+
+/** Modules de l'administration, regroupés ; chacun n'apparaît que si le rôle de l'équipe le permet (l'API vérifie aussi). */
+const MODULES: ModuleDef[] = [
+  { key: 'overview', label: 'Vue d’ensemble', group: 'Pilotage', perm: 'overview.read', description: 'Surveille les opérations sensibles et les indicateurs de contrôle de la plateforme.', render: () => <Overview /> },
+  { key: 'users', label: 'Utilisateurs', group: 'Comptes', perm: 'users.read', description: 'Comptes, statut, rôle dans l’équipe VOTALLY.', render: (can) => <Users can={can} /> },
+  { key: 'organizers', label: 'Organisateurs', group: 'Comptes', perm: 'users.read', description: 'Propriétaires d’événements, identité et solde dû.', render: () => <Organizers /> },
+  { key: 'kyc', label: 'Identités', group: 'Comptes', perm: 'kyc.review', description: 'Examine les justificatifs et vérifie la concordance des informations avant validation.', render: () => <Kyc /> },
+  { key: 'events', label: 'Événements', group: 'Événements', perm: 'events.read', description: 'Tous les événements, leur activité, la modération et le gel des fonds.', render: (can) => <Events can={can} /> },
+  { key: 'categories', label: 'Catégories', group: 'Événements', perm: 'events.read', description: 'Catégories proposées aux organisateurs pour classer leurs événements.', render: (can) => <Categories can={can} /> },
+  { key: 'eventTypes', label: 'Types d’événements', group: 'Événements', perm: 'events.read', description: 'Types proposés à la création, vocabulaire et rubriques actives.', render: (can) => <EventTypes can={can} /> },
+  { key: 'moderation', label: 'Modération', group: 'Événements', perm: ['events.moderate', 'fraud.review'], description: 'Événements masqués et alertes de fraude.', render: (can) => <Moderation can={can} FraudPanel={Fraud} /> },
+  { key: 'websites', label: 'Mini-sites', group: 'Événements', perm: 'events.read', description: 'Publication, thème et domaine des mini-sites.', render: () => <Websites /> },
+  { key: 'transactions', label: 'Transactions', group: 'Finances', perm: 'finance.read', description: 'Paiements de votes (VT-) et de billets (TK-), séparés.', render: () => <Transactions /> },
+  { key: 'commissions', label: 'Commissions', group: 'Finances', perm: 'finance.read', description: 'Commissions encaissées par VOTALLY, votes et billets séparés.', render: () => <Commissions /> },
+  { key: 'refunds', label: 'Remboursements', group: 'Finances', perm: 'finance.read', description: 'Contrôle les paiements qui nécessitent une régularisation après remboursement chez l’agrégateur.', render: () => <Refunds /> },
+  { key: 'payouts', label: 'Retraits', group: 'Finances', perm: 'finance.read', description: 'Suit les demandes de retrait et leurs statuts de traitement.', render: () => <Payouts /> },
+  { key: 'disputes', label: 'Litiges', group: 'Finances', perm: 'disputes.read', description: 'Réclamations liées à une transaction, suivi et décision.', render: (can) => <Disputes can={can} /> },
+  { key: 'settings', label: 'Paramètres globaux', group: 'Plateforme', perm: 'settings.read', description: 'Règles de la plateforme (seuils, délais) ; les commissions sont fixes.', render: (can) => <Settings can={can} /> },
+];
+const STAFF_LABEL: Record<string, string> = { super_admin: 'Super administrateur', finance: 'Finance', moderator: 'Modération', support: 'Support' };
 
 export default function AdminPanel() {
-  const me = useMe(); const [tab, setTab] = useState<Tab>('overview');
-  if (me.role !== 'admin') return <div className="admin-denied"><div className="admin-denied-mark">!</div><p className="admin-kicker">ESPACE SÉCURISÉ</p><h2>Accès réservé</h2><p>Cette page est réservée aux administrateurs de VOTALLY.</p></div>;
+  const me = useMe();
+  const [tab, setTab] = useState<Tab>('overview');
+  const [access, setAccess] = useState<{ staffRole: string; permissions: string[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { if (me.role === 'admin') api<{ staffRole: string; permissions: string[] }>('/admin/me').then(setAccess).catch(() => setFailed(true)); }, [me.role]);
+  if (me.role !== 'admin' || failed) return <div className="admin-denied"><div className="admin-denied-mark">!</div><p className="admin-kicker">ESPACE SÉCURISÉ</p><h2>Accès réservé</h2><p>Cette page est réservée aux administrateurs de VOTALLY.</p></div>;
+  if (!access) return <p className="muted">Chargement…</p>;
+  const can: Can = (p) => access.permissions.includes(p);
+  const visible = MODULES.filter((m) => (Array.isArray(m.perm) ? m.perm.some(can) : can(m.perm)));
+  const current = visible.find((m) => m.key === tab) ?? visible[0];
+  const groups = [...new Set(visible.map((m) => m.group))];
   return (
     <div className="admin-page">
       <header className="admin-heading">
         <div>
           <p className="admin-kicker">VOTALLY / CONTRÔLE DE LA PLATEFORME</p>
           <h1>Centre d’administration</h1>
-          <p className="admin-intro">Supervision des opérations, conformité et sécurité.</p>
+          <p className="admin-intro">Comptes, événements, finances, litiges, modération et paramètres de la plateforme.</p>
         </div>
-        <div className="admin-access"><span className="admin-access-dot" /> Session administrateur</div>
+        <div className="admin-access"><span className="admin-access-dot" /> {STAFF_LABEL[access.staffRole] ?? 'Administrateur'}</div>
       </header>
-      <nav className="admin-nav" aria-label="Modules d’administration" role="tablist">
-        {TABS.map(([k, l], index) => <button key={k} id={`admin-tab-${k}`} role="tab" aria-selected={tab === k} aria-controls="admin-module" tabIndex={tab === k ? 0 : -1} className={tab === k ? 'active' : ''} type="button" onClick={() => setTab(k)}>
-          <span className="admin-nav-index">0{index + 1}</span><span>{l}</span>{tab === k && <span className="admin-nav-arrow" aria-hidden="true">↗</span>}
-        </button>)}
+      <nav className="admin-nav admin-nav-grouped" aria-label="Modules d’administration" role="tablist">
+        {groups.map((g) => (
+          <div key={g} className="admin-nav-group"><span className="admin-nav-group-label">{g}</span>
+            {visible.filter((m) => m.group === g).map((m) => <button key={m.key} id={`admin-tab-${m.key}`} role="tab" aria-selected={current?.key === m.key} aria-controls="admin-module"
+              tabIndex={current?.key === m.key ? 0 : -1} className={current?.key === m.key ? 'active' : ''} type="button" onClick={() => setTab(m.key)}><span>{m.label}</span></button>)}
+          </div>))}
       </nav>
-      <section className="admin-module" id="admin-module" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
-        <div className="admin-module-heading"><div><p className="admin-kicker">MODULE  /  {TABS.find(([key]) => key === tab)?.[1].toUpperCase()}</p><h2>{TABS.find(([key]) => key === tab)?.[1]}</h2><p>{TAB_DESCRIPTIONS[tab]}</p></div></div>
-        <div className="admin-module-content">
-          {tab === 'overview' && <Overview />}{tab === 'kyc' && <Kyc />}{tab === 'refunds' && <Refunds />}{tab === 'contests' && <Contests />}{tab === 'fraud' && <Fraud />}{tab === 'payouts' && <Payouts />}
-        </div>
-      </section>
-      <footer className="admin-foot"><span>VOTALLY ADMIN</span><span>Accès réservé · Les actions sensibles sont journalisées par le serveur.</span></footer>
+      {current && <section className="admin-module" id="admin-module" role="tabpanel" aria-labelledby={`admin-tab-${current.key}`}>
+        <div className="admin-module-heading"><div><p className="admin-kicker">{current.group.toUpperCase()}  /  {current.label.toUpperCase()}</p><h2>{current.label}</h2><p>{current.description}</p></div></div>
+        <div className="admin-module-content">{current.render(can)}</div>
+      </section>}
+      <footer className="admin-foot"><span>VOTALLY ADMIN</span><span>Accès selon le rôle · Les actions sensibles sont journalisées par le serveur.</span></footer>
     </div>
   );
 }

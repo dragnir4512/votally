@@ -6,10 +6,14 @@ import { createHmac, randomBytes } from 'node:crypto';
  * GET /api/v1/payments/{id}. Il remplace `fetch` pour la seule base Mercy Pay ; tout le reste passe.
  * Il ne sert qu'aux tests automatiques : les tests réels passent par la sandbox (mercypay-sandbox.e2e.test.ts).
  */
-export type FakeFailure = 'network' | 'timeout' | 500 | 429 | 422 | 'in_use';
+export type FakeFailure = 'network' | 'timeout' | 500 | 429 | 422 | 'in_use' | 'lost';
 
 export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; webhookSecret: string; livemode?: boolean }) {
   const payments = new Map<string, any>();
+  const payouts = new Map<string, any>();
+  const payoutKeys = new Map<string, { id: string; body: string }>();
+  /** Solde Mercy Pay du marchand (retraits) ; débité du montant brut à la création du retrait. */
+  const merchant = { balance: 1_000_000 };
   const idempotency = new Map<string, string>();
   const failures: FakeFailure[] = [];
   const calls: Array<{ method: string; path: string; idempotencyKey?: string | null; body?: any }> = [];
@@ -29,12 +33,62 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
     calls.push({ method, path: url.pathname, idempotencyKey: headers.get('idempotency-key'), body });
 
     const failure = failures.shift();
+    if (failure === 'lost') {
+      // La requête arrive chez Mercy Pay et est traitée, mais la réponse se perd en route.
+      await route(method, url, headers, body);
+      throw new TypeError('fetch failed');
+    }
     if (failure === 'network') throw new TypeError('fetch failed');
     if (failure === 'timeout') { const e = new Error('The operation was aborted due to timeout'); e.name = 'TimeoutError'; throw e; }
     if (failure === 'in_use') return json(409, { error: { type: 'idempotency_error', code: 'idempotency_key_in_use', message: 'Requête en cours', param: null } });
     if (typeof failure === 'number') return error(failure, failure === 429 ? 'rate_limited' : failure === 422 ? 'validation_failed' : 'api_error', 'Erreur simulée');
 
+    return route(method, url, headers, body);
+  };
+
+  const route = async (method: string, url: URL, headers: Headers, body: any): Promise<Response> => {
     if (headers.get('authorization') !== `Bearer ${opts.apiKey}`) return error(401, 'invalid_api_key', 'Clé API invalide');
+
+    // ---- Retraits (POST/GET /api/v1/payouts, contrat officiel) ----
+    if (method === 'POST' && url.pathname === '/api/v1/payouts') {
+      const key = headers.get('idempotency-key');
+      if (!key) return error(400, 'idempotency_key_missing', 'Idempotency-Key obligatoire');
+      const raw = JSON.stringify(body);
+      const known = payoutKeys.get(key);
+      if (known) {
+        if (known.body !== raw) return json(409, { error: { type: 'idempotency_error', code: 'idempotency_key_reused', message: 'Clé réutilisée avec d\'autres paramètres', param: null } });
+        const r = json(201, { data: payouts.get(known.id) });
+        r.headers.set('idempotent-replayed', 'true');
+        return r;
+      }
+      if (!Number.isInteger(body?.amount) || body.amount < 1) return error(422, 'validation_failed', 'Montant invalide');
+      if (!['MTN_MOMO_CMR', 'ORANGE_CMR'].includes(body?.destination?.provider)) return error(422, 'validation_failed', 'Opérateur invalide');
+      if (body.amount > merchant.balance) {
+        return json(422, { error: { type: 'invalid_request_error', code: 'validation_failed', message: 'Solde disponible insuffisant pour ce montant.', param: 'amount', request_id: 'req_test' } });
+      }
+      merchant.balance -= body.amount;
+      const fee = Math.floor(body.amount * 0.023);         // ~2,3 % comme constaté en sandbox (11 sur 500, 23 sur 1 000), arrondi inférieur
+      const id = 'po_' + randomBytes(16).toString('hex');
+      const payout = {
+        id, object: 'payout', livemode: opts.livemode ?? false, created: new Date().toISOString(),
+        amount: body.amount, fee_amount: fee, net_amount: body.amount - fee, currency: body.currency,
+        destination: body.destination, status: 'requested', status_detail: 'pending_processing', origin: 'api',
+        failure_code: null, failure_reason: null, metadata: body.metadata ?? null,
+      };
+      payouts.set(id, payout);
+      payoutKeys.set(key, { id, body: raw });
+      return json(201, { data: payout });
+    }
+    if (method === 'GET' && url.pathname === '/api/v1/payouts') {
+      const gte = Number(url.searchParams.get('created[gte]') ?? 0) * 1000;
+      const data = [...payouts.values()].filter((p) => new Date(p.created).getTime() >= gte).reverse();
+      return json(200, { object: 'list', url: '/api/v1/payouts', has_more: false, next_cursor: null, data });
+    }
+    const po = url.pathname.match(/^\/api\/v1\/payouts\/(po_[a-f0-9]+)$/);
+    if (method === 'GET' && po) {
+      const payout = payouts.get(po[1]!);
+      return payout ? json(200, { data: payout }) : error(404, 'resource_missing', 'Retrait introuvable');
+    }
 
     if (method === 'POST' && url.pathname === '/api/v1/payments') {
       const key = headers.get('idempotency-key');
@@ -65,7 +119,7 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
   globalThis.fetch = fake as typeof fetch;
 
   return {
-    payments, calls,
+    payments, calls, payouts, merchant,
     restore() { globalThis.fetch = realFetch; },
     failNext(...f: FakeFailure[]) { failures.push(...f); },
     /** Fait évoluer un paiement comme le ferait l'opérateur. */
@@ -74,6 +128,18 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
       if (!p) throw new Error('paiement inconnu ' + id);
       Object.assign(p, { status }, status === 'failed' ? { failure_code: 'insufficient_balance', failure_reason: 'Solde insuffisant' } : {}, patch);
       return p;
+    },
+    /** Fait évoluer un retrait comme Mercy Pay (paid, failed, rejected, canceled, processing…). */
+    settlePayout(id: string, status: string, patch: Record<string, unknown> = {}) {
+      const p = payouts.get(id);
+      if (!p) throw new Error('retrait inconnu ' + id);
+      Object.assign(p, { status, status_detail: null },
+        status === 'failed' ? { failure_code: 'recipient_not_found', failure_reason: 'Compte Mobile Money introuvable' } : {}, patch);
+      if (['failed', 'rejected', 'canceled'].includes(status)) merchant.balance += p.amount;    // remboursé au solde marchand
+      return p;
+    },
+    payoutByVotallyId(payoutId: string) {
+      return [...payouts.values()].find((p) => p.metadata?.votally_payout_id === payoutId);
     },
     byReference(reference: string) {
       return [...payments.values()].find((p) => p.metadata?.votally_reference === reference);

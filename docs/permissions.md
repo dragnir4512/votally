@@ -2,7 +2,7 @@
 
 Les rôles globaux du compte et les rôles propres à un concours sont deux niveaux distincts.
 
-- **Compte global** : `creator` ou `admin`. Le rôle `admin` donne accès à l'administration de la plateforme.
+- **Compte global** : `creator` ou `admin`. Le rôle `admin` donne accès à l'administration de la plateforme ; depuis la phase 6, `staff_role` (`super_admin`, `finance`, `moderator`, `support`) précise ses droits (voir `docs/MANAGEMENT_ADMIN.md` §3).
 - **Membre d'un concours** : `owner`, `manager` ou `viewer`. Les droits ci-dessous sont vérifiés par l'API à chaque requête, indépendamment de l'interface.
 
 ## Matrice des permissions
@@ -18,7 +18,8 @@ Les rôles globaux du compte et les rôles propres à un concours sont deux nive
 | Publier, mettre en pause, reprendre, clôturer ou archiver | Oui | Non | Non |
 | Supprimer le concours | Oui | Non | Non |
 | Consulter les commandes opérationnelles | Oui | Oui, sans montants | Non |
-| Consulter les montants, commissions et soldes | Oui | Non | Non |
+| Consulter les montants, commissions et soldes (rubrique Paiements, page Finances) | Oui | Non | Non |
+| Changer le type d'événement (brouillon uniquement) | Oui | Non | Non |
 | Exporter les résultats CSV | Oui | Oui | Non |
 | Consulter l'équipe | Oui | Oui | Non |
 | Inviter, changer les rôles ou retirer un collaborateur | Oui | Non | Non |

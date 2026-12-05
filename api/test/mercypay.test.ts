@@ -278,10 +278,12 @@ describe('Mercy Pay — votes de bout en bout', () => {
     expect(await orderStatus(order.body.reference)).toBe('pending');
   });
 
-  it('événement authentique sans effet (ex. payout.paid) : journalisé, ignoré', async () => {
+  it('événement authentique sans effet (type non suivi, retrait inconnu) : journalisé, ignoré', async () => {
+    const other = fake.webhook('checkout.session.completed', { id: 'cs_123', object: 'checkout_session' });
+    expect((await sendWebhook(other.raw, other.signature)).body).toMatchObject({ received: true, ignored: true, type: 'checkout.session.completed' });
     const hook = fake.webhook('payout.paid', { id: 'po_123', object: 'payout' });
     const res = await sendWebhook(hook.raw, hook.signature);
-    expect(res.body).toMatchObject({ received: true, ignored: true, type: 'payout.paid' });
+    expect(res.body).toMatchObject({ received: true, ignored: true, reason: 'unknown_payout' });
   });
 
   it('création au résultat incertain (délais dépassés) : pas d’échec prononcé, rattachement par le webhook', async () => {

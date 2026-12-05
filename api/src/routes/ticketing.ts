@@ -64,7 +64,7 @@ function assertOrderLimits(type: { name: string; min_per_order: number; max_per_
 async function loadTicketContest(slug: string, password?: string) {
   const contest = (await q(
     `SELECT id, name, slug, status, visibility, access_password_hash, ticketing_enabled
-       FROM contests WHERE slug = $1 AND status IN ('active','paused','closed')`,
+       FROM contests WHERE slug = $1 AND status IN ('active','paused','closed') AND moderation_hidden_at IS NULL`,
     [slug.toLowerCase()],
   )).rows[0];
   if (!contest) throw new HttpError(404, 'Événement introuvable', 'not_found');

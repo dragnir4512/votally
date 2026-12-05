@@ -231,10 +231,10 @@ describe('Retraits', () => {
   });
 
   it('un retrait envoyé deux fois à l\'agrégateur n\'est payé qu\'une fois (même référence)', async () => {
-    const r1 = await mockProvider.disburse({ reference: 'po-' + rnd(), amountXaf: 1000, method: 'mtn_momo', phone: '+237677000000', name: 'X' });
+    const r1 = await mockProvider.disburse({ reference: 'po-' + rnd(), amountXaf: 1000, netXaf: 900, method: 'mtn_momo', phone: '+237677000000', name: 'X' });
     const ref = 'po-' + rnd();
-    const a = await mockProvider.disburse({ reference: ref, amountXaf: 1000, method: 'mtn_momo', phone: '+237677000000', name: 'X' });
-    const b = await mockProvider.disburse({ reference: ref, amountXaf: 1000, method: 'mtn_momo', phone: '+237677000000', name: 'X' });
+    const a = await mockProvider.disburse({ reference: ref, amountXaf: 1000, netXaf: 900, method: 'mtn_momo', phone: '+237677000000', name: 'X' });
+    const b = await mockProvider.disburse({ reference: ref, amountXaf: 1000, netXaf: 900, method: 'mtn_momo', phone: '+237677000000', name: 'X' });
     expect(b.providerReference).toBe(a.providerReference);
     expect(r1.providerReference).not.toBe(a.providerReference);
   });

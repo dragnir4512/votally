@@ -17,7 +17,7 @@ export const publicRouter = Router();
 
 /** Concours visible publiquement (jamais les brouillons ; mot de passe vérifié pour les concours privés). */
 async function loadPublicContest(req: Request, slug: string) {
-  const c = (await q(`SELECT * FROM contests WHERE slug = $1 AND status IN ('active','paused','closed')`, [slug.toLowerCase()])).rows[0];
+  const c = (await q(`SELECT * FROM contests WHERE slug = $1 AND status IN ('active','paused','closed') AND moderation_hidden_at IS NULL`, [slug.toLowerCase()])).rows[0];
   if (!c) throw new HttpError(404, 'Concours introuvable', 'not_found');
   if (c.visibility === 'private' && c.access_password_hash) {
     const given = req.header('x-contest-password') ?? '';
@@ -68,7 +68,7 @@ publicRouter.get('/contests/:slug/site', ah(async (req, res) => {
 publicRouter.get('/domains/:host', ah(async (req, res) => {
   const host = String(req.params.host).toLowerCase();
   const r = await q(`SELECT c.slug FROM event_websites w JOIN contests c ON c.id = w.contest_id
-                      WHERE w.custom_domain = $1 AND w.domain_verified_at IS NOT NULL AND c.status IN ('active','paused','closed')`, [host]);
+                      WHERE w.custom_domain = $1 AND w.domain_verified_at IS NOT NULL AND c.status IN ('active','paused','closed') AND c.moderation_hidden_at IS NULL`, [host]);
   if (!r.rows[0]) throw new HttpError(404, 'Domaine inconnu', 'not_found');
   res.set('Cache-Control', 'public, max-age=300').json({ slug: r.rows[0].slug });
 }));

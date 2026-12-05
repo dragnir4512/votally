@@ -16,6 +16,10 @@ const schema = z.object({
   // Frais de transaction estimés (points de base) affichés au votant. 250 = 2,5 %. À remplacer par le barème réel de l'agrégateur.
   FEE_RATE_BPS: z.coerce.number().int().min(0).max(1000).default(250),
   PAYMENT_PROVIDER: z.enum(['mock', 'mercypay']).default('mock'),
+  // Retraits des organisateurs. Par défaut : Mercy Pay en production quand PAYMENT_PROVIDER=mercypay
+  // (clé live obligatoire), simulateur hors production. `mercypay` hors production : tests contre un
+  // double de l'API ou essais sandbox (Mercy Pay indique que les retraits demandent une clé live).
+  PAYOUT_PROVIDER: z.preprocess((v) => v === '' ? undefined : v, z.enum(['mock', 'mercypay']).optional()),
   SMS_PROVIDER: z.enum(['console', 'smspro']).default('console'),
   SMSPRO_API_BASE_URL: z.string().url().default('https://v2.smspro.cm'),
   SMSPRO_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
@@ -27,6 +31,11 @@ const schema = z.object({
   MERCYPAY_API_BASE_URL: z.string().url().default('https://mercy-pay.com'),
   MERCYPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
   MERCYPAY_RETRY_BASE_MS: z.coerce.number().int().min(0).max(10000).default(500),
+  // Estimation de la commission Mercy Pay sur un retrait, annoncée AVANT confirmation (points de base).
+  // La documentation annonce 2 % ; la sandbox applique environ 2,3 % (11 FCFA sur 500, 23 sur 1 000, constaté
+  // le 5/12/2026). On annonce donc 2,3 % arrondi au supérieur pour ne jamais promettre plus que reçu ;
+  // la commission réellement appliquée est toujours enregistrée et affichée.
+  MERCYPAY_PAYOUT_FEE_BPS: z.coerce.number().int().min(0).max(1000).default(230),
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
   RESEND_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
   EMAIL_FROM: z.preprocess((v) => v === '' ? undefined : v, z.string().min(3).optional()),
@@ -91,9 +100,12 @@ const schema = z.object({
   if (data.NODE_ENV === 'production' && data.SMS_PROVIDER !== 'smspro') {
     ctx.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'En production, SMS_PROVIDER=smspro est obligatoire' });
   }
-  if (data.PAYMENT_PROVIDER === 'mercypay') {
+  if (data.NODE_ENV === 'production' && data.PAYOUT_PROVIDER === 'mock') {
+    ctx.addIssue({ code: 'custom', path: ['PAYOUT_PROVIDER'], message: 'PAYOUT_PROVIDER=mock est interdit en production' });
+  }
+  if (data.PAYMENT_PROVIDER === 'mercypay' || data.PAYOUT_PROVIDER === 'mercypay') {
     for (const key of ['MERCYPAY_API_KEY', 'MERCYPAY_WEBHOOK_SECRET'] as const) {
-      if (!data[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} est obligatoire lorsque PAYMENT_PROVIDER=mercypay` });
+      if (!data[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} est obligatoire lorsque Mercy Pay est utilisé (paiements ou retraits)` });
     }
     const live = data.MERCYPAY_API_KEY?.startsWith('mp_live_');
     // Garde-fous : jamais d'argent réel hors production, jamais de sandbox en production.

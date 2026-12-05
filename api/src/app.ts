@@ -14,6 +14,9 @@ import { publicRouter } from './routes/public.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { accountRouter } from './routes/account.js';
 import { adminRouter } from './routes/admin.js';
+import { adminPlatformRouter } from './routes/admin-platform.js';
+import { catalogRouter } from './routes/catalog.js';
+import { financeRouter } from './routes/finance.js';
 import { mediaRouter } from './routes/media.js';
 import { ticketingRouter } from './routes/ticketing.js';
 import { creatorTicketingRouter } from './routes/creator-ticketing.js';
@@ -113,7 +116,9 @@ export function createApp() {
   app.use('/me/kyc/documents', limiter(20, 60_000, 'kyc-documents'));
   app.use('/payouts/otp', limiter(3, 15 * 60_000, 'payouts-otp'));
   app.use('/payouts', limiter(20, 60_000, 'payouts'));
-  app.use('/admin', limiter(300, 60_000, 'admin-global'), adminRouter);
+  app.use('/admin', limiter(300, 60_000, 'admin-global'), adminRouter, adminPlatformRouter);
+  app.use('/catalog', limiter(120, 60_000, 'catalog'), catalogRouter);
+  app.use('/finance', limiter(120, 60_000, 'finance'), financeRouter);
   app.use('/me/contacts/challenge', limiter(3, 15 * 60_000, 'contact-challenge'));
   app.use('/me/contacts/verify', limiter(8, 15 * 60_000, 'contact-verify'));
   app.use(limiter(300, 60_000, 'account-global'), accountRouter);          // /me/kyc, /me/balance, /payouts
