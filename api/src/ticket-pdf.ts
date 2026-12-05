@@ -11,16 +11,40 @@ type QrCodeFactory = (typeNumber: 0, errorCorrectionLevel: 'M' | 'Q' | 'H') => Q
 const qrcode = require('qrcode-generator') as QrCodeFactory;
 
 export interface TicketPdfItem {
+  ticketId?: string;
   ticketCode: string;
   qrToken: string;
   ticketType: string;
   contestName: string;
   buyerName: string;
   orderReference: string;
+  purchasedAt?: Date | string | null;
+  location?: string | null;
+  accessConditions?: string | null;
+  accessStartsAt?: Date | string | null;
+  accessEndsAt?: Date | string | null;
+}
+
+const frDate = (v: Date | string) => new Date(v).toLocaleString('fr-FR', {
+  timeZone: 'Africa/Douala', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
+/** Coupe un texte en lignes d'environ `width` caractères (police Helvetica, mise en page simple). */
+function wrap(value: string, width: number, maxLines: number): string[] {
+  const words = value.replace(/\s+/g, ' ').trim().split(' ');
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    if ((line + ' ' + word).trim().length > width) { lines.push(line); line = word; } else line = (line + ' ' + word).trim();
+    if (lines.length === maxLines) break;
+  }
+  if (lines.length < maxLines && line) lines.push(line);
+  if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length) lines[maxLines - 1] = lines[maxLines - 1]!.slice(0, width - 3) + '...';
+  return lines;
 }
 
 function pdfText(value: string): string {
-  return value.normalize('NFD')
+  return value.replace(/[\u2018\u2019]/g, "'").replace(/[\u00a0\u202f]/g, ' ').normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\x20-\x7E]/g, '?')
     .replace(/\\/g, '\\\\')
@@ -79,6 +103,24 @@ function ticketPage(ticket: TicketPdfItem, index: number, total: number): string
   stream += textAt('VOTALLY  •  Billetterie securisee', 54, 320, 8);
   stream += textAt('Billet ' + (index + 1) + ' / ' + total, 470, 320, 8);
   stream += textAt('Le QR code est personnel et ne peut etre utilise qu’une seule fois.', 54, 270, 8);
+  // Informations d'accès (4.4) : identifiant, date d'achat, lieu, validité et conditions.
+  stream += '1 1 1 rg 34 60 527 190 re f\n0.08 0.10 0.14 rg\n';
+  let y = 228;
+  const info = (label: string, value: string) => {
+    stream += textAt(label, 54, y, 7, true);
+    stream += textAt(value, 190, y, 9);
+    y -= 17;
+  };
+  if (ticket.ticketId) info('IDENTIFIANT UNIQUE', ticket.ticketId);
+  if (ticket.purchasedAt) info('DATE D’ACHAT', frDate(ticket.purchasedAt));
+  if (ticket.location) info('LIEU', ticket.location.slice(0, 70));
+  if (ticket.accessStartsAt || ticket.accessEndsAt) {
+    info('VALIDITE', [ticket.accessStartsAt ? 'du ' + frDate(ticket.accessStartsAt) : '', ticket.accessEndsAt ? 'jusqu’au ' + frDate(ticket.accessEndsAt) : ''].filter(Boolean).join(' '));
+  }
+  if (ticket.accessConditions) {
+    stream += textAt('CONDITIONS D’ACCES', 54, y, 7, true);
+    for (const line of wrap(ticket.accessConditions, 72, 5)) { stream += textAt(line, 190, y, 9); y -= 13; }
+  }
   return stream;
 }
 

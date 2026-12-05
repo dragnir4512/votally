@@ -41,9 +41,9 @@ export interface Theme { code: string; label: { fr: string; en?: string }; descr
 export interface ResolvedSite { themeCode: string; design: Design; identity: Settings['identity']; seo: Settings['seo']; nav: Settings['nav']; sections: Section[]; version?: number }
 
 export interface Media { id: string; kind: 'photo' | 'video'; uploadKey: string | null; videoUrl: string | null; caption: string | null; participantId: string | null; sortOrder: number }
-export interface TicketTypeSummary { id: string; name: string; description: string | null; priceXaf: number; capacity: number | null }
+export interface TicketTypeSummary { id: string; name: string; description: string | null; priceXaf: number; capacity: number | null; accessConditions?: string | null; salesStartAt?: string | null }
 export interface Category { id: string; name: string; description: string | null }
-export type SiteData = ContestPage & { categories?: Category[]; media: Media[]; ticketTypes: TicketTypeSummary[] };
+export type SiteData = ContestPage & { categories?: Category[]; media: Media[]; ticketTypes: TicketTypeSummary[]; ticketingEnabled?: boolean };
 
 export const LAYOUTS: Record<SectionKind, readonly string[]> = {
   header: ['classic', 'centered', 'minimal', 'split'],

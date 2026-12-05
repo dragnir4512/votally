@@ -164,6 +164,9 @@ export default function RetourPaiementClient() {
             <a href={`/api/public/ticket-orders/${encodeURIComponent(reference ?? '')}/pdf`} className="btn btn-primary block">
               Télécharger mes billets (PDF)
             </a>
+            <a href={`/paiement/billets/${encodeURIComponent(reference ?? '')}`} className="btn btn-outline block" style={{ marginTop: 10 }}>
+              Afficher mes billets (QR codes)
+            </a>
             {payment?.tickets.length ? (
               <ul style={{ textAlign: 'left', marginTop: 18 }}>
                 {payment.tickets.map((ticket) => (

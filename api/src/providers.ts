@@ -66,6 +66,8 @@ export const email = {
 
 // ============ PAIEMENT ============
 export type PaymentMethod = 'mtn_momo' | 'orange_money' | 'card';
+/** Type de transaction métier (phase 4) : « VT-… » pour les votes, « TK-… » pour les billets. */
+export type PaymentPurpose = 'vote' | 'ticket';
 export type ProviderStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
 
 /** Contrat à implémenter pour chaque agrégateur (CinetPay, Notch Pay, Monetbil, Campay, Flutterwave...). */
@@ -80,6 +82,8 @@ export interface PaymentProvider {
     phone?: string;
     email?: string;
     name?: string;
+    /** Nature de la transaction : les votes et les billets ont des références, comptes et commissions distincts. */
+    purpose?: PaymentPurpose;
   }): Promise<{
     providerReference: string;
     authorizationUrl?: string;

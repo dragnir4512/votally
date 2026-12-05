@@ -43,7 +43,8 @@ export async function publicContestPayload(c: any) {
     contest: toCamel({ id: c.id, name: c.name, slug: c.slug, description: c.description, rules: c.rules, organizer_name: c.organizer_name,
       status: c.status, vote_type: rules.vote_type, vote_price_xaf: rules.vote_price_xaf, currency: c.currency, starts_at: rules.starts_at, ends_at: rules.ends_at,
       max_choices_per_vote: rules.max_choices_per_vote, free_votes_per_period: rules.free_votes_per_period, free_vote_period_hours: rules.free_vote_period_hours,
-      results_display: rules.results_display, default_locale: c.default_locale, theme: c.theme, banner_key: c.banner_key, site_content: c.site_content }),
+      results_display: rules.results_display, default_locale: c.default_locale, theme: c.theme, banner_key: c.banner_key, site_content: c.site_content,
+      ticketing_enabled: c.ticketing_enabled === true }),
     candidates: cands.rows.map((x) => toCamel(x)),
     // Packs de la session principale sous la clé historique ; tous les packs restent rattachés à leur session.
     packs: packs.rows.filter((x) => !primary || x.voting_session_id === primary.id).map((x) => toCamel(x)),
@@ -237,6 +238,7 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
   method: body.method as PaymentMethod,
   phone,
   email: body.email,
+  purpose: 'vote',
 });
 
 authorizationUrl = paymentUrl;

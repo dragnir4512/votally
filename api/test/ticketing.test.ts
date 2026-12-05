@@ -33,6 +33,12 @@ async function activeContest(agent: request.Agent) {
   return { contestId, slug };
 }
 
+// Phase 4 : la billetterie est désactivée par défaut ; l'organisateur l'active après avoir créé une offre.
+async function enableTicketing(agent: request.Agent, contestId: string) {
+  const r = await agent.patch(`/contests/${contestId}/ticketing`).send({ enabled: true });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+}
+
 afterAll(async () => { await pool.end(); });
 
 describe('Billetterie — ventes et contrôle d’accès', () => {
@@ -43,6 +49,7 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
       name: 'Entrée standard', priceXaf: 5000, capacity: 3,
     });
     expect(type.status, JSON.stringify(type.body)).toBe(201);
+    await enableTicketing(agent, contest.contestId);
 
     const quote = await request(app).post(`/public/contests/${contest.slug}/ticket-quote`)
       .send({ items: [{ ticketTypeId: type.body.ticketType.id, quantity: 2 }] });
@@ -98,6 +105,7 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
       name: 'Capacité unitaire', priceXaf: 3000, capacity: 1,
     });
     expect(type.status).toBe(201);
+    await enableTicketing(agent, contest.contestId);
 
     const first = await request(app).post(`/public/contests/${contest.slug}/ticket-orders`)
       .send({
@@ -151,6 +159,7 @@ describe('Billetterie — ventes et contrôle d’accès', () => {
       name: 'Places limitées', priceXaf: 1500, capacity: 2,
     });
     expect(type.status).toBe(201);
+    await enableTicketing(agent, contest.contestId);
 
     const order = await request(app).post(`/public/contests/${contest.slug}/ticket-orders`)
       .send({

@@ -1,4 +1,4 @@
-import type { PaymentProvider } from '../providers.js';
+import type { PaymentProvider, PaymentPurpose } from '../providers.js';
 
 export type ProviderPaymentInput = Parameters<PaymentProvider['initiate']>[0];
 
@@ -33,4 +33,30 @@ export async function verifyProviderPayment(
     }
   }
   return result;
+}
+
+/**
+ * Type de transaction déduit de NOTRE référence de commande. Les deux flux partagent l'agrégateur
+ * mais jamais leurs tables, leurs comptes de revenu ni leurs règles de commission :
+ *   vote   : VT-…  vote_orders / payments,                 REVENUE:COMMISSION (8 %)
+ *   ticket : TK-…  ticket_orders / ticket_payments,        REVENUE:COMMISSION:TICKETING (5 %)
+ */
+export function transactionTypeOf(reference: string): PaymentPurpose | null {
+  if (/^VT-[A-Z0-9]+$/.test(reference)) return 'vote';
+  if (/^TK-[A-F0-9]{32}$/.test(reference)) return 'ticket';
+  return null;
+}
+
+/** Commission billetterie : fixe (5 %), aussi imposée par la contrainte SQL de ticket_orders (023). */
+export const TICKET_COMMISSION_BPS = 500;
+
+/** Règles comptables distinctes par type de transaction (le taux des votes vient des réglages, 800 par défaut). */
+export const ACCOUNTING_RULES: Record<PaymentPurpose, { rateSource: string; revenueAccount: string; ledgerKind: string; label: string }> = {
+  vote: { rateSource: 'platform_settings.commission_rate_bps', revenueAccount: 'REVENUE:COMMISSION', ledgerKind: 'payment', label: 'Commission sur les votes' },
+  ticket: { rateSource: 'TICKET_COMMISSION_BPS (500)', revenueAccount: 'REVENUE:COMMISSION:TICKETING', ledgerKind: 'ticket_payment', label: 'Commission sur la billetterie' },
+};
+
+/** Commission arrondie au franc le plus proche, même formule que la contrainte SQL. */
+export function ticketCommission(subtotalXaf: number) {
+  return Math.floor((subtotalXaf * TICKET_COMMISSION_BPS + 5000) / 10000);
 }

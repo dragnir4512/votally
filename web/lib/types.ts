@@ -9,6 +9,8 @@ export interface ContestPublic {
   maxChoicesPerVote: number; freeVotesPerPeriod: number; freeVotePeriodHours: number;
   resultsDisplay: 'realtime' | 'on_close' | 'hidden';
   defaultLocale: Lang; theme: Record<string, unknown>; bannerKey: string | null; siteContent: Record<string, unknown>;
+  /** Billetterie activée par l'organisateur (phase 4). Absent = ancienne API : considéré désactivé. */
+  ticketingEnabled?: boolean;
 }
 export interface Candidate { id: string; number: number; name: string; description: string | null; imageKey: string | null; kind?: string; kindLabel?: string | null; categoryId?: string | null }
 export interface Pack { id: string; label: string | null; votesCount: number; priceXaf: number }

@@ -7,7 +7,7 @@ import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { createTicketPdf } from '../ticket-pdf.js';
-import { initiateProviderPayment } from '../payments/payment.service.js';
+import { initiateProviderPayment, ticketCommission, TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
 
 export const ticketingRouter = Router();
 
@@ -19,17 +19,51 @@ const itemsSchema = z.array(z.object({
   'Un type de billet ne peut apparaître qu’une fois.',
 );
 
+const accessCodeSchema = z.string().trim().max(40).transform((v) => v.toUpperCase()).optional();
+
 const checkoutSchema = z.object({
   buyerName: z.string().trim().min(1).max(120),
   phone: z.string().min(6).max(32),
-  email: z.string().email().optional(),
+  email: z.string().trim().email().max(254).optional(),
   method: z.enum(['mtn_momo', 'orange_money']),
   items: itemsSchema,
+  accessCode: accessCodeSchema,
 });
+
+/** Statuts affichés d'un billet (cahier des charges 4.4), calculés par ticket_display_status() en base. */
+export const TICKET_STATUS_LABELS: Record<string, string> = {
+  pending_payment: 'En attente de paiement', paid: 'Payé', cancelled: 'Annulé',
+  refunded: 'Remboursé', used: 'Utilisé', expired: 'Expiré',
+};
+
+/** Une offre « sur code » n'est visible et achetable qu'avec le code fourni par l'organisateur. */
+const VISIBLE_TO = `(t.visibility = 'public' OR (t.visibility = 'code' AND t.access_code = $2))`;
+
+async function purchasableType(
+  db: { query: (text: string, params: unknown[]) => Promise<{ rows: any[] }> }, ticketTypeId: string, contestId: string, accessCode: string | null,
+) {
+  return (await db.query(
+    `SELECT t.id, t.name, t.price_xaf, t.min_per_order, t.max_per_order
+       FROM ticket_types t
+      WHERE t.id = $1 AND t.contest_id = $3 AND t.is_active AND ${VISIBLE_TO}
+        AND (t.sales_start_at IS NULL OR t.sales_start_at <= now())
+        AND (t.sales_end_at IS NULL OR t.sales_end_at > now())`,
+    [ticketTypeId, accessCode, contestId],
+  )).rows[0] as { id: string; name: string; price_xaf: number; min_per_order: number; max_per_order: number | null } | undefined;
+}
+
+function assertOrderLimits(type: { name: string; min_per_order: number; max_per_order: number | null }, quantity: number) {
+  if (quantity < Number(type.min_per_order)) {
+    throw new HttpError(422, `Minimum ${type.min_per_order} billet(s) « ${type.name} » par commande`, 'ticket_min_per_order');
+  }
+  if (type.max_per_order !== null && quantity > Number(type.max_per_order)) {
+    throw new HttpError(422, `Maximum ${type.max_per_order} billet(s) « ${type.name} » par commande`, 'ticket_max_per_order');
+  }
+}
 
 async function loadTicketContest(slug: string, password?: string) {
   const contest = (await q(
-    `SELECT id, name, slug, status, visibility, access_password_hash
+    `SELECT id, name, slug, status, visibility, access_password_hash, ticketing_enabled
        FROM contests WHERE slug = $1 AND status IN ('active','paused','closed')`,
     [slug.toLowerCase()],
   )).rows[0];
@@ -38,6 +72,11 @@ async function loadTicketContest(slug: string, password?: string) {
     if (!password || !(await bcrypt.compare(password, contest.access_password_hash))) {
       throw new HttpError(401, 'Mot de passe de l’événement requis', 'password_required');
     }
+  }
+  // Billetterie désactivée par l'organisateur : aucune offre ni achat n'est exposé au public.
+  // Les billets déjà vendus restent consultables et contrôlables (routes par référence et check-in).
+  if (!contest.ticketing_enabled) {
+    throw new HttpError(404, 'Pas de billetterie pour cet événement', 'ticketing_disabled');
   }
   if (contest.status !== 'active') {
     throw new HttpError(409, 'La billetterie de cet événement est fermée', 'ticket_sales_closed');
@@ -50,9 +89,12 @@ ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
     req.params.slug as string,
     req.header('x-contest-password') ?? undefined,
   );
+  const code = accessCodeSchema.parse(typeof req.query.code === 'string' ? req.query.code : undefined) || null;
   const rows = await q(
     `SELECT t.id, t.name, t.description, t.price_xaf, t.capacity,
-            t.sales_start_at, t.sales_end_at,
+            t.sales_start_at, t.sales_end_at, t.access_conditions, t.visibility,
+            t.min_per_order, t.max_per_order, t.max_per_buyer, t.access_starts_at, t.access_ends_at,
+            (t.sales_start_at IS NOT NULL AND t.sales_start_at > now()) AS upcoming,
             CASE WHEN t.capacity IS NULL THEN NULL ELSE GREATEST(0, t.capacity - COALESCE((
               SELECT sum(i.quantity) FROM ticket_order_items i
               JOIN ticket_orders o ON o.id = i.order_id
@@ -61,17 +103,25 @@ ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
                 AND (o.status = 'confirmed' OR o.expires_at > now() - interval '15 minutes')
             ), 0)) END AS remaining
        FROM ticket_types t
-      WHERE t.contest_id = $1 AND t.is_active
-        AND (t.sales_start_at IS NULL OR t.sales_start_at <= now())
+      WHERE t.contest_id = $1 AND t.is_active AND ${VISIBLE_TO}
         AND (t.sales_end_at IS NULL OR t.sales_end_at > now())
-      ORDER BY t.created_at, t.name`,
-    [contest.id],
+      ORDER BY t.sort_order, t.created_at, t.name`,
+    [contest.id, code],
   );
-  res.json({ ticketTypes: rows.rows.map((row) => toCamel(row)) });
+  // Les offres pas encore ouvertes sont affichées (« bientôt en vente ») mais non achetables.
+  res.json({
+    ticketTypes: rows.rows.map((row) => {
+      const out = toCamel(row) as Record<string, unknown>;
+      out.salesState = row.upcoming ? 'upcoming' : row.remaining !== null && Number(row.remaining) <= 0 ? 'sold_out' : 'on_sale';
+      delete out.upcoming;
+      return out;
+    }),
+    codeAccepted: code ? rows.rows.some((row) => row.visibility === 'code') : null,
+  });
 }));
 
 ticketingRouter.post('/contests/:slug/ticket-quote', ah(async (req, res) => {
-  const body = z.object({ items: itemsSchema }).parse(req.body);
+  const body = z.object({ items: itemsSchema, accessCode: accessCodeSchema }).parse(req.body);
   const contest = await loadTicketContest(
     req.params.slug as string,
     req.header('x-contest-password') ?? undefined,
@@ -79,14 +129,9 @@ ticketingRouter.post('/contests/:slug/ticket-quote', ah(async (req, res) => {
   let subtotal = 0;
   const lines = [];
   for (const item of body.items) {
-    const type = (await q(
-      `SELECT id, name, price_xaf FROM ticket_types
-        WHERE id = $1 AND contest_id = $2 AND is_active
-          AND (sales_start_at IS NULL OR sales_start_at <= now())
-          AND (sales_end_at IS NULL OR sales_end_at > now())`,
-      [item.ticketTypeId, contest.id],
-    )).rows[0];
+    const type = await purchasableType({ query: q }, item.ticketTypeId, contest.id, body.accessCode || null);
     if (!type) throw new HttpError(400, 'Type de billet indisponible', 'ticket_type_unavailable');
+    assertOrderLimits(type, item.quantity);
     const lineTotal = Number(type.price_xaf) * item.quantity;
     subtotal += lineTotal;
     lines.push({ ticketTypeId: type.id, name: type.name, quantity: item.quantity,
@@ -130,16 +175,14 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
   const created = await withTx(null, async (cx) => {
     const ticketTypes: Array<{ id: string; price_xaf: number }> = [];
     let subtotal = 0;
+    const buyerHash = hashTarget(phone);
     for (const item of [...body.items].sort((a, b) => a.ticketTypeId.localeCompare(b.ticketTypeId))) {
-      await cx.query('SELECT reserve_ticket_inventory($1, $2)', [item.ticketTypeId, item.quantity]);
-      const type = (await cx.query(
-        `SELECT id, price_xaf FROM ticket_types
-          WHERE id = $1 AND contest_id = $2 AND is_active
-            AND (sales_start_at IS NULL OR sales_start_at <= now())
-            AND (sales_end_at IS NULL OR sales_end_at > now())`,
-        [item.ticketTypeId, contest.id],
-      )).rows[0];
+      // Visibilité et appartenance vérifiées AVANT de verrouiller le stock.
+      const type = await purchasableType(cx, item.ticketTypeId, contest.id, body.accessCode || null);
       if (!type) throw new HttpError(400, 'Type de billet indisponible', 'ticket_type_unavailable');
+      assertOrderLimits(type, item.quantity);
+      // Verrou, période de vente, stock, limites par commande et par acheteur (028).
+      await cx.query('SELECT reserve_ticket_inventory_limited($1, $2, $3)', [item.ticketTypeId, item.quantity, buyerHash]);
       ticketTypes.push(type);
       subtotal += Number(type.price_xaf) * item.quantity;
     }
@@ -147,17 +190,17 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       throw new HttpError(422, 'Montant de commande invalide', 'ticket_amount_invalid');
     }
     const fee = provider.estimateFee(subtotal);
-    const commission = Math.floor((subtotal * 500 + 5000) / 10000);
+    const commission = ticketCommission(subtotal);
     const order = (await cx.query(
       `INSERT INTO ticket_orders (
         contest_id, buyer_name, buyer_phone_hash, buyer_phone_masked,
         subtotal_xaf, fee_xaf, total_xaf, commission_xaf, creator_net_xaf,
-        idempotency_key, expires_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+        idempotency_key, buyer_email, expires_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
         now() + make_interval(mins => COALESCE(setting_int('order_expiry_minutes'), 15)::int))
       RETURNING id, reference, subtotal_xaf, fee_xaf, total_xaf, expires_at`,
-      [contest.id, body.buyerName, hashTarget(phone), maskPhone(phone), subtotal, fee,
-        subtotal + fee, commission, subtotal - commission, idem],
+      [contest.id, body.buyerName, buyerHash, maskPhone(phone), subtotal, fee,
+        subtotal + fee, commission, subtotal - commission, idem, body.email ?? null],
     )).rows[0];
 
     for (const item of body.items) {
@@ -177,6 +220,10 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       [order.id, provider.name, body.method, subtotal + fee, fee, maskPhone(phone)],
     )).rows[0];
     return { order, paymentId: payment.id as string };
+  }).catch((error: any) => {
+    // Règles de stock, de période et de limites levées par la base : messages rédigés par nous, sûrs à afficher.
+    if (error?.code === '23514' && !error.constraint) throw new HttpError(422, error.message, 'ticket_unavailable');
+    throw error;
   });
 
   let authorizationUrl: string | undefined;
@@ -188,6 +235,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       phone,
       email: body.email,
       name: body.buyerName,
+      purpose: 'ticket',
     });
     authorizationUrl = initiated.authorizationUrl;
     await q(
@@ -216,7 +264,8 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
     currency: 'XAF',
     expiresAt: created.order.expires_at,
     authorizationUrl: authorizationUrl ?? null,
-    commissionRateBps: 500,
+    commissionRateBps: TICKET_COMMISSION_BPS,
+    transactionType: 'ticket',
   });
 }));
 
@@ -228,7 +277,8 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
   );
   const order = (await q(
     `SELECT o.reference, o.status, o.buyer_name, o.subtotal_xaf, o.fee_xaf,
-            o.total_xaf, o.confirmed_at, o.expires_at, c.name AS contest_name, c.slug,
+            o.total_xaf, o.created_at, o.confirmed_at, o.expires_at, c.name AS contest_name, c.slug,
+            c.site_content->>'location' AS event_location,
             EXISTS (SELECT 1 FROM ticket_payments p WHERE p.order_id = o.id AND p.needs_refund) AS needs_refund
        FROM ticket_orders o JOIN contests c ON c.id = o.contest_id
       WHERE o.reference = $1`,
@@ -237,8 +287,9 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
   if (!order) throw new HttpError(404, 'Commande de billets introuvable', 'not_found');
   const tickets = order.status === 'confirmed'
     ? (await q(
-      `SELECT t.ticket_code, t.qr_token, t.status, t.checked_in_at,
-              tt.name AS ticket_type
+      `SELECT t.id, t.ticket_code, t.qr_token, t.status, t.checked_in_at, t.created_at,
+              tt.name AS ticket_type, tt.access_conditions, tt.access_starts_at, tt.access_ends_at,
+              ticket_display_status(t.status, o.status, tt.access_ends_at) AS display_status
          FROM tickets t JOIN ticket_types tt ON tt.id = t.ticket_type_id
          JOIN ticket_orders o ON o.id = t.order_id
         WHERE o.reference = $1 ORDER BY t.created_at, t.ticket_code`,
@@ -248,18 +299,25 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
   res.json({
     order: toCamel(order),
     tickets: tickets.map((ticket) => ({
+      id: ticket.id,
       ticketCode: ticket.ticket_code,
       qrPayload: ticket.qr_token,
       status: ticket.status,
+      displayStatus: ticket.display_status,
+      displayStatusLabel: TICKET_STATUS_LABELS[ticket.display_status] ?? ticket.display_status,
       checkedInAt: ticket.checked_in_at,
       ticketType: ticket.ticket_type,
+      accessConditions: ticket.access_conditions,
+      accessStartsAt: ticket.access_starts_at,
+      accessEndsAt: ticket.access_ends_at,
     })),
   });
 }));
 
 ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
   const order = (await q(
-    `SELECT o.reference, o.status, o.buyer_name, c.name AS contest_name
+    `SELECT o.reference, o.status, o.buyer_name, o.confirmed_at, c.name AS contest_name,
+            c.site_content->>'location' AS event_location
        FROM ticket_orders o JOIN contests c ON c.id = o.contest_id
       WHERE o.reference = $1`,
     [req.params.reference],
@@ -269,7 +327,8 @@ ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
     throw new HttpError(409, 'Le PDF sera disponible après confirmation du paiement', 'ticket_payment_pending');
   }
   const rows = await q(
-    `SELECT t.ticket_code, t.qr_token, tt.name AS ticket_type
+    `SELECT t.id, t.ticket_code, t.qr_token, tt.name AS ticket_type,
+            tt.access_conditions, tt.access_starts_at, tt.access_ends_at
        FROM tickets t JOIN ticket_types tt ON tt.id = t.ticket_type_id
        JOIN ticket_orders o ON o.id = t.order_id
       WHERE o.reference = $1 AND t.status IN ('valid','checked_in')
@@ -278,12 +337,18 @@ ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
   );
   if (rows.rows.length === 0) throw new HttpError(409, 'Aucun billet émis pour cette commande', 'tickets_missing');
   const pdf = createTicketPdf(rows.rows.map((ticket) => ({
+    ticketId: ticket.id,
     ticketCode: ticket.ticket_code,
     qrToken: ticket.qr_token,
     ticketType: ticket.ticket_type,
     contestName: order.contest_name,
     buyerName: order.buyer_name,
     orderReference: order.reference,
+    purchasedAt: order.confirmed_at,
+    location: order.event_location,
+    accessConditions: ticket.access_conditions,
+    accessStartsAt: ticket.access_starts_at,
+    accessEndsAt: ticket.access_ends_at,
   })));
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="VOTALLY-${order.reference}.pdf"`);

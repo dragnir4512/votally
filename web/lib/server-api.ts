@@ -20,16 +20,16 @@ export async function linkBase(slug: string): Promise<string> {
   return host.startsWith(`${slug.toLowerCase()}.`) ? '' : `/${slug}`;
 }
 
-export type SiteExtra = { site: import('./site/model').ResolvedSite | null; media: import('./site/model').Media[]; ticketTypes: import('./site/model').TicketTypeSummary[] };
+export type SiteExtra = { site: import('./site/model').ResolvedSite | null; media: import('./site/model').Media[]; ticketTypes: import('./site/model').TicketTypeSummary[]; ticketingEnabled?: boolean };
 
 /** Mini-site publié (null = l'organisateur n'a rien publié : la page historique s'affiche). Ne bloque jamais la page. */
 export async function loadSite(slug: string): Promise<SiteExtra> {
   try {
     const res = await fetch(`${API}/public/contests/${encodeURIComponent(slug)}/site`, { next: { revalidate: 10 } });
-    if (!res.ok) return { site: null, media: [], ticketTypes: [] };
+    if (!res.ok) return { site: null, media: [], ticketTypes: [], ticketingEnabled: false };
     return (await res.json()) as SiteExtra;
   } catch {
-    return { site: null, media: [], ticketTypes: [] };
+    return { site: null, media: [], ticketTypes: [], ticketingEnabled: false };
   }
 }
 

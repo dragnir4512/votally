@@ -45,7 +45,8 @@ function suggestedTheme(c: any): string {
 async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: string; settings: WebsiteSettings; sections: SectionInput[] }> {
   const [cats, tickets, media] = await Promise.all([
     db.query('SELECT count(*)::int AS n FROM event_categories WHERE contest_id = $1 AND is_active', [c.id]),
-    db.query('SELECT count(*)::int AS n FROM ticket_types WHERE contest_id = $1 AND is_active', [c.id]),
+    db.query(`SELECT count(*)::int AS n FROM ticket_types t JOIN contests c ON c.id = t.contest_id
+               WHERE t.contest_id = $1 AND (t.is_active OR c.ticketing_enabled)`, [c.id]),
     db.query(`SELECT count(*) FILTER (WHERE kind = 'photo')::int AS photos, count(*) FILTER (WHERE kind = 'video')::int AS videos
                 FROM event_media WHERE contest_id = $1 AND is_active`, [c.id]),
   ]);
@@ -156,20 +157,28 @@ export async function listMedia(contestId: string, db: Queryable = pool) {
   return r.rows.map((x) => toCamel(x));
 }
 
-async function publicTicketTypes(contestId: string) {
-  const r = await q(`SELECT id, name, description, price_xaf, capacity FROM ticket_types
-                      WHERE contest_id = $1 AND is_active AND (sales_end_at IS NULL OR sales_end_at > now()) ORDER BY created_at, name`, [contestId]);
-  return r.rows.map((x) => toCamel(x));
+/**
+ * Offres publiques affichées par le mini-site. Billetterie désactivée : aucune offre, donc aucune section
+ * ni bouton d'achat côté public (4.1). Les offres « sur code » ne sont jamais listées ici.
+ */
+async function publicTicketing(contestId: string) {
+  const r = await q(`SELECT t.id, t.name, t.description, t.price_xaf, t.capacity, t.access_conditions, t.sales_start_at
+                       FROM ticket_types t JOIN contests c ON c.id = t.contest_id
+                      WHERE t.contest_id = $1 AND c.ticketing_enabled AND t.is_active AND t.visibility = 'public'
+                        AND (t.sales_end_at IS NULL OR t.sales_end_at > now())
+                      ORDER BY t.sort_order, t.created_at, t.name`, [contestId]);
+  const enabled = (await q('SELECT ticketing_enabled FROM contests WHERE id = $1', [contestId])).rows[0]?.ticketing_enabled === true;
+  return { ticketingEnabled: enabled, ticketTypes: r.rows.map((x) => toCamel(x)) };
 }
 
 /** Ce que le rendu du mini-site reçoit : site résolu (ou null si jamais publié), médias et tarifs de billets. */
 export async function publicSitePayload(contestId: string, stage: Stage) {
   const w = (await q('SELECT * FROM event_websites WHERE contest_id = $1', [contestId])).rows[0];
-  const [media, ticketTypes] = await Promise.all([listMedia(contestId), publicTicketTypes(contestId)]);
+  const [media, { ticketingEnabled, ticketTypes }] = await Promise.all([listMedia(contestId), publicTicketing(contestId)]);
   const themeCode = stage === 'published' ? w?.published_theme_code : w?.theme_code;
-  if (!w || !themeCode) return { site: null, media, ticketTypes };
+  if (!w || !themeCode) return { site: null, media, ticketTypes, ticketingEnabled };
   const theme = await themeOrThrow(themeCode);
   const settings = (stage === 'published' ? w.published_settings : w.settings) as WebsiteSettings;
   const sections = await loadSections(contestId, stage);
-  return { site: { ...resolveSite(theme, settings, sections, stage === 'published'), version: stage === 'published' ? w.published_version : w.draft_version }, media, ticketTypes };
+  return { site: { ...resolveSite(theme, settings, sections, stage === 'published'), version: stage === 'published' ? w.published_version : w.draft_version }, media, ticketTypes, ticketingEnabled };
 }

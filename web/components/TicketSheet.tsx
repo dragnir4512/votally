@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, ApiError } from '../lib/client';
 import { formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
 
@@ -10,6 +11,13 @@ type TicketType = {
   description: string | null;
   priceXaf: number;
   remaining: number | null;
+  accessConditions?: string | null;
+  visibility?: 'public' | 'code';
+  minPerOrder?: number;
+  maxPerOrder?: number | null;
+  maxPerBuyer?: number | null;
+  salesStartAt?: string | null;
+  salesState?: 'on_sale' | 'upcoming' | 'sold_out';
 };
 type TicketLine = { ticketTypeId: string; quantity: number };
 type Quote = { subtotalXaf: number; feeXaf: number; totalXaf: number };
@@ -31,6 +39,9 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [codeInput, setCodeInput] = useState('');
+  const [accessCode, setAccessCode] = useState('');
+  const [codeMessage, setCodeMessage] = useState('');
   const quoteSequence = useRef(0);
   const idem = useRef(uuid());
 
@@ -41,17 +52,25 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
   );
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  // Lien partagé par l'organisateur pour une offre réservée : …/evenement?code=VIP2026
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get('code')?.trim().toUpperCase();
+    if (fromUrl && /^[A-Z0-9-]{4,40}$/.test(fromUrl)) { setCodeInput(fromUrl); setAccessCode(fromUrl); }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    api<{ ticketTypes: TicketType[] }>(`/public/contests/${encodeURIComponent(slug)}/ticket-types`)
+    const query = accessCode ? `?code=${encodeURIComponent(accessCode)}` : '';
+    api<{ ticketTypes: TicketType[]; codeAccepted: boolean | null }>(`/public/contests/${encodeURIComponent(slug)}/ticket-types${query}`)
       .then((result) => {
         if (!active) return;
         setTypes(result.ticketTypes);
         setLoaded(true);
+        if (accessCode) setCodeMessage(result.codeAccepted ? 'Code accepté : les offres réservées sont affichées.' : 'Code inconnu pour cet événement.');
       })
       .catch(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, [slug]);
+  }, [slug, accessCode]);
 
   useEffect(() => {
     if (!open || items.length === 0) {
@@ -60,7 +79,7 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
     }
     const sequence = ++quoteSequence.current;
     setQuoteBusy(true);
-    api<Quote>(`/public/contests/${encodeURIComponent(slug)}/ticket-quote`, { body: { items } })
+    api<Quote>(`/public/contests/${encodeURIComponent(slug)}/ticket-quote`, { body: { items, ...(accessCode ? { accessCode } : {}) } })
       .then((result) => { if (sequence === quoteSequence.current) setQuote(result); })
       .catch((e) => {
         if (sequence === quoteSequence.current) {
@@ -70,7 +89,7 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
       })
       .finally(() => { if (sequence === quoteSequence.current) setQuoteBusy(false); });
     return () => { quoteSequence.current += 1; };
-  }, [open, slug, items]);
+  }, [open, slug, items, accessCode]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,8 +123,15 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
 
   const changeQuantity = (id: string, next: number) => {
     const type = types.find((item) => item.id === id);
-    const max = type?.remaining === null || type?.remaining === undefined ? 100 : Math.max(0, type.remaining);
-    setQuantities((current) => ({ ...current, [id]: Math.min(max, Math.max(0, Math.floor(next) || 0)) }));
+    if (!type || (type.salesState && type.salesState !== 'on_sale')) return;
+    const stock = type.remaining === null || type.remaining === undefined ? 100 : Math.max(0, type.remaining);
+    const max = Math.min(stock, type.maxPerOrder ?? 100, type.maxPerBuyer ?? 100);
+    const min = type.minPerOrder ?? 1;
+    const current = quantities[id] ?? 0;
+    let value = Math.max(0, Math.floor(next) || 0);
+    // Minimum par commande : on passe directement de 0 au minimum (et du minimum à 0).
+    if (value > 0 && value < min) value = next > current ? min : 0;
+    setQuantities((all) => ({ ...all, [id]: Math.min(max, value) }));
     setError('');
   };
 
@@ -121,6 +147,7 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
           ...(email.trim() ? { email: email.trim() } : {}),
           method,
           items,
+          ...(accessCode ? { accessCode } : {}),
         },
         headers: { 'Idempotency-Key': idem.current },
       });
@@ -146,7 +173,8 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
         {isFrench ? 'Acheter un billet' : 'Buy a ticket'} <span aria-hidden>↗</span>
       </button>
 
-      {open && (
+      {/* Portail vers <body> : un ancêtre animé (transform) ne doit pas piéger la fenêtre en position fixe. */}
+      {open && createPortal(
         <div className="ticket-sheet-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !busy) setOpen(false);
         }}>
@@ -160,10 +188,14 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
               <div className="ticket-sheet-success">
                 <div className="ticket-success-mark">✓</div>
                 <h3>{isFrench ? 'Paiement confirmé' : 'Payment confirmed'}</h3>
-                <p>{isFrench ? 'Tes billets sont prêts. Télécharge le PDF pour présenter les QR codes à l’entrée.' : 'Your tickets are ready. Download the PDF to show the QR codes at the entrance.'}</p>
-                <a className="btn btn-primary block" href={`/api/public/ticket-orders/${encodeURIComponent(order!.reference)}/pdf`}>
+                <p>{isFrench ? 'Tes billets sont prêts. Affiche-les sur ton téléphone ou télécharge le PDF pour présenter les QR codes à l’entrée.' : 'Your tickets are ready. Show them on your phone or download the PDF to present the QR codes at the entrance.'}</p>
+                <a className="btn btn-primary block" href={`/paiement/billets/${encodeURIComponent(order!.reference)}`}>
+                  {isFrench ? 'Afficher mes billets (QR codes)' : 'Show my tickets (QR codes)'}
+                </a>
+                <a className="btn btn-outline block" href={`/api/public/ticket-orders/${encodeURIComponent(order!.reference)}/pdf`}>
                   {isFrench ? 'Télécharger les billets (PDF)' : 'Download tickets (PDF)'}
                 </a>
+                <p className="ticket-sheet-footnote">{isFrench ? `Conserve la référence ${order!.reference} : elle permet de retrouver tes billets.` : `Keep reference ${order!.reference} to find your tickets again.`}</p>
                 <div className="ticket-sheet-codes">
                   {tickets.map((ticket) => <div key={ticket.ticketCode}><span>{ticket.ticketType}</span><strong>{ticket.ticketCode}</strong></div>)}
                 </div>
@@ -201,17 +233,30 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
                 <div className="ticket-sheet-list">
                   <p className="ticket-sheet-intro">{isFrench ? 'Choisis les billets et les quantités souhaitées.' : 'Choose your ticket types and quantities.'}</p>
                   {types.map((type) => (
-                    <article className="ticket-type-row" key={type.id}>
-                      <div className="ticket-type-copy"><strong>{type.name}</strong>{type.description && <p>{type.description}</p>}<span>{formatXaf(type.priceXaf, lang)} {isFrench ? ' / billet' : ' / ticket'}</span>
-                        {type.remaining !== null && <small>{type.remaining} {isFrench ? 'place(s) restante(s)' : 'remaining'}</small>}
+                    <article className={`ticket-type-row ${type.salesState && type.salesState !== 'on_sale' ? 'is-unavailable' : ''}`} key={type.id}>
+                      <div className="ticket-type-copy"><strong>{type.name}{type.visibility === 'code' && <em className="ticket-type-reserved">{isFrench ? ' · accès réservé' : ' · restricted'}</em>}</strong>{type.description && <p>{type.description}</p>}<span>{formatXaf(type.priceXaf, lang)} {isFrench ? ' / billet' : ' / ticket'}</span>
+                        {type.accessConditions && <p className="ticket-type-conditions">{type.accessConditions}</p>}
+                        {type.salesState === 'upcoming' && type.salesStartAt && <small>{isFrench ? 'En vente à partir du ' : 'On sale from '}{new Date(type.salesStartAt).toLocaleString(isFrench ? 'fr-FR' : 'en-GB', { timeZone: 'Africa/Douala', dateStyle: 'medium', timeStyle: 'short' })}</small>}
+                        {type.salesState === 'sold_out' && <small>{isFrench ? 'Complet' : 'Sold out'}</small>}
+                        {type.salesState !== 'sold_out' && type.remaining !== null && <small>{type.remaining} {isFrench ? 'place(s) restante(s)' : 'remaining'}</small>}
+                        {(type.minPerOrder ?? 1) > 1 && <small>{isFrench ? `Minimum ${type.minPerOrder} par commande` : `Minimum ${type.minPerOrder} per order`}</small>}
+                        {type.maxPerOrder && <small>{isFrench ? `Maximum ${type.maxPerOrder} par commande` : `Maximum ${type.maxPerOrder} per order`}</small>}
+                        {type.maxPerBuyer && <small>{isFrench ? `Maximum ${type.maxPerBuyer} par acheteur` : `Maximum ${type.maxPerBuyer} per buyer`}</small>}
                       </div>
-                      <div className="ticket-quantity">
+                      <div className="ticket-quantity" hidden={!!type.salesState && type.salesState !== 'on_sale'}>
                         <button type="button" onClick={() => changeQuantity(type.id, (quantities[type.id] ?? 0) - 1)} aria-label="−">−</button>
                         <span>{quantities[type.id] ?? 0}</span>
                         <button type="button" onClick={() => changeQuantity(type.id, (quantities[type.id] ?? 0) + 1)} aria-label="+">+</button>
                       </div>
                     </article>
                   ))}
+                  <div className="ticket-access-code">
+                    <label>{isFrench ? 'Code d’accès (offres réservées)' : 'Access code (restricted offers)'}
+                      <div className="ticket-checkin-row"><input value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase())} maxLength={40} placeholder="CODE" autoComplete="off" />
+                        <button type="button" className="btn btn-ghost sm" disabled={codeInput.trim().length < 4} onClick={() => { setQuantities({}); setAccessCode(codeInput.trim()); }}>{isFrench ? 'Appliquer' : 'Apply'}</button></div>
+                    </label>
+                    {codeMessage && <small role="status">{codeMessage}</small>}
+                  </div>
                 </div>
 
                 <div className="ticket-sheet-form">
@@ -239,7 +284,8 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
               </>
             )}
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
