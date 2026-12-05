@@ -27,6 +27,8 @@ const rewriteTo = (req: NextRequest, slug: string) => {
 };
 
 export async function middleware(req: NextRequest) {
+  // Sans nom de domaine à soi (ex. adresse .onrender.com) : ni sous-domaines ni domaines personnalisés.
+  if (process.env.NEXT_PUBLIC_SUBDOMAINS === '0') return NextResponse.next();
   const host = (req.headers.get('host') ?? '').toLowerCase().replace(/\.$/, '');
   const root = (process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? 'localhost:3001').toLowerCase();
   if (host.endsWith('.' + root)) {

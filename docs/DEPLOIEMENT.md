@@ -1,6 +1,6 @@
 # VOTALLY — Procédure de déploiement
 
-> **Production retenue : Render.** Suivre [DEPLOIEMENT_RENDER.md](DEPLOIEMENT_RENDER.md) et [`render.yaml`](../render.yaml).
+> **Production retenue : Render.** Suivre [DEPLOIEMENT_RENDER.md](DEPLOIEMENT_RENDER.md) et [`render.production.yaml`](../render.production.yaml).
 > La procédure ci-dessous (serveur classique) reste valable pour une préproduction ou un autre hébergeur.
 
 > Rien n'a encore été déployé en production réelle. Cette procédure a été suivie de bout en bout sur un serveur de test

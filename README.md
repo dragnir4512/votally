@@ -68,6 +68,7 @@ site et, si le secret `MERCYPAY_SANDBOX_API_KEY` existe, les tests contre la vra
 |---|---|
 | API (toutes les routes, rôles, erreurs) | [docs/API.md](docs/API.md) |
 | Variables d'environnement | [docs/ENVIRONNEMENT.md](docs/ENVIRONNEMENT.md) · [.env.example](.env.example) · [web/.env.example](web/.env.example) |
+| Mise en ligne gratuite (démonstration, pas à pas) | [docs/GUIDE_DEMARRAGE_GRATUIT.md](docs/GUIDE_DEMARRAGE_GRATUIT.md) |
 | Mise en production sur Render (pas à pas) | [docs/DEPLOIEMENT_RENDER.md](docs/DEPLOIEMENT_RENDER.md) |
 | Déploiement sur un serveur classique, mise à jour, retour arrière | [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) |
 | Sauvegardes et restauration | [docs/SAUVEGARDES.md](docs/SAUVEGARDES.md) |
