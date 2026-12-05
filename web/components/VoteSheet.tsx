@@ -176,7 +176,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
             {mode === 'paid' && (
               <>
-                <div className="payment-price-note"><span>{lang === 'fr' ? 'Tarif du concours' : 'Contest price'}</span><strong>{t('pricePerVote', { price: formatXaf(contest.votePriceXaf, lang) })}</strong></div>
+                <div className="payment-price-note"><span>{lang === 'fr' ? 'Prix du vote' : 'Vote price'}</span><strong>{t('pricePerVote', { price: formatXaf(contest.votePriceXaf, lang) })}</strong></div>
                 {packs.length > 0 && (
                   <div className="packs" aria-label={t('packs')}>
                     {packs.map((p) => (

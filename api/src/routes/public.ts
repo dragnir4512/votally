@@ -29,12 +29,16 @@ async function loadPublicContest(req: Request, slug: string) {
 // ---------- Page du concours ----------
 /** Données publiques d'un événement (aussi utilisées par l'aperçu du mini-site, même pour un brouillon). */
 export async function publicContestPayload(c: any) {
-  const [cands, sessions, categories] = await Promise.all([
+  const [cands, sessions, categories, catalog] = await Promise.all([
     q(`SELECT id, number, name, description, image_key, kind, kind_label, category_id, profile
          FROM candidates WHERE contest_id = $1 AND is_active ORDER BY sort_order, number`, [c.id]),
     listSessions(c.id),
     q('SELECT id, name, description, sort_order FROM event_categories WHERE contest_id = $1 AND is_active ORDER BY sort_order, name', [c.id]),
+    // Phase 7 : type d'événement (vocabulaire des participants) et catégorie de la plateforme, pour l'interface publique.
+    q(`SELECT et.code, et.label, et.vocabulary, pc.code AS category_code, pc.label AS category_label
+         FROM event_types et LEFT JOIN platform_categories pc ON pc.code = $2 WHERE et.code = $1`, [c.event_type ?? 'contest', c.category_code ?? null]),
   ]);
+  const et = catalog.rows[0];
   // Les règles affichées au niveau du concours sont celles de la session principale (compatibilité des pages existantes).
   const primary = sessions.find((x) => x.is_primary) ?? null;
   const packs = await q('SELECT id, label, votes_count, price_xaf, voting_session_id FROM vote_packs WHERE contest_id = $1 AND is_active ORDER BY votes_count', [c.id]);
@@ -50,6 +54,9 @@ export async function publicContestPayload(c: any) {
     packs: packs.rows.filter((x) => !primary || x.voting_session_id === primary.id).map((x) => toCamel(x)),
     votingSessions: sessions.map((x) => ({ ...publicSession(c, x), packs: packs.rows.filter((p) => p.voting_session_id === x.id).map((p) => toCamel(p)) })),
     categories: categories.rows.map((x) => toCamel(x)),
+    eventType: et ? { code: et.code, label: et.label?.fr ?? et.code, participantLabel: et.vocabulary?.participant?.fr ?? 'Participant',
+      participantLabelPlural: et.vocabulary?.participant?.fr_pl ?? 'Participants' } : null,
+    platformCategory: et?.category_code ? { code: et.category_code, label: et.category_label } : null,
   };
 }
 

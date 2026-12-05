@@ -18,12 +18,14 @@ function Overview() {
   const [o, setO] = useState<Record<string, number> | null>(null);
   useEffect(() => { api<{ overview: Record<string, number> }>('/admin/overview').then((r) => setO(r.overview)); }, []);
   if (!o) return <p className="muted">Chargement…</p>;
+  // L'API renvoie payoutsFailed7D (conversion snake_case → camelCase du chiffre) : on accepte les deux écritures.
+  const value = (k: string) => o[k] ?? o[k.replace(/7d$/, '7D')] ?? 0;
   const cards: [string, string, boolean][] = [['pendingKyc', 'dossiers d\'identité à examiner', o.pendingKyc > 0], ['refundsDue', 'remboursements à faire', o.refundsDue > 0],
-    ['openFraudFlags', 'alertes de fraude', o.openFraudFlags > 0], ['payoutsInFlight', 'retraits en cours', false], ['payoutsFailed7d', 'retraits échoués (7 j)', o.payoutsFailed7d > 0],
-    ['unprocessedWebhooks', 'notifications de paiement non traitées', o.unprocessedWebhooks > 0], ['activeContests', 'concours actifs', false]];
+    ['openFraudFlags', 'alertes de fraude', o.openFraudFlags > 0], ['payoutsInFlight', 'retraits en cours', false], ['payoutsFailed7d', 'retraits échoués (7 j)', value('payoutsFailed7d') > 0],
+    ['unprocessedWebhooks', 'notifications de paiement non traitées', o.unprocessedWebhooks > 0], ['activeContests', 'événements actifs', false]];
   return (
     <>
-      <div className="stats">{cards.map(([k, label, warn]) => <div className={`stat${warn ? ' warn' : ''}`} key={k}><b>{o[k]}</b><span>{label}</span></div>)}</div>
+      <div className="stats">{cards.map(([k, label, warn]) => <div className={`stat${warn ? ' warn' : ''}`} key={k}><b>{value(k)}</b><span>{label}</span></div>)}</div>
       <p className={o.ledgerImbalanceXaf === 0 ? 'notice small' : 'error'}>{o.ledgerImbalanceXaf === 0 ? '✓ Grand livre équilibré (débits = crédits).' : `⚠ Grand livre déséquilibré de ${xaf(o.ledgerImbalanceXaf)} : à investiguer immédiatement.`}</p>
     </>
   );

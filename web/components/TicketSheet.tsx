@@ -24,7 +24,8 @@ type Quote = { subtotalXaf: number; feeXaf: number; totalXaf: number };
 type Ticket = { ticketCode: string; ticketType: string; qrPayload: string; status: string };
 type Order = { reference: string; status: string; authorizationUrl?: string | null; totalXaf: number; needsRefund?: boolean };
 
-export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?: 'fr' | 'en' }) {
+export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'experience-secondary-action ticket-open-button', label }:
+  { slug: string; lang?: 'fr' | 'en'; buttonClassName?: string; label?: string }) {
   const [types, setTypes] = useState<TicketType[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
@@ -172,8 +173,8 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
 
   return (
     <>
-      <button type="button" className="experience-secondary-action ticket-open-button" onClick={() => setOpen(true)}>
-        {isFrench ? 'Acheter un billet' : 'Buy a ticket'} <span aria-hidden>↗</span>
+      <button type="button" className={buttonClassName} onClick={() => setOpen(true)}>
+        {label ?? (isFrench ? 'Acheter un billet' : 'Buy a ticket')} <span aria-hidden>↗</span>
       </button>
 
       {/* Portail vers <body> : un ancêtre animé (transform) ne doit pas piéger la fenêtre en position fixe. */}
