@@ -20,6 +20,7 @@ Les secrets ne passent jamais par le site : aucune variable `NEXT_PUBLIC_…` ne
 | `CORS_ORIGINS` | `http://localhost:3001` | origines **HTTPS exactes**, sans chemin ni joker | Origines autorisées pour les requêtes de modification. |
 | `ROOT_DOMAIN` | `localhost:3001` | **obligatoire** : `votally.com` | Domaine des mini-sites. Les actions venant de `<événement>.votally.com` et des domaines personnalisés vérifiés sont acceptées en plus de `CORS_ORIGINS`. |
 | `SENTRY_DSN` | vide | DSN du projet Sentry de l'API | Suivi des erreurs ; vide = désactivé. Aucune donnée personnelle envoyée (voir `api/src/monitoring.ts`). |
+| `BOOTSTRAP_ADMIN_EMAIL` | vide | vide (à retirer après usage) | Au démarrage, ce compte déjà inscrit et vérifié devient administrateur. Pour Render gratuit (pas de console). |
 | `SENTRY_ENVIRONMENT` | vide (= `NODE_ENV`) | `production` | Nom de l'environnement dans Sentry. |
 | `DATABASE_URL` | — (**obligatoire**) | avec `sslmode=require` si la base est distante | PostgreSQL 16 (extensions `citext`, `pgcrypto`). |
 | `DB_POOL_MAX`, `DB_CONNECTION_TIMEOUT_MS`, `DB_IDLE_TIMEOUT_MS`, `DB_STATEMENT_TIMEOUT_MS` | 20, 5 000, 30 000, 15 000 | à ajuster à la taille de la base | Pool de connexions. |
@@ -54,6 +55,7 @@ Les secrets ne passent jamais par le site : aucune variable `NEXT_PUBLIC_…` ne
 | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | build | `production` | Nom de l'environnement dans Sentry. |
 | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | build | facultatif | Envoi des cartes de code à Sentry pour des piles d'appels lisibles. |
 | `NEXT_PUBLIC_ROOT_DOMAIN` | **build** | `votally.com` | Sous-domaines `<slug>.votally.com`. |
+| `NEXT_PUBLIC_SUBDOMAINS` | **build** | vide (activé) ; `0` sans nom de domaine | `0` : pas d'adresses `<événement>.<domaine>` ni de domaines personnalisés ; les liens partagés utilisent `/<événement>`. |
 | `NEXT_PUBLIC_DEV_MOCK` | **build** | `0` | `1` affiche « Simuler le paiement ». Fixé au build : reconstruire après changement. |
 | `NEXT_PUBLIC_MEDIA_URL` | **build** | URL publique des images (CDN) ou vide | |
 

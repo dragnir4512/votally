@@ -1,10 +1,12 @@
 # VOTALLY — Mise en production sur Render, pas à pas
 
+> **Pas encore de budget ni de nom de domaine ?** Commencer par [GUIDE_DEMARRAGE_GRATUIT.md](GUIDE_DEMARRAGE_GRATUIT.md) (version de démonstration gratuite).
+
 > Ce guide suit l'infrastructure retenue : **Render** (site, API, PostgreSQL, sauvegardes), **Cloudflare** (DNS et
-> stockage R2), **Mercy Pay**, **SMSPro**, **Resend**, **Sentry**. Le fichier [`render.yaml`](../render.yaml) décrit
+> stockage R2), **Mercy Pay**, **SMSPro**, **Resend**, **Sentry**. Le fichier [`render.production.yaml`](../render.production.yaml) décrit
 > tout ce que Render doit créer ; ce guide dit où trouver chaque valeur et où la mettre.
 >
-> **Ce qui n'a pas encore été fait pour de vrai :** aucun service Render n'a été créé ; `render.yaml` n'a pas pu être
+> **Ce qui n'a pas encore été fait pour de vrai :** aucun service Render n'a été créé ; `render.production.yaml` n'a pas pu être
 > validé contre le schéma officiel de Render depuis l'environnement de développement (Render le vérifie à l'import,
 > étape 3). Les étapes de vérification (§7) servent justement à contrôler chaque point au premier déploiement.
 
@@ -56,8 +58,8 @@ Garde-les dans un gestionnaire de mots de passe, jamais dans un email ni dans le
 ## 3. Créer les services avec le Blueprint
 
 1. Render → **New** → **Blueprint**.
-2. Choisir le dépôt `dragnir4512/votally`, branche **`main`**. Render lit `render.yaml` et affiche les 3 éléments.
-   *Si Render signale une erreur dans le fichier, copie-moi le message exact : je corrige `render.yaml`.*
+2. Choisir le dépôt `dragnir4512/votally`, branche **`main`** ; dans « Blueprint Path », écrire `render.production.yaml`. Render lit ce fichier et affiche les 3 éléments.
+   *Si Render signale une erreur dans le fichier, copie-moi le message exact : je corrige `render.production.yaml`.*
 3. Render demande les valeurs marquées `sync: false`. Remplis-les avec le tableau du §4 (colonne « Valeur »).
 4. Valider (*Apply*). Render crée la base, construit l'API, **applique les migrations** (`preDeployCommand`), démarre
    l'API, puis construit et démarre le site. Compter 10 à 15 minutes la première fois.
@@ -67,7 +69,7 @@ Garde-les dans un gestionnaire de mots de passe, jamais dans un email ni dans le
 
 ## 4. Où mettre chaque variable du `.env.example`
 
-**Légende** — *Blueprint* : déjà rempli par `render.yaml`, rien à faire. *Demandée* : Render la demande à l'étape 3.
+**Légende** — *Blueprint* : déjà rempli par `render.production.yaml`, rien à faire. *Demandée* : Render la demande à l'étape 3.
 *Générée* : Render crée une valeur aléatoire. *Inutile* : ne pas créer en production.
 
 ### Service `votally-api` (Render → votally-api → Environment)

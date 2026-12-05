@@ -53,6 +53,9 @@ const schema = z.object({
   // Suivi des erreurs (Sentry). Vide = désactivé. Voir src/monitoring.ts (aucune donnée personnelle envoyée).
   SENTRY_DSN: z.preprocess((v) => v === '' ? undefined : v, z.string().url().optional()),
   SENTRY_ENVIRONMENT: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).max(64).optional()),
+  // Premier administrateur sans console (offre gratuite de Render) : au démarrage, ce compte DÉJÀ inscrit et vérifié
+  // devient administrateur. Retirer la variable une fois fait. Voir docs/GUIDE_DEMARRAGE_GRATUIT.md.
+  BOOTSTRAP_ADMIN_EMAIL: z.preprocess((v) => v === '' ? undefined : v, z.string().trim().toLowerCase().email().optional()),
   // Dossier des fichiers téléversés (développement / tests uniquement).
   UPLOAD_DIR: z.string().default('./uploads'),
 }).superRefine((data, ctx) => {

@@ -82,12 +82,12 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
       {contest.status !== 'draft' && (
         <div className="panel contest-panel">
           <div className="contest-panel-heading"><div><span className="contest-kicker">VISIBILITÉ</span><h3>Adresse publique</h3><p>Partage ces liens pour permettre au public de participer.</p></div><span className="contest-panel-symbol">↗</span></div>
-          {([['sub', 'Adresse personnalisée', urls.subdomain], ['path', 'Lien direct', urls.path]] as const).map(([k, label, u]) => (
+          {([...(urls.subdomain ? [['sub', 'Adresse personnalisée', urls.subdomain]] : []), ['path', 'Lien direct', urls.path]] as [string, string, string][]).map(([k, label, u]) => (
             <div className="linkrow contest-linkrow" key={k}><label>{label}</label><input className="input" readOnly value={u} onFocus={(e) => e.target.select()} aria-label={label} />
               <button type="button" className="btn btn-outline sm" onClick={() => copy(k, u)}>{copied === k ? 'Copié ✓' : 'Copier'}</button>
               <a className="btn btn-ghost sm" href={u} target="_blank" rel="noopener noreferrer">Ouvrir</a></div>))}
           <a className="btn btn-wa sm contest-whatsapp" target="_blank" rel="noopener noreferrer"
-             href={`https://wa.me/?text=${encodeURIComponent(`Vote sur « ${contest.name} » : ${urls.subdomain}`)}`}>Partager sur WhatsApp</a>
+             href={`https://wa.me/?text=${encodeURIComponent(`Vote sur « ${contest.name} » : ${urls.best}`)}`}>Partager sur WhatsApp</a>
         </div>
       )}
 

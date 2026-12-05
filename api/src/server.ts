@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { flushMonitoring, initMonitoring, reportError } from './monitoring.js';
 import { config } from './config.js';
 import { pool, q } from './db.js';
+import { promoteBootstrapAdmin } from './bootstrap-admin.js';
 import { settlePayouts } from './payouts.js';
 import { reconcilePendingPayments } from './payments/reconcile.js';
 
@@ -26,6 +27,13 @@ const rateLimitCleanupTimer = setInterval(() => {
     q("DELETE FROM otp_codes WHERE expires_at < now() - interval '7 days'"),
   ]).catch((e) => { console.error('[security-cleanup]', e.message); reportError(e, { task: 'security_cleanup' }); });
 }, 60 * 60_000);
+
+// Premier administrateur (offre gratuite de Render : pas de console pour lancer scripts/make-admin.mjs).
+if (config.BOOTSTRAP_ADMIN_EMAIL) {
+  promoteBootstrapAdmin(config.BOOTSTRAP_ADMIN_EMAIL)
+    .then((r) => console.log(`[admin] ${r}`))
+    .catch((e) => { console.error('[admin]', e.message); reportError(e, { task: 'bootstrap_admin' }); });
+}
 
 const shutdown = () => { clearInterval(timer); clearInterval(reconcileTimer); clearInterval(payoutTimer); clearInterval(rateLimitCleanupTimer); server.close(() => flushMonitoring().then(() => pool.end()).then(() => process.exit(0))); };
 process.on('SIGTERM', shutdown);

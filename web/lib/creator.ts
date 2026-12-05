@@ -59,12 +59,17 @@ export function toInput(iso: string | null | undefined): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Adresses publiques d'un concours : sous-domaine (production) et accès direct par chemin. */
-export function publicUrls(slug: string) {
+/** Les adresses <événement>.<domaine> demandent un nom de domaine à soi (impossible sur une adresse .onrender.com). */
+export const subdomainsEnabled = () => process.env.NEXT_PUBLIC_SUBDOMAINS !== '0';
+
+/** Adresses publiques d'un concours : sous-domaine (si disponible) et accès direct par chemin. */
+export function publicUrls(slug: string): { subdomain: string | null; path: string; best: string } {
   const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? 'localhost:3001';
   const proto = typeof window !== 'undefined' ? window.location.protocol : 'https:';
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return { subdomain: `${proto}//${slug}.${root}`, path: `${origin}/${slug}` };
+  const subdomain = subdomainsEnabled() ? `${proto}//${slug}.${root}` : null;
+  const path = `${origin}/${slug}`;
+  return { subdomain, path, best: subdomain ?? path };
 }
 
 /** « Nom ; description » par ligne -> candidats (lignes vides ignorées, 500 maximum). */

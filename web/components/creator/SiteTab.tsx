@@ -11,7 +11,7 @@ export default function SiteTab({ contest, role }: { contest: MyContest; role: R
       <dl className="totals">
         <div><dt>État</dt><dd>{contest.sitePublished ? 'Publié' : 'Non publié (la page standard de l’événement est affichée)'}</dd></div>
         {contest.sitePublishedAt && <div><dt>Dernière publication</dt><dd>{dateTime(contest.sitePublishedAt)}</dd></div>}
-        <div><dt>Adresse</dt><dd><code>{urls.subdomain}</code></dd></div>
+        <div><dt>Adresse</dt><dd><code>{urls.best}</code></dd></div>
       </dl>
       {contest.moderationHiddenAt && <p className="error small">L’événement est masqué par la modération VOTALLY : le mini-site n’est pas accessible au public.</p>}
       <div className="actions">
