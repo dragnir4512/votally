@@ -106,8 +106,11 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
   useEffect(() => {
     if (!order || !open || order.status === 'confirmed' || ['failed', 'cancelled', 'expired'].includes(order.status)) return;
     let active = true;
+    let ticks = 0;
     const poll = async () => {
       try {
+        // Toutes les 15 s, vérification serveur à serveur auprès du prestataire (si un webhook s'est perdu).
+        if (ticks++ % 5 === 4) await api(`/public/ticket-orders/${encodeURIComponent(order.reference)}/verify`, { method: 'POST' }).catch(() => undefined);
         const result = await api<{ order: Order; tickets: Ticket[] }>(
           `/public/ticket-orders/${encodeURIComponent(order.reference)}`,
         );
@@ -206,7 +209,7 @@ export default function TicketSheet({ slug, lang = 'fr' }: { slug: string; lang?
                 <h3>{isFrench ? 'Paiement en cours de vérification' : 'Payment being verified'}</h3>
                 <p>{isFrench ? 'Garde cette page ouverte. Nous vérifions la transaction auprès du prestataire.' : 'Keep this page open. We are checking the payment with the provider.'}</p>
                 <strong>{order.reference}</strong>
-                {!order.authorizationUrl && process.env.NODE_ENV !== 'production' && (
+                {process.env.NEXT_PUBLIC_DEV_MOCK === '1' && (
                   <button type="button" className="btn btn-outline block" onClick={async () => {
                     try {
                       await api(`/dev/mock-pay/ticket-orders/${order.reference}`, { body: {} });

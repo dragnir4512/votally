@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
 import { q, withTx } from '../db.js';
 import { hashTarget, maskPhone, normalizePhone } from '../security.js';
-import { defaultPaymentProvider, getPaymentProvider, type PaymentMethod } from '../providers.js';
+import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { publicSitePayload } from '../website/service.js';
 import { initiateProviderPayment } from '../payments/payment.service.js';
@@ -239,6 +239,7 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
   phone,
   email: body.email,
   purpose: 'vote',
+  eventId: c.id,
 });
 
 authorizationUrl = paymentUrl;
@@ -252,7 +253,13 @@ await q(
   [created.paymentId, providerReference, authorizationUrl ?? null],
 );
   } catch (e) {
-    console.error('[paiement] initiation refusée', e);
+    if (e instanceof PaymentProviderError && e.ambiguous) {
+      // Issue inconnue (délai dépassé, coupure) : la demande a peut-être atteint le téléphone.
+      // On ne conclut PAS à un échec : le paiement reste « initié », le webhook ou le rapprochement tranchera.
+      console.error('[paiement] initiation incertaine', created.order.reference, e.message);
+      throw new HttpError(504, 'Le service de paiement ne répond pas. Si tu as reçu une demande sur ton téléphone, valide-la ; sinon réessaie dans un instant.', 'provider_timeout');
+    }
+    console.error('[paiement] initiation refusée', created.order.reference, e instanceof Error ? e.message : e);
     await q('SELECT fail_payment($1, $2)', [created.paymentId, 'initiation impossible']);
     throw new HttpError(502, 'Le service de paiement est indisponible, réessaie dans un instant', 'provider_unavailable');
   }
@@ -267,7 +274,7 @@ await q(
   expiresAt: created.order.expires_at,
   authorizationUrl: authorizationUrl ?? null,
   instructions: authorizationUrl
-    ? 'Finalise ton paiement sur la page sécurisée de Notch Pay.'
+    ? 'Finalise ton paiement sur la page sécurisée de Mercy Pay.'
     : 'Valide la demande de paiement reçue sur ton téléphone (code USSD)',
 });
 }));
@@ -300,6 +307,9 @@ publicRouter.post('/orders/:reference/verify', ah(async (req, res) => {
     throw new HttpError(409, 'Référence du paiement indisponible', 'provider_reference_missing');
   }
 
+  if (LEGACY_PAYMENT_PROVIDERS.has(payment.provider)) {
+    throw new HttpError(410, 'Paiement réalisé avec un ancien prestataire : il est conservé tel quel dans l’historique', 'provider_retired');
+  }
   const provider = getPaymentProvider(payment.provider);
 
   if (!provider) {
