@@ -11,9 +11,9 @@ import { bodyBuffer, checkQuota, rawFile, storeFile } from './media.js';
 export const contestsRouter = Router();
 contestsRouter.use(requireAuth);
 
-type Role = 'owner' | 'manager' | 'viewer';
+export type Role = 'owner' | 'manager' | 'viewer';
 
-async function needRole(req: Request, contestId: string, allowed: Role[]): Promise<Role> {
+export async function needRole(req: Request, contestId: string, allowed: Role[]): Promise<Role> {
   const r = await q('SELECT role FROM contest_members WHERE contest_id = $1 AND user_id = $2 AND status = \'active\'', [contestId, req.user!.id]);
   const role = r.rows[0]?.role as Role | undefined;
   if (!role) throw new HttpError(404, 'Concours introuvable', 'not_found');            // ne révèle pas l'existence
@@ -233,8 +233,22 @@ contestsRouter.delete('/:id', ah(async (req, res) => {
   res.status(204).end();
 }));
 
-// ---------- Candidats ----------
-const candidateBody = z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(2000).nullish(), sortOrder: z.number().int().optional() });
+// ---------- Candidats = éléments soumis au vote (personne, équipe, artiste, projet, œuvre…) ----------
+const CANDIDATE_KINDS = ['person', 'candidate', 'team', 'group', 'artist', 'project', 'artwork', 'participant', 'list', 'other'] as const;
+const candidateFields = {
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(2000).nullish(),
+  sortOrder: z.number().int().optional(),
+  kind: z.enum(CANDIDATE_KINDS).optional(),
+  kindLabel: z.string().trim().min(1).max(40).nullish(),          // libellé libre (« Plat », « Startup »…), obligatoire pour « other »
+  categoryId: z.string().uuid().nullish(),
+  profile: z.record(z.string().max(60), z.union([z.string().max(1000), z.number(), z.boolean(), z.null()]))
+    .refine((o) => Object.keys(o).length <= 30, 'Trop de champs de profil').optional(),
+};
+const otherNeedsLabel = (b: { kind?: string; kindLabel?: string | null }, ctx: z.RefinementCtx) => {
+  if (b.kind === 'other' && !b.kindLabel) ctx.addIssue({ code: 'custom', path: ['kindLabel'], message: 'Indique ce qui est soumis au vote (ex. « Plat », « Startup »).' });
+};
+const candidateBody = z.object(candidateFields).superRefine(otherNeedsLabel);
 
 contestsRouter.get('/:id/candidates', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
@@ -251,8 +265,11 @@ contestsRouter.post('/:id/candidates', ah(async (req, res) => {
   const rows = await withTx(req.user!.id, async (c) => {
     const out = [];
     for (const [i, it] of items.entries()) {
-      out.push((await c.query('INSERT INTO candidates (contest_id, name, description, sort_order) VALUES ($1,$2,$3,$4) RETURNING *',
-        [id, it.name, it.description ?? null, it.sortOrder ?? i])).rows[0]);
+      out.push((await c.query(
+        `INSERT INTO candidates (contest_id, name, description, sort_order, kind, kind_label, category_id, profile)
+         VALUES ($1,$2,$3,$4,COALESCE($5,'candidate'),$6,$7,$8) RETURNING *`,
+        [id, it.name, it.description ?? null, it.sortOrder ?? i, it.kind ?? null, it.kindLabel ?? null, it.categoryId ?? null,
+         JSON.stringify(it.profile ?? {})])).rows[0]);
     }
     return out;
   });
@@ -262,11 +279,18 @@ contestsRouter.post('/:id/candidates', ah(async (req, res) => {
 contestsRouter.patch('/:id/candidates/:cid', ah(async (req, res) => {
   const id = uuidParam(req, 'id'); const cid = uuidParam(req, 'cid');
   await needRole(req, id, ['owner', 'manager']);
-  const b = candidateBody.partial().extend({ isActive: z.boolean().optional() }).parse(req.body);
-  const r = await q(
-    `UPDATE candidates SET name = COALESCE($3, name), description = COALESCE($4, description),
-            sort_order = COALESCE($5, sort_order), is_active = COALESCE($6, is_active)
-      WHERE id = $2 AND contest_id = $1 RETURNING *`, [id, cid, b.name ?? null, b.description ?? null, b.sortOrder ?? null, b.isActive ?? null]);
+  const b = z.object(candidateFields).partial().extend({ isActive: z.boolean().optional() }).superRefine(otherNeedsLabel).parse(req.body);
+  const cols: Record<string, string> = { name: 'name', description: 'description', sortOrder: 'sort_order', isActive: 'is_active',
+    kind: 'kind', kindLabel: 'kind_label', categoryId: 'category_id', profile: 'profile' };
+  const sets: string[] = []; const vals: unknown[] = [id, cid];
+  for (const [k, col] of Object.entries(cols)) {
+    const v = (b as Record<string, unknown>)[k];
+    if (v === undefined || (k === 'name' && v === null)) continue;
+    vals.push(k === 'profile' ? JSON.stringify(v ?? {}) : v);
+    sets.push(`${col} = $${vals.length}`);
+  }
+  if (!sets.length) throw new HttpError(400, 'Aucun champ à modifier', 'empty_patch');
+  const r = await q(`UPDATE candidates SET ${sets.join(', ')} WHERE id = $2 AND contest_id = $1 RETURNING *`, vals);
   if (!r.rows[0]) throw new HttpError(404, 'Candidat introuvable', 'not_found');
   res.json({ candidate: toCamel(r.rows[0]) });
 }));
@@ -314,8 +338,10 @@ contestsRouter.post('/:id/logo', rawFile, ah(async (req, res) => {
 contestsRouter.post('/:id/packs', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner']);
-  const b = z.object({ votesCount: z.number().int().min(1).max(100000), priceXaf: z.number().int().min(1), label: z.string().max(60).nullish() }).parse(req.body);
-  const r = await q('INSERT INTO vote_packs (contest_id, label, votes_count, price_xaf) VALUES ($1,$2,$3,$4) RETURNING *', [id, b.label ?? null, b.votesCount, b.priceXaf]);
+  const b = z.object({ votesCount: z.number().int().min(1).max(100000), priceXaf: z.number().int().min(1), label: z.string().max(60).nullish(),
+    votingSessionId: z.string().uuid().optional() }).parse(req.body);   // session principale par défaut
+  const r = await q('INSERT INTO vote_packs (contest_id, label, votes_count, price_xaf, voting_session_id) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+    [id, b.label ?? null, b.votesCount, b.priceXaf, b.votingSessionId ?? null]);
   res.status(201).json({ pack: toCamel(r.rows[0]) });
 }));
 contestsRouter.delete('/:id/packs/:pid', ah(async (req, res) => {
