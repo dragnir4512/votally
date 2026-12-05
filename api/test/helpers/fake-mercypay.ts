@@ -67,7 +67,7 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
         return json(422, { error: { type: 'invalid_request_error', code: 'validation_failed', message: 'Solde disponible insuffisant pour ce montant.', param: 'amount', request_id: 'req_test' } });
       }
       merchant.balance -= body.amount;
-      const fee = Math.floor(body.amount * 0.02);          // 2 % (arrondi non documenté : inférieur ici, pour tester l'écart d'1 FCFA)
+      const fee = Math.floor(body.amount * 0.023);         // ~2,3 % comme constaté en sandbox (11 sur 500, 23 sur 1 000), arrondi inférieur
       const id = 'po_' + randomBytes(16).toString('hex');
       const payout = {
         id, object: 'payout', livemode: opts.livemode ?? false, created: new Date().toISOString(),

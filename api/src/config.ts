@@ -31,6 +31,11 @@ const schema = z.object({
   MERCYPAY_API_BASE_URL: z.string().url().default('https://mercy-pay.com'),
   MERCYPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
   MERCYPAY_RETRY_BASE_MS: z.coerce.number().int().min(0).max(10000).default(500),
+  // Estimation de la commission Mercy Pay sur un retrait, annoncée AVANT confirmation (points de base).
+  // La documentation annonce 2 % ; la sandbox applique environ 2,3 % (11 FCFA sur 500, 23 sur 1 000, constaté
+  // le 5/12/2026). On annonce donc 2,3 % arrondi au supérieur pour ne jamais promettre plus que reçu ;
+  // la commission réellement appliquée est toujours enregistrée et affichée.
+  MERCYPAY_PAYOUT_FEE_BPS: z.coerce.number().int().min(0).max(1000).default(230),
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
   RESEND_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
   EMAIL_FROM: z.preprocess((v) => v === '' ? undefined : v, z.string().min(3).optional()),

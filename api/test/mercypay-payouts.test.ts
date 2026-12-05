@@ -101,10 +101,10 @@ describe('Retraits Mercy Pay — configuration et frais', () => {
     expect(s.body.payouts.mode).toBe('sandbox');
   });
 
-  it('commission Mercy Pay de 2 % annoncée avant confirmation (arrondi supérieur)', async () => {
+  it('commission Mercy Pay annoncée avant confirmation (2,3 %, arrondi supérieur : jamais plus promis que reçu)', async () => {
     const creator = await signup();
-    expect((await creator.agent.get('/payouts/quote?amountXaf=5000')).body).toEqual({ amountXaf: 5000, feeXaf: 100, netXaf: 4900 });
-    expect((await creator.agent.get('/payouts/quote?amountXaf=5025')).body).toEqual({ amountXaf: 5025, feeXaf: 101, netXaf: 4924 });
+    expect((await creator.agent.get('/payouts/quote?amountXaf=5000')).body).toEqual({ amountXaf: 5000, feeXaf: 115, netXaf: 4885 });
+    expect((await creator.agent.get('/payouts/quote?amountXaf=5025')).body).toEqual({ amountXaf: 5025, feeXaf: 116, netXaf: 4909 });
   });
 });
 
@@ -113,7 +113,7 @@ describe('Retraits Mercy Pay — parcours', () => {
     const creator = await fundedCreator();
     const res = await payout(creator.agent, 5025);
     expect(res.status, JSON.stringify(res.body)).toBe(201);
-    expect(res.body.payout).toMatchObject({ status: 'processing', amountXaf: 5025, feeXaf: 100, netXaf: 4925 });   // montants réellement appliqués par Mercy Pay
+    expect(res.body.payout).toMatchObject({ status: 'processing', amountXaf: 5025, feeXaf: 115, netXaf: 4910 });   // montants réellement appliqués par Mercy Pay
     const id = res.body.payout.id as string;
 
     // Requête envoyée : montant brut, devise, destination Mobile Money, clé d'idempotence liée au retrait.
@@ -127,7 +127,7 @@ describe('Retraits Mercy Pay — parcours', () => {
     const mp = fake.payoutByVotallyId(id);
     let r = await row(id);
     expect(r).toMatchObject({ status: 'processing', provider: 'mercypay', provider_reference: mp.id, provider_status: 'requested',
-      provider_status_detail: 'pending_processing', provider_fee_xaf: 100, provider_net_xaf: 4925, dispatch_attempts: 1 });
+      provider_status_detail: 'pending_processing', provider_fee_xaf: 115, provider_net_xaf: 4910, dispatch_attempts: 1 });
     expect(fake.merchant.balance).toBe(1_000_000 - 5025);
 
     // Tant que le retrait est en cours : somme réservée, rien de comptabilisé.
@@ -143,8 +143,8 @@ describe('Retraits Mercy Pay — parcours', () => {
     expect(r.completed_at).not.toBeNull();
     // Écriture comptable : organisateur débité du brut ; net et commission Mercy Pay réellement appliqués.
     expect(await ledger(id)).toEqual([
-      { code: 'CLEARING:mercypay', direction: 'credit', amount_xaf: 4925 },
-      { code: 'LIABILITY:PROVIDER_FEES', direction: 'credit', amount_xaf: 100 },
+      { code: 'CLEARING:mercypay', direction: 'credit', amount_xaf: 4910 },
+      { code: 'LIABILITY:PROVIDER_FEES', direction: 'credit', amount_xaf: 115 },
       { code: `LIABILITY:CREATOR:${creator.userId}`, direction: 'debit', amount_xaf: 5025 },
     ]);
     expect((await creator.agent.get('/me/balance')).body.balance).toMatchObject({ totalXaf: 495, withdrawableXaf: 495, inFlightXaf: 0 });
@@ -214,7 +214,7 @@ describe('Retraits Mercy Pay — doublons et issues incertaines', () => {
     // Nouvel envoi applicatif : refusé car le retrait est déjà parti.
     expect(await dispatchPayout(id)).toBe('processing');
     // Nouvel envoi direct à Mercy Pay avec la même clé : Mercy Pay rejoue la même réponse.
-    const again = await mercyPayProvider.disburse({ reference: id, amountXaf: 5000, netXaf: 4900, method: 'mtn_momo', phone: '+237677123456', name: 'AWA RETRAIT' });
+    const again = await mercyPayProvider.disburse({ reference: id, amountXaf: 5000, netXaf: 4885, method: 'mtn_momo', phone: '+237677123456', name: 'AWA RETRAIT' });
     expect(again.providerReference).toBe(first.id);
     expect([...fake.payouts.values()].filter((p) => p.metadata?.votally_payout_id === id)).toHaveLength(1);
     expect(fake.merchant.balance).toBe(1_000_000 - 5000);

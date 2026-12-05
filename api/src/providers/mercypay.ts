@@ -192,13 +192,12 @@ export function verifyMercyPaySignature(rawBody: Buffer, header: string | undefi
 // /api/payouts/get, /api/payouts/list et les webhooks payout.paid / payout.failed / payout.canceled.
 //  - POST /api/v1/payouts : « Clé live seulement ». Idempotency-Key obligatoire (rejouable 24 h).
 //    `amount` est débité EN TOTALITÉ du solde Mercy Pay de VOTALLY ; Mercy Pay retient sa commission
-//    (`fee_amount`, 2 % de `amount`) et envoie `net_amount` au bénéficiaire.
+//    (`fee_amount`, « 2 % » selon la doc, ~2,3 % constaté en sandbox) et envoie `net_amount` au bénéficiaire.
+//    La sandbox accepte les retraits (la doc dit « clé live seulement »).
 //  - 422 validation_failed (param amount) : « Solde disponible insuffisant pour ce montant. »
 //  - GET /api/v1/payouts/{id} : état du retrait ; GET /api/v1/payouts : liste filtrable par date.
 // ---------------------------------------------------------------------------------------------
 
-/** Commission Mercy Pay sur un retrait : 2 % du montant (documentation officielle). */
-export const MERCYPAY_PAYOUT_FEE_BPS = 200;
 
 /** Clé d'idempotence stable par retrait VOTALLY : renvoyer la demande ne crée jamais un second retrait. */
 export const mercyPayPayoutIdempotencyKey = (payoutId: string) => `votally-payout-${payoutId}`;
@@ -393,8 +392,8 @@ export const mercyPayProvider: PaymentProvider = {
   },
 
   estimatePayoutFee(amountXaf: number): number {
-    // 2 % du montant d'après la documentation ; arrondi supérieur pour ne jamais promettre plus que reçu.
-    return Math.ceil((amountXaf * MERCYPAY_PAYOUT_FEE_BPS) / 10_000);
+    // Estimation (MERCYPAY_PAYOUT_FEE_BPS) arrondie au supérieur : jamais plus promis que reçu.
+    return Math.ceil((amountXaf * config.MERCYPAY_PAYOUT_FEE_BPS) / 10_000);
   },
 
   async disburse({ reference, amountXaf, method, phone, name }) {

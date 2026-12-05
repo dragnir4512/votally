@@ -147,9 +147,10 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
 
   /**
    * Retraits : la documentation indique « Clé live seulement », mais la sandbox accepte les retraits
-   * (constaté en CI le 5/12/2026). Pour chaque numéro de test « retrait » officiel, on crée un retrait,
-   * on vérifie l'idempotence réelle (même clé = même retrait), puis on suit le retrait par GET /payouts/{id}
-   * jusqu'à son issue, qui doit correspondre à l'issue annoncée par Mercy Pay pour ce numéro.
+   * (constaté en CI le 5/12/2026). Les numéros de test « retrait » officiels sont lus dans l'API.
+   * Pour chacun : création, idempotence réelle (même clé = même retrait), suivi par GET /payouts/{id}
+   * jusqu'à l'issue annoncée. Un refus « solde insuffisant » (422, solde sandbox épuisé) est une issue
+   * documentée : il doit être traité comme un échec net, sans retrait créé.
    * Les commissions réellement appliquées sont écrites dans le journal de la CI.
    */
   it('retraits sandbox : création idempotente, suivi jusqu\'à l\'issue annoncée, commission observée', async () => {
@@ -157,33 +158,43 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
     const payoutNumbers = numbers.filter((x) => x.applies_to === 'payout' && (x.provider === 'MTN_MOMO_CMR' || x.provider === 'ORANGE_CMR'));
     console.info('[sandbox retrait] numéros de test', JSON.stringify(payoutNumbers.map((n) => ({ provider: n.provider, outcome: n.outcome }))));
     expect(payoutNumbers.length, 'aucun numéro de test « retrait » pour le Cameroun').toBeGreaterThan(0);
-    const expected: Record<string, string[]> = { succeeded: ['succeeded'], paid: ['succeeded'], failed: ['failed'], pending: ['processing'] };
+    const expected: Record<string, string> = { succeeded: 'succeeded', paid: 'succeeded', failed: 'failed' };
+    const method = (n: { provider: string }) => (n.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo') as 'mtn_momo' | 'orange_money';
+
+    /** Crée un retrait sandbox et le suit jusqu'à son issue (le solde sandbox est rendu quand il échoue). */
+    async function run(n: { provider: string; phone: string; outcome: string }, amountXaf: number) {
+      const input = { reference: crypto.randomUUID(), amountXaf, netXaf: amountXaf, method: method(n), phone: n.phone, name: 'SANDBOX VOTALLY' };
+      const created = await mercyPayProvider.disburse(input);
+      if (created.status === 'failed' && !created.providerReference) {
+        expect(created.failureCode).toBe('validation_failed');          // refus net : solde sandbox insuffisant
+        return { created, final: created };
+      }
+      expect(created.providerReference).toMatch(/^po_/);
+      expect((await mercyPayProvider.disburse(input)).providerReference).toBe(created.providerReference);   // idempotence réelle
+      let final = await mercyPayProvider.verifyPayout(input.reference, { providerReference: created.providerReference, amountXaf });
+      const deadline = Date.now() + 45_000;
+      while (final.status === 'processing' && n.outcome !== 'pending' && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 3000));
+        final = await mercyPayProvider.verifyPayout(input.reference, { providerReference: created.providerReference, amountXaf });
+      }
+      return { created, final };
+    }
 
     for (const n of payoutNumbers) {
-      const reference = crypto.randomUUID();
-      const input = { reference, amountXaf: 1000, netXaf: 980, method: (n.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo') as 'mtn_momo' | 'orange_money', phone: n.phone, name: 'SANDBOX VOTALLY' };
-      const r = await mercyPayProvider.disburse(input);
-      console.info('[sandbox retrait] création', n.provider, n.outcome, JSON.stringify(r));
-      expect(r.providerReference).toMatch(/^po_/);
-      expect((await mercyPayProvider.disburse(input)).providerReference).toBe(r.providerReference);     // idempotence réelle
-      let v = await mercyPayProvider.verifyPayout(reference, { providerReference: r.providerReference, amountXaf: 1000 });
-      const deadline = Date.now() + 45_000;
-      while (v.status === 'processing' && !['pending'].includes(n.outcome) && Date.now() < deadline) {
-        await new Promise((res) => setTimeout(res, 3000));
-        v = await mercyPayProvider.verifyPayout(reference, { providerReference: r.providerReference, amountXaf: 1000 });
-      }
-      console.info('[sandbox retrait] issue', n.provider, n.outcome, JSON.stringify(v));
-      if (expected[n.outcome]) expect(expected[n.outcome]).toContain(v.status);
+      const { created, final } = await run(n, 300);
+      console.info('[sandbox retrait] issue', n.provider, n.outcome, JSON.stringify({ created, final }));
+      if (created.providerReference && expected[n.outcome]) expect(final.status).toBe(expected[n.outcome]);
     }
 
     // Commission réellement appliquée selon le montant (la documentation annonce 2 %, sans préciser l'arrondi).
     const probe = payoutNumbers.find((n) => n.outcome === 'failed') ?? payoutNumbers[0]!;
     const fees: Record<number, unknown> = {};
-    for (const amountXaf of [100, 500, 1000, 1250, 4000, 5000, 5025, 10_000, 100_000]) {
-      const r = await mercyPayProvider.disburse({ reference: crypto.randomUUID(), amountXaf, netXaf: amountXaf, method: probe.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo',
-        phone: probe.phone, name: 'SANDBOX VOTALLY' });
-      fees[amountXaf] = r.status === 'failed' && !r.providerReference ? `refus : ${r.reason}` : { fee: r.providerFeeXaf, net: r.providerNetXaf, estimate: mercyPayProvider.estimatePayoutFee(amountXaf) };
+    for (const amountXaf of [100, 200, 300, 400, 500, 700, 1000]) {
+      const { created } = await run(probe, amountXaf);
+      fees[amountXaf] = created.providerReference
+        ? { fee: created.providerFeeXaf, net: created.providerNetXaf, estimate: mercyPayProvider.estimatePayoutFee(amountXaf) }
+        : `refus : ${created.failureCode}`;
     }
     console.info('[sandbox retrait] commissions', JSON.stringify(fees));
-  }, 300_000);
+  }, 600_000);
 });
