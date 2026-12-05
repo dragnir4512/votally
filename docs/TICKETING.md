@@ -10,7 +10,7 @@ La billetterie réutilise le même contrat de fournisseur de paiement que les vo
 - ticket_payments est lié à ticket_orders et applique ses propres contrôles.
 - reconcileProviderPayment() cherche d'abord une transaction de vote, puis une transaction de billetterie, et vérifie le montant auprès du même fournisseur avant confirmation.
 
-Cette séparation évite de casser les contraintes SQL et les écritures du module de vote tout en mutualisant NotchPay.
+Cette séparation évite de casser les contraintes SQL et les écritures du module de vote tout en mutualisant l'agrégateur (Mercy Pay depuis la phase 5, voir docs/MERCYPAY.md).
 
 ## Commissions et calculs
 
@@ -47,14 +47,14 @@ Cette séparation évite de casser les contraintes SQL et les écritures du modu
 
 ## Mobile Money et e-mail
 
-NotchPay accepte un numéro de téléphone lorsque l'e-mail est absent pour les paiements Mobile Money. Les parcours API et l'interface de vote ont donc été rendus compatibles avec un e-mail facultatif. Les méthodes exposées actuellement sont MTN MoMo et Orange Money ; la carte reste désactivée.
+Mercy Pay encaisse le Mobile Money avec le seul numéro de téléphone (e-mail facultatif, `payer_email`). Les parcours API et l'interface de vote ont donc été rendus compatibles avec un e-mail facultatif. Les méthodes exposées actuellement sont MTN MoMo et Orange Money ; la carte reste désactivée.
 
 ## État et éléments restant à finaliser
 
 Cette branche contient le socle SQL et API, les tests d'intégration, le traitement partagé des paiements, l'interface publique de vente, l'espace organisateur, le contrôle d'entrée et le PDF avec QR vectoriels. Avant toute fusion ou mise en production, il reste notamment à livrer :
 
 1. parcours de remboursement effectif via un fournisseur de décaissement configuré ;
-2. test de bout en bout avec un compte NotchPay de test et validation de la réception réelle des webhooks ;
+2. test de bout en bout avec la sandbox Mercy Pay (prêt : `npm --prefix api run mercypay:sandbox`, secret `MERCYPAY_SANDBOX_API_KEY`) et validation de la réception réelle des webhooks ;
 3. vérification séparée des exigences de production, des secrets et de la politique de conservation des données.
 
 Aucun paiement réel ni décaissement réel n'a été exécuté par cette branche.

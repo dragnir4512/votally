@@ -15,16 +15,18 @@ const schema = z.object({
   BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
   // Frais de transaction estimés (points de base) affichés au votant. 250 = 2,5 %. À remplacer par le barème réel de l'agrégateur.
   FEE_RATE_BPS: z.coerce.number().int().min(0).max(1000).default(250),
-  PAYMENT_PROVIDER: z.enum(['mock', 'notchpay']).default('mock'),
+  PAYMENT_PROVIDER: z.enum(['mock', 'mercypay']).default('mock'),
   SMS_PROVIDER: z.enum(['console', 'smspro']).default('console'),
   SMSPRO_API_BASE_URL: z.string().url().default('https://v2.smspro.cm'),
   SMSPRO_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
   SMSPRO_SENDER_ID: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).max(11).optional()),
   MOCK_WEBHOOK_SECRET: z.string().min(8).default('mock-secret-change-me'),
-    // --- Notch Pay : paiements entrants ---
-  NOTCHPAY_PUBLIC_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
-  NOTCHPAY_HASH_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
-  NOTCHPAY_CALLBACK_URL: z.preprocess((v) => v === '' ? undefined : v, z.string().url().optional()),
+  // --- Mercy Pay : paiements entrants (phase 5). Secrets côté serveur uniquement, jamais dans le frontend. ---
+  MERCYPAY_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().regex(/^mp_(sandbox|live)_/, 'MERCYPAY_API_KEY doit commencer par mp_sandbox_ ou mp_live_').optional()),
+  MERCYPAY_WEBHOOK_SECRET: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
+  MERCYPAY_API_BASE_URL: z.string().url().default('https://mercy-pay.com'),
+  MERCYPAY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(15000),
+  MERCYPAY_RETRY_BASE_MS: z.coerce.number().int().min(0).max(10000).default(500),
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
   RESEND_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
   EMAIL_FROM: z.preprocess((v) => v === '' ? undefined : v, z.string().min(3).optional()),
@@ -89,21 +91,20 @@ const schema = z.object({
   if (data.NODE_ENV === 'production' && data.SMS_PROVIDER !== 'smspro') {
     ctx.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'En production, SMS_PROVIDER=smspro est obligatoire' });
   }
-  if (data.PAYMENT_PROVIDER === 'notchpay') {
-    const requiredKeys = [
-      'NOTCHPAY_PUBLIC_KEY',
-      'NOTCHPAY_HASH_KEY',
-      'NOTCHPAY_CALLBACK_URL',
-    ] as const;
-
-    for (const key of requiredKeys) {
-      if (!data[key]) {
-        ctx.addIssue({
-          code: 'custom',
-          path: [key],
-          message: `${key} est obligatoire lorsque PAYMENT_PROVIDER=notchpay`,
-        });
-      }
+  if (data.PAYMENT_PROVIDER === 'mercypay') {
+    for (const key of ['MERCYPAY_API_KEY', 'MERCYPAY_WEBHOOK_SECRET'] as const) {
+      if (!data[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} est obligatoire lorsque PAYMENT_PROVIDER=mercypay` });
+    }
+    const live = data.MERCYPAY_API_KEY?.startsWith('mp_live_');
+    // Garde-fous : jamais d'argent réel hors production, jamais de sandbox en production.
+    if (data.NODE_ENV === 'production' && data.MERCYPAY_API_KEY && !live) {
+      ctx.addIssue({ code: 'custom', path: ['MERCYPAY_API_KEY'], message: 'En production, la clé Mercy Pay doit être une clé live (mp_live_…)' });
+    }
+    if (data.NODE_ENV !== 'production' && live) {
+      ctx.addIssue({ code: 'custom', path: ['MERCYPAY_API_KEY'], message: 'Hors production, seule une clé sandbox (mp_sandbox_…) est acceptée' });
+    }
+    if (new URL(data.MERCYPAY_API_BASE_URL).protocol !== 'https:') {
+      ctx.addIssue({ code: 'custom', path: ['MERCYPAY_API_BASE_URL'], message: 'MERCYPAY_API_BASE_URL doit être en HTTPS' });
     }
   }
 });
@@ -117,7 +118,7 @@ export const config = parsed.data;
 export const isProd = config.NODE_ENV === 'production';
 export const isTest = config.NODE_ENV === 'test';
 
-// Garde-fou de production : aucun paiement réel n'est encore intégré.
+// Garde-fou de production : seul Mercy Pay (clé live) encaisse en production.
 // Le simulateur mock ne doit JAMAIS pouvoir être utilisé pour encaisser des votes en production.
 if (isProd && config.PAYMENT_PROVIDER === 'mock') {
   console.error('Configuration invalide : PAYMENT_PROVIDER=mock est interdit en production. Configure un agrégateur réel avant le déploiement.');

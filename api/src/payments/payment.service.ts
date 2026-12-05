@@ -19,17 +19,30 @@ export async function initiateProviderPayment(
   return provider.initiate(input);
 }
 
+/**
+ * Vérification serveur à serveur d'un paiement, avec les contrôles financiers communs à tous les
+ * agrégateurs : montant exact, devise XAF, référence VOTALLY (quand l'agrégateur la renvoie).
+ * Un paiement réussi qui ne passe pas un contrôle n'est JAMAIS confirmé : l'erreur est journalisée
+ * et l'événement reste à traiter pour une revue.
+ */
 export async function verifyProviderPayment(
   provider: PaymentProvider,
   providerReference: string,
   expectedAmountXaf: number,
+  expectedReference?: string,
 ) {
   const result = await provider.verify(providerReference);
+  if (result.merchantReference && expectedReference && result.merchantReference !== expectedReference) {
+    throw new Error(`Référence incohérente : ${result.merchantReference} reçue, ${expectedReference} attendue.`);
+  }
   if (result.status === 'succeeded') {
     if (!Number.isSafeInteger(result.amountXaf) || result.amountXaf !== expectedAmountXaf) {
       throw new Error(
         `Montant absent ou incohérent : ${result.amountXaf ?? 'non fourni'} reçu, ${expectedAmountXaf} attendu.`,
       );
+    }
+    if (result.currency !== 'XAF') {
+      throw new Error(`Devise absente ou incohérente : ${result.currency ?? 'non fournie'} reçue, XAF attendue.`);
     }
   }
   return result;

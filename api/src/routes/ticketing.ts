@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
 import { q, withTx } from '../db.js';
 import { hashTarget, maskPhone, normalizePhone } from '../security.js';
-import { defaultPaymentProvider, getPaymentProvider, type PaymentMethod } from '../providers.js';
+import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { createTicketPdf } from '../ticket-pdf.js';
 import { initiateProviderPayment, ticketCommission, TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
@@ -236,6 +236,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       email: body.email,
       name: body.buyerName,
       purpose: 'ticket',
+      eventId: contest.id,
     });
     authorizationUrl = initiated.authorizationUrl;
     await q(
@@ -245,7 +246,12 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       [created.paymentId, initiated.providerReference, authorizationUrl ?? null],
     );
   } catch (error) {
-    console.error('[billetterie] initiation paiement refusée', error);
+    if (error instanceof PaymentProviderError && error.ambiguous) {
+      // Issue inconnue : places gardées jusqu'à l'expiration normale de la commande ; le webhook ou le rapprochement tranchera.
+      console.error('[billetterie] initiation incertaine', created.order.reference, error.message);
+      throw new HttpError(504, 'Le service de paiement ne répond pas. Si tu as reçu une demande sur ton téléphone, valide-la ; sinon réessaie dans un instant.', 'provider_timeout');
+    }
+    console.error('[billetterie] initiation paiement refusée', created.order.reference, error instanceof Error ? error.message : error);
     await q(
       `UPDATE ticket_payments SET status = 'failed', failure_reason = 'initiation impossible',
         completed_at = now() WHERE id = $1`,
@@ -365,6 +371,9 @@ ticketingRouter.post('/ticket-orders/:reference/verify', ah(async (req, res) => 
   )).rows[0];
   if (!payment) throw new HttpError(404, 'Paiement de billet introuvable', 'payment_not_found');
   if (!payment.provider_reference) throw new HttpError(409, 'Référence de paiement indisponible', 'provider_reference_missing');
+  if (LEGACY_PAYMENT_PROVIDERS.has(payment.provider)) {
+    throw new HttpError(410, 'Paiement réalisé avec un ancien prestataire : il est conservé tel quel dans l’historique', 'provider_retired');
+  }
   const paymentProvider = getPaymentProvider(payment.provider);
   if (!paymentProvider) throw new HttpError(502, 'Prestataire de paiement indisponible', 'provider_unavailable');
   const verification = await reconcileProviderPayment(paymentProvider, payment.provider_reference);

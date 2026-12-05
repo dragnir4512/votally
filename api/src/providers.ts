@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { config, isProd, isTest } from './config.js';
-import { notchPayProvider } from './providers/notchpay.js';
+import { mercyPayProvider } from './providers/mercypay.js';
 import { HttpError } from './http.js';
 
 // ============ SMS ============
@@ -65,46 +65,8 @@ export const email = {
 };
 
 // ============ PAIEMENT ============
-export type PaymentMethod = 'mtn_momo' | 'orange_money' | 'card';
-/** Type de transaction métier (phase 4) : « VT-… » pour les votes, « TK-… » pour les billets. */
-export type PaymentPurpose = 'vote' | 'ticket';
-export type ProviderStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
-
-/** Contrat à implémenter pour chaque agrégateur (CinetPay, Notch Pay, Monetbil, Campay, Flutterwave...). */
-export interface PaymentProvider {
-  readonly name: string;
-  /** Frais de transaction affichés au votant AVANT paiement (FCFA entiers). */
-  estimateFee(subtotalXaf: number): number;
-    initiate(i: {
-    reference: string;
-    amountXaf: number;
-    method: PaymentMethod;
-    phone?: string;
-    email?: string;
-    name?: string;
-    /** Nature de la transaction : les votes et les billets ont des références, comptes et commissions distincts. */
-    purpose?: PaymentPurpose;
-  }): Promise<{
-    providerReference: string;
-    authorizationUrl?: string;
-  }>;
-  /** Vérification serveur à serveur : on ne se fie JAMAIS au seul contenu du webhook. */
-  verify(providerReference: string): Promise<{ status: ProviderStatus; amountXaf?: number }>;
-  verifyWebhookSignature(rawBody: Buffer, signature: string | undefined): boolean;
-  parseWebhook(body: any): { eventId: string; providerReference: string };
-
-  // ---- Retraits des créateurs (décaissement vers Mobile Money) ----
-  /** Frais de retrait retenus sur le montant demandé (FCFA entiers). */
-  estimatePayoutFee(amountXaf: number): number;
-  /**
-   * Envoie l'argent. `reference` (identifiant du retrait chez nous) sert de clé d'idempotence côté agrégateur :
-   * rappeler disburse avec la même référence NE DOIT PAS payer deux fois.
-   */
-  disburse(i: { reference: string; amountXaf: number; method: 'mtn_momo' | 'orange_money'; phone: string; name: string }):
-    Promise<{ providerReference: string; status: 'succeeded' | 'processing' | 'failed'; reason?: string }>;
-  /** Retrouve un retrait par NOTRE référence ('unknown' si l'agrégateur ne le connaît pas). */
-  verifyPayout(reference: string): Promise<{ status: 'succeeded' | 'processing' | 'failed' | 'unknown'; providerReference?: string; reason?: string }>;
-}
+export * from './providers/types.js';
+import type { PaymentProvider, ProviderStatus } from './providers/types.js';
 
 // --- Agrégateur factice pour développement et tests ---
 const mockPayments = new Map<string, { status: ProviderStatus; amountXaf: number }>();
@@ -130,15 +92,16 @@ export const mockProvider: PaymentProvider & {
   async verifyPayout(reference) { return mockPayouts.get(reference) ?? { status: 'unknown' as const }; },
   setPayoutStatus(reference, status) { const p = mockPayouts.get(reference); if (p) p.status = status; },
   name: 'mock',
+  webhookSignatureHeader: 'x-signature',
   estimateFee: (subtotal) => Math.ceil((subtotal * config.FEE_RATE_BPS) / 10_000),
-  async initiate({ amountXaf, email }) {
+  async initiate({ amountXaf }) {
     const providerReference = 'MOCK-' + randomUUID();
     mockPayments.set(providerReference, { status: 'pending', amountXaf });
     return { providerReference };
   },
   async verify(ref) {
     const p = mockPayments.get(ref);
-    return p ? { status: p.status, amountXaf: p.amountXaf } : { status: 'failed' };
+    return p ? { status: p.status, amountXaf: p.amountXaf, currency: 'XAF' } : { status: 'failed' as const };
   },
   sign: (raw) => createHmac('sha256', config.MOCK_WEBHOOK_SECRET).update(raw).digest('hex'),
   setStatus(ref, status) { const p = mockPayments.get(ref); if (p) p.status = status; },
@@ -149,12 +112,19 @@ export const mockProvider: PaymentProvider & {
     return a.length === b.length && timingSafeEqual(a, b);
   },
   parseWebhook: (body) => ({ eventId: String(body.eventId), providerReference: String(body.providerReference) }),
+
 };
 
 const providers: Record<string, PaymentProvider> = {
   mock: mockProvider,
-  notchpay: notchPayProvider,
+  mercypay: mercyPayProvider,
 };
+
+/**
+ * Anciens agrégateurs : leurs transactions restent en base, intactes (historique financier),
+ * mais plus aucun appel ne part vers eux et leurs webhooks ne modifient plus rien (phase 5).
+ */
+export const LEGACY_PAYMENT_PROVIDERS = new Set(['notchpay']);
 
 export const getPaymentProvider = (name: string) => providers[name];
 

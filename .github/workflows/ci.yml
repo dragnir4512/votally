@@ -9,6 +9,8 @@ on:
     branches:
       - main
       - claude/epic-gates-5cwi1l
+  # Lancement manuel sur n'importe quelle branche (ex. branches de phase empilées).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -74,47 +76,23 @@ jobs:
         run: npm --prefix api run typecheck
       - name: API test suite
         run: npm --prefix api test
-      - name: Optional Notch Pay Sandbox smoke test (phone only)
+      - name: Mercy Pay Sandbox end-to-end (votes et billets)
         env:
-          NOTCHPAY_PUBLIC_KEY: ${{ secrets.NOTCHPAY_TEST_PUBLIC_KEY }}
-          NOTCHPAY_CALLBACK_URL: ${{ vars.NOTCHPAY_SANDBOX_CALLBACK_URL || 'https://example.com/votally-sandbox-callback' }}
-          NOTCHPAY_SANDBOX_METHOD: mtn_momo
-          NOTCHPAY_SANDBOX_PHONE: +237670000000
-          NOTCHPAY_SANDBOX_AMOUNT_XAF: 1000
+          MERCYPAY_SANDBOX_API_KEY: ${{ secrets.MERCYPAY_SANDBOX_API_KEY }}
+          MERCYPAY_SANDBOX_WEBHOOK_SECRET: ${{ secrets.MERCYPAY_SANDBOX_WEBHOOK_SECRET }}
         run: |
-          if [ -z "$NOTCHPAY_PUBLIC_KEY" ]; then
-            echo "::notice::Sandbox Notch Pay non exécuté : configure le secret NOTCHPAY_TEST_PUBLIC_KEY pour activer ce contrôle."
+          if [ -z "$MERCYPAY_SANDBOX_API_KEY" ]; then
+            echo "::notice::Sandbox Mercy Pay non exécutée : ajoute le secret GitHub MERCYPAY_SANDBOX_API_KEY (clé mp_sandbox_…)."
             exit 0
           fi
-          case "$NOTCHPAY_PUBLIC_KEY" in
-            pk_test_*|test_*) ;;
+          case "$MERCYPAY_SANDBOX_API_KEY" in
+            mp_sandbox_*) ;;
             *)
-              # Garde de sécurité : on ne lance jamais ce test avec une clé de production.
-              echo "::warning::Sandbox Notch Pay non exécuté : le secret NOTCHPAY_TEST_PUBLIC_KEY n'est pas une clé Sandbox (pk_test_ ou test_)."
-              exit 0 ;;
+              # Garde de sécurité : jamais de clé de production dans la CI.
+              echo "::error::Le secret MERCYPAY_SANDBOX_API_KEY n'est pas une clé sandbox (mp_sandbox_…). Test refusé."
+              exit 1 ;;
           esac
-          npm --prefix api run notchpay:sandbox
-
-      - name: Optional Notch Pay Sandbox smoke test (Orange Money, phone only)
-        env:
-          NOTCHPAY_PUBLIC_KEY: ${{ secrets.NOTCHPAY_TEST_PUBLIC_KEY }}
-          NOTCHPAY_CALLBACK_URL: ${{ vars.NOTCHPAY_SANDBOX_CALLBACK_URL || 'https://example.com/votally-sandbox-callback' }}
-          NOTCHPAY_SANDBOX_METHOD: orange_money
-          NOTCHPAY_SANDBOX_PHONE: +237690000000
-          NOTCHPAY_SANDBOX_AMOUNT_XAF: 1000
-        run: |
-          if [ -z "$NOTCHPAY_PUBLIC_KEY" ]; then
-            echo "::notice::Sandbox Orange Money non exécuté : configure le secret NOTCHPAY_TEST_PUBLIC_KEY pour activer ce contrôle."
-            exit 0
-          fi
-          case "$NOTCHPAY_PUBLIC_KEY" in
-            pk_test_*|test_*) ;;
-            *)
-              # Garde de sécurité : on ne lance jamais ce test avec une clé de production.
-              echo "::warning::Sandbox Orange Money non exécuté : le secret NOTCHPAY_TEST_PUBLIC_KEY n'est pas une clé Sandbox (pk_test_ ou test_)."
-              exit 0 ;;
-          esac
-          npm --prefix api run notchpay:sandbox
+          npm --prefix api run mercypay:sandbox
 
   web:
     name: Web — typecheck, tests and production build

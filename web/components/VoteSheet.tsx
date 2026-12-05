@@ -71,8 +71,11 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   // Suivi du paiement : interrogation toutes les 3 s jusqu'à la confirmation ou l'expiration
   useEffect(() => {
     if (step !== 'pending' || !order) return;
+    let ticks = 0;
     const id = setInterval(async () => {
       try {
+        // Toutes les 15 s, vérification serveur à serveur auprès du prestataire (si un webhook s'est perdu).
+        if (ticks++ % 5 === 4) await api(`/public/orders/${order.reference}/verify`, { method: 'POST' }).catch(() => undefined);
         const r = await api<{ order: { status: string } }>(`/public/orders/${order.reference}`);
         if (r.order.status === 'confirmed') { setReceipt(order.reference); setStep('done'); }
         else if (['failed', 'expired', 'cancelled'].includes(r.order.status)) setStep('failed');

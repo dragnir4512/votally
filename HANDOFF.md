@@ -127,6 +127,8 @@ En développement, la réponse d'inscription contient `devCode` (le code n'est p
 
 **Webhook** — `POST /webhooks/payments/:provider` (corps brut + en-tête `x-signature`).
 **Développement** (absent en production) — `POST /dev/mock-pay/orders/:reference` {status?} simule le paiement d'une commande comme un vrai webhook ; `POST /dev/mock-pay/:providerReference` {status} change seulement le statut chez l'agrégateur factice.
+
+**Paiements réels (phase 5)** — agrégateur Mercy Pay (`PAYMENT_PROVIDER=mercypay`) : configuration, sécurité, webhook `POST /webhooks/payments/mercypay`, rapprochement et tests sandbox dans `docs/MERCYPAY.md`. Notch Pay est retiré ; son historique reste intact.
 Format d'erreur : `{ "error": { "code", "message" } }` ; les règles métier de la base arrivent en 422 avec un message français.
 
 ## Principes à ne pas casser

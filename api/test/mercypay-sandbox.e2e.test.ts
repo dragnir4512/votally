@@ -1,0 +1,147 @@
+import { createHmac, randomBytes } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, describe, expect, it } from 'vitest';
+
+/**
+ * Tests de bout en bout contre la VRAIE sandbox Mercy Pay (aucun argent réel).
+ * Ignorés sans clé : `MERCYPAY_SANDBOX_API_KEY` (secret GitHub du même nom, ou variable locale).
+ * Garde-fou : refus si la clé n'est pas une clé sandbox (mp_sandbox_…).
+ *
+ * Les numéros de test et leur issue (réussi / échoué / en attente) sont lus dans l'API officielle
+ * GET /api/v1/test_helpers/mobile_money_numbers : rien n'est recopié en dur.
+ */
+const SANDBOX_KEY = process.env.MERCYPAY_SANDBOX_API_KEY ?? '';
+const enabled = SANDBOX_KEY.startsWith('mp_sandbox_');
+const BASE = process.env.MERCYPAY_SANDBOX_API_BASE_URL || 'https://mercy-pay.com';
+// La sandbox ne peut pas joindre ce runner : la réception est rejouée avec l'événement réel lu par l'API,
+// signé localement avec ce secret (ou celui de l'endpoint sandbox s'il est fourni).
+const WEBHOOK_SECRET = process.env.MERCYPAY_SANDBOX_WEBHOOK_SECRET || 'whsec_local_' + randomBytes(12).toString('hex');
+const WAIT_MS = Number(process.env.MERCYPAY_SANDBOX_WAIT_MS ?? 90_000);
+
+if (enabled) {
+  Object.assign(process.env, {
+    PAYMENT_PROVIDER: 'mercypay', MERCYPAY_API_KEY: SANDBOX_KEY, MERCYPAY_WEBHOOK_SECRET: WEBHOOK_SECRET, MERCYPAY_API_BASE_URL: BASE,
+  });
+}
+
+if (!enabled) {
+  describe.skip('Mercy Pay — sandbox réelle (MERCYPAY_SANDBOX_API_KEY absente ou non sandbox)', () => { it('ignoré', () => {}); });
+}
+
+if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async () => {
+  const { createApp } = await import('../src/app');
+  const { pool, q } = await import('../src/db');
+  const app = createApp();
+  afterAll(async () => { await pool.end(); });
+
+  const api = async (path: string) => {
+    const r = await fetch(`${BASE}/api/v1${path}`, { headers: { Authorization: `Bearer ${SANDBOX_KEY}`, Accept: 'application/json' } });
+    const body = await r.json();
+    if (!r.ok) throw new Error(`Sandbox ${path} : HTTP ${r.status} ${JSON.stringify(body).slice(0, 300)}`);
+    return body as any;
+  };
+  const numbers: Array<{ provider: string; phone: string; applies_to: string; outcome: string }> =
+    (await api('/test_helpers/mobile_money_numbers?country=CMR')).data;
+  const pick = (outcome: string) => {
+    const n = numbers.find((x) => x.applies_to === 'payment' && x.outcome === outcome && (x.provider === 'MTN_MOMO_CMR' || x.provider === 'ORANGE_CMR'));
+    if (!n) throw new Error(`Aucun numéro de test sandbox « ${outcome} » pour le Cameroun`);
+    return { phone: n.phone.replace(/^237/, ''), method: n.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo' };
+  };
+
+  const rnd = () => Math.random().toString(36).slice(2, 9);
+  async function event() {
+    const agent = request.agent(app);
+    const email = `sbx-${rnd()}@test.cm`;
+    const r = await agent.post('/auth/register').send({ email, password: 'Motdepasse1', fullName: 'Sandbox Mercy', acceptTerms: true });
+    await agent.post('/auth/verify').send({ email, code: r.body.devCode }).expect(200);
+    const c = await agent.post('/contests').send({ name: `Sandbox ${rnd()}`, rules: 'Règlement', voteType: 'paid', votePriceXaf: 100 });
+    const id = c.body.contest.id as string;
+    const cands = await agent.post(`/contests/${id}/candidates`).send([{ name: 'Alice' }, { name: 'Bella' }]);
+    await agent.post(`/contests/${id}/actions/activate`).expect(200);
+    return { agent, id, slug: c.body.contest.slug as string, candidateId: cands.body.candidates[0].id as string };
+  }
+  async function until(fn: () => Promise<string>, done: (s: string) => boolean) {
+    const end = Date.now() + WAIT_MS;
+    let last = '';
+    while (Date.now() < end) {
+      last = await fn();
+      if (done(last)) return last;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    return last;
+  }
+  const verifyVote = async (ref: string) => (await request(app).post(`/public/orders/${ref}/verify`).send({})).body.order?.status as string;
+
+  it('vote payé : création, statut vérifié, confirmation, webhook réel rejoué, double confirmation impossible', async () => {
+    const ev = await event();
+    const { phone, method } = pick('succeeded');
+    const order = await request(app).post(`/public/contests/${ev.slug}/orders`).send({ method, phone, choices: [{ candidateId: ev.candidateId, quantity: 2 }] });
+    expect(order.status, JSON.stringify(order.body)).toBe(201);
+    const ref = order.body.reference as string;
+    expect(await until(() => verifyVote(ref), (s) => s === 'confirmed')).toBe('confirmed');
+
+    const pay = (await q(`SELECT p.provider_reference FROM payments p JOIN vote_orders o ON o.id = p.order_id WHERE o.reference = $1`, [ref])).rows[0];
+    const remote = (await api(`/payments/${pay.provider_reference}`)).data;
+    expect(remote).toMatchObject({ status: 'succeeded', currency: 'XAF', livemode: false, metadata: { votally_reference: ref, votally_type: 'vote', votally_event_id: ev.id } });
+
+    // Événement réel émis par la sandbox pour CE paiement, rejoué sur notre endpoint.
+    const events = (await api('/events?type=payment.succeeded&limit=50')).data as any[];
+    const evt = events.find((e) => e.data?.id === pay.provider_reference);
+    if (evt) {
+      const raw = JSON.stringify(evt);
+      const t = Math.floor(Date.now() / 1000);
+      const sig = `t=${t},v1=${createHmac('sha256', WEBHOOK_SECRET).update(`${t}.${raw}`).digest('hex')}`;
+      const first = await request(app).post('/webhooks/payments/mercypay').set('content-type', 'application/json').set('MercyPay-Signature', sig).send(raw);
+      expect(first.status, JSON.stringify(first.body)).toBe(200);
+      expect(['already_confirmed']).toContain(first.body.outcome);
+      const again = await request(app).post('/webhooks/payments/mercypay').set('content-type', 'application/json').set('MercyPay-Signature', sig).send(raw);
+      expect(again.body.duplicate).toBe(true);
+      const bad = await request(app).post('/webhooks/payments/mercypay').set('content-type', 'application/json').set('MercyPay-Signature', `t=${t},v1=00`).send(raw);
+      expect(bad.status).toBe(401);
+    } else {
+      console.warn('Événement payment.succeeded pas encore listé par la sandbox : rejeu du webhook non exécuté.');
+    }
+    const votes = await q('SELECT sum(v.quantity)::int AS n FROM votes v JOIN vote_orders o ON o.id = v.order_id WHERE o.reference = $1', [ref]);
+    expect(votes.rows[0].n).toBe(2);
+  }, WAIT_MS + 60_000);
+
+  it('vote échoué : le paiement est clos en échec, aucun vote', async () => {
+    const ev = await event();
+    const { phone, method } = pick('failed');
+    const order = await request(app).post(`/public/contests/${ev.slug}/orders`).send({ method, phone, choices: [{ candidateId: ev.candidateId, quantity: 1 }] });
+    expect(order.status, JSON.stringify(order.body)).toBe(201);
+    const ref = order.body.reference as string;
+    const status = await until(async () => {
+      await request(app).post(`/public/orders/${ref}/verify`).send({});
+      return (await q(`SELECT p.status FROM payments p JOIN vote_orders o ON o.id = p.order_id WHERE o.reference = $1`, [ref])).rows[0].status;
+    }, (s) => s !== 'pending' && s !== 'initiated');
+    expect(status).toBe('failed');
+    expect(await verifyVote(ref)).not.toBe('confirmed');
+  }, WAIT_MS + 60_000);
+
+  it('vote en attente : reste en attente, jamais confirmé', async () => {
+    const ev = await event();
+    const { phone, method } = pick('pending');
+    const order = await request(app).post(`/public/contests/${ev.slug}/orders`).send({ method, phone, choices: [{ candidateId: ev.candidateId, quantity: 1 }] });
+    expect(order.status, JSON.stringify(order.body)).toBe(201);
+    await new Promise((r) => setTimeout(r, 8000));
+    expect(await verifyVote(order.body.reference)).toBe('pending');
+  }, 60_000);
+
+  it('billet payé : billets émis une seule fois', async () => {
+    const ev = await event();
+    const type = await ev.agent.post(`/contests/${ev.id}/ticket-types`).send({ name: 'Standard', priceXaf: 2000 });
+    await ev.agent.patch(`/contests/${ev.id}/ticketing`).send({ enabled: true }).expect(200);
+    const { phone, method } = pick('succeeded');
+    const buy = await request(app).post(`/public/contests/${ev.slug}/ticket-orders`).send({
+      buyerName: 'Sandbox Acheteuse', phone, method, items: [{ ticketTypeId: type.body.ticketType.id, quantity: 1 }],
+    });
+    expect(buy.status, JSON.stringify(buy.body)).toBe(201);
+    const ref = buy.body.reference as string;
+    const verify = async () => (await request(app).post(`/public/ticket-orders/${ref}/verify`).send({})).body.order?.status as string;
+    expect(await until(verify, (s) => s === 'confirmed')).toBe('confirmed');
+    expect(await verify()).toBe('confirmed');
+    const tickets = await q('SELECT count(*)::int AS n FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE o.reference = $1', [ref]);
+    expect(tickets.rows[0].n).toBe(1);
+  }, WAIT_MS + 60_000);
+});
