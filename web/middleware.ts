@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { apiBaseUrl } from './lib/api-url';
 
 // slug.votally.com  ->  /slug   (le navigateur garde l'adresse du sous-domaine)
 // monevenement.cm   ->  /slug   (domaine personnalisé, seulement après vérification DNS côté API)
@@ -11,7 +12,7 @@ async function slugForDomain(host: string): Promise<string | null> {
   if (hit && Date.now() - hit.at < TTL) return hit.slug;
   let slug: string | null = null;
   try {
-    const res = await fetch(`${process.env.API_URL ?? 'http://localhost:3000'}/public/domains/${encodeURIComponent(host)}`, { cache: 'no-store' });
+    const res = await fetch(`${apiBaseUrl()}/public/domains/${encodeURIComponent(host)}`, { cache: 'no-store' });
     if (res.ok) slug = ((await res.json()) as { slug?: string }).slug ?? null;
   } catch { /* API injoignable : on laisse passer */ }
   if (domainCache.size > 5000) domainCache.clear();

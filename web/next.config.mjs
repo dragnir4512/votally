@@ -1,7 +1,12 @@
-const API_URL = process.env.API_URL ?? 'http://localhost:3000';
+import { withSentryConfig } from '@sentry/nextjs/config';
+
+// Adresse de l'API côté serveur. Sur Render, render.yaml fournit API_HOSTPORT (adresse interne « hôte:port » du
+// service API sur le réseau privé) ; API_URL, si elle est renseignée, reste prioritaire.
+// Les réécritures sont calculées au BUILD : la variable doit donc exister au moment du build.
+const API_URL = process.env.API_URL || (process.env.API_HOSTPORT ? `http://${process.env.API_HOSTPORT}` : 'http://localhost:3000');
 
 /** @type {import('next').NextConfig} */
-export default {
+const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   // Le navigateur appelle toujours /api/... (même origine) : pas de CORS, et l'adresse réelle de l'API reste privée.
@@ -16,3 +21,14 @@ export default {
     ] }];
   },
 };
+
+// Sentry : sans SENTRY_AUTH_TOKEN, aucun fichier n'est envoyé à Sentry pendant le build (les erreurs restent
+// signalées, avec des piles d'appels moins lisibles). Les cartes de code source ne sont jamais servies au public.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  telemetry: false,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN, deleteSourcemapsAfterUpload: true },
+});

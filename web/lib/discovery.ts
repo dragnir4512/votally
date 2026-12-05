@@ -1,7 +1,8 @@
 import 'server-only';
+import { apiBaseUrl } from './api-url';
 
 /** Phase 7 — lecture côté serveur des données publiques de découverte (API réelle, jamais de données figées). */
-const API = process.env.API_URL ?? 'http://localhost:3000';
+const API = apiBaseUrl();
 
 export type EventPhase = 'live' | 'upcoming' | 'paused' | 'ended';
 export interface EventSummary {

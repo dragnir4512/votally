@@ -1,5 +1,8 @@
 # VOTALLY — Procédure de déploiement
 
+> **Production retenue : Render.** Suivre [DEPLOIEMENT_RENDER.md](DEPLOIEMENT_RENDER.md) et [`render.yaml`](../render.yaml).
+> La procédure ci-dessous (serveur classique) reste valable pour une préproduction ou un autre hébergeur.
+
 > Rien n'a encore été déployé en production réelle. Cette procédure a été suivie de bout en bout sur un serveur de test
 > (base PostgreSQL 16 neuve, API en mode développement, site en build de production) lors de la phase 8.
 > Les étapes marquées **(prod)** n'ont pas pu être exécutées : elles demandent les comptes réels (domaine, Mercy Pay live,
@@ -87,7 +90,7 @@ variable fautive dans le journal du service).
 
 ## 4. Configuration Mercy Pay **(prod)**
 
-Voir [MERCYPAY.md §8](MERCYPAY.md#8-configuration-pas-à-pas-préproduction-puis-production).
+Sur Render : [DEPLOIEMENT_RENDER.md](DEPLOIEMENT_RENDER.md). Voir aussi [MERCYPAY.md §8](MERCYPAY.md#8-configuration-pas-à-pas-préproduction-puis-production).
 
 ## 5. Contrôles après déploiement
 

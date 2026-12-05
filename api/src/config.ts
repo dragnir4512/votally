@@ -37,6 +37,9 @@ const schema = z.object({
   // la commission réellement appliquée est toujours enregistrée et affichée.
   MERCYPAY_PAYOUT_FEE_BPS: z.coerce.number().int().min(0).max(1000).default(230),
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
+  // Domaine racine des mini-sites (ex. votally.com ; en local localhost:3001). Les actions venant de <slug>.<ROOT_DOMAIN>
+  // et des domaines personnalisés VÉRIFIÉS sont acceptées par la défense CSRF, en plus de CORS_ORIGINS.
+  ROOT_DOMAIN: z.preprocess((v) => v === '' ? undefined : v, z.string().regex(/^[a-z0-9.-]+(:\d+)?$/i, 'ROOT_DOMAIN : nom de domaine sans https:// ni chemin (ex. votally.com)').optional()),
   RESEND_API_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
   EMAIL_FROM: z.preprocess((v) => v === '' ? undefined : v, z.string().min(3).optional()),
   // Stockage objet compatible S3. Les secrets ne doivent jamais être versionnés.
@@ -47,6 +50,9 @@ const schema = z.object({
   S3_ACCESS_KEY_ID: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
   S3_SECRET_ACCESS_KEY: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
   S3_SESSION_TOKEN: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).optional()),
+  // Suivi des erreurs (Sentry). Vide = désactivé. Voir src/monitoring.ts (aucune donnée personnelle envoyée).
+  SENTRY_DSN: z.preprocess((v) => v === '' ? undefined : v, z.string().url().optional()),
+  SENTRY_ENVIRONMENT: z.preprocess((v) => v === '' ? undefined : v, z.string().min(1).max(64).optional()),
   // Dossier des fichiers téléversés (développement / tests uniquement).
   UPLOAD_DIR: z.string().default('./uploads'),
 }).superRefine((data, ctx) => {
@@ -86,6 +92,9 @@ const schema = z.object({
     }
     if (data.JWT_SECRET.startsWith('remplace-moi-') || data.PHONE_HASH_PEPPER.startsWith('remplace-moi-')) {
       ctx.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'Les valeurs d’exemple doivent être remplacées par des secrets aléatoires' });
+    }
+    if (!data.ROOT_DOMAIN) {
+      ctx.addIssue({ code: 'custom', path: ['ROOT_DOMAIN'], message: 'ROOT_DOMAIN est obligatoire en production (ex. votally.com) : sans lui, les votes depuis les mini-sites sont refusés' });
     }
     if (!data.RESEND_API_KEY || !data.EMAIL_FROM) {
       ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'RESEND_API_KEY et EMAIL_FROM sont obligatoires en production pour la récupération de compte par email' });

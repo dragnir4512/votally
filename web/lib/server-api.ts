@@ -1,8 +1,9 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import type { ContestPage } from './types';
+import { apiBaseUrl } from './api-url';
 
-const API = process.env.API_URL ?? 'http://localhost:3000';
+const API = apiBaseUrl();
 
 export type Loaded = { kind: 'ok'; data: ContestPage } | { kind: 'notfound' } | { kind: 'private' };
 

@@ -24,6 +24,35 @@ import { creatorTicketingRouter } from './routes/creator-ticketing.js';
 import { votingRouter } from './routes/voting.js';
 import { websiteRouter } from './routes/website.js';
 
+const allowedOrigins = new Set(config.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean));
+const rootDomain = config.ROOT_DOMAIN?.toLowerCase();
+const SUBDOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const customDomainCache = new Map<string, { ok: boolean; at: number }>();
+
+/**
+ * Origine autorisée pour une action (POST, PATCH, DELETE…) venant d'un navigateur :
+ * 1. une origine exacte de CORS_ORIGINS (le site principal) ;
+ * 2. un mini-site <slug>.<ROOT_DOMAIN> (un seul niveau, même schéma que le site : https en production) ;
+ * 3. un domaine personnalisé dont la vérification DNS a abouti (résultat gardé 5 minutes).
+ */
+export async function isAllowedOrigin(origin: string): Promise<boolean> {
+  if (allowedOrigins.has(origin)) return true;
+  let url: URL;
+  try { url = new URL(origin); } catch { return false; }
+  if (url.origin !== origin) return false;                                  // pas de chemin, d'identifiants ni de « null »
+  if (isProd && url.protocol !== 'https:') return false;
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+  const host = url.host.toLowerCase();
+  if (rootDomain && host.endsWith(`.${rootDomain}`) && SUBDOMAIN_LABEL.test(host.slice(0, -rootDomain.length - 1))) return true;
+  if (url.port) return false;                                               // un domaine personnalisé n'a pas de port
+  const hit = customDomainCache.get(host);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.ok;
+  const r = await q('SELECT 1 FROM event_websites WHERE custom_domain = $1 AND domain_verified_at IS NOT NULL LIMIT 1', [host]);
+  if (customDomainCache.size > 5000) customDomainCache.clear();
+  customDomainCache.set(host, { ok: r.rowCount! > 0, at: Date.now() });
+  return r.rowCount! > 0;
+}
+
 const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHandler =>
   (req, res, next) => {
     if (isTest) { next(); return; }
@@ -74,14 +103,13 @@ export function createApp() {
 
   // Défense CSRF complémentaire : les navigateurs envoient Origin sur les mutations.
   // Les clients serveur-à-serveur sans Origin (webhooks, applications natives) restent acceptés.
-  const allowedOrigins = new Set(config.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean));
+  // Les mini-sites (<slug>.<ROOT_DOMAIN>) et les domaines personnalisés vérifiés appellent aussi /api via le site :
+  // leurs votes, achats et connexions doivent être acceptés (voir isAllowedOrigin).
   app.use((req, _res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     const origin = req.get('origin');
-    if (origin && !allowedOrigins.has(origin)) {
-      return next(new HttpError(403, 'Origine non autorisée', 'origin_not_allowed'));
-    }
-    next();
+    if (!origin) return next();
+    isAllowedOrigin(origin).then((ok) => next(ok ? undefined : new HttpError(403, 'Origine non autorisée', 'origin_not_allowed')), next);
   });
 
   app.use('/webhooks', limiter(300, 60_000, 'webhooks'), express.raw({ type: '*/*', limit: '200kb' }), webhooksRouter);   // corps brut AVANT express.json

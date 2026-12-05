@@ -1,0 +1,118 @@
+# VOTALLY — plan d'infrastructure Render (« Blueprint »). Guide pas à pas : docs/DEPLOIEMENT_RENDER.md
+#
+#   Navigateur ──HTTPS──► votally-web (Next.js : votally.com, www, *.votally.com)
+#                            └─ /api/... ──réseau privé──► votally-api (Node.js) ──► votally-db (PostgreSQL 16)
+#   Mercy Pay ──HTTPS──► votally-api (webhooks, adresse publique : api.votally.com)
+#
+# Les valeurs marquées « sync: false » sont des secrets ou des réglages propres à VOTALLY : Render les demande à la
+# création du Blueprint (où les trouver : docs/DEPLOIEMENT_RENDER.md §4). Aucun secret n'est écrit dans ce fichier.
+# Région : Francfort, la plus proche de l'Afrique centrale parmi celles de Render.
+
+databases:
+  - name: votally-db
+    databaseName: votally
+    user: votally
+    plan: 0.1c-256mb            # à augmenter avec le trafic (Render → votally-db → Settings → Plan)
+    region: frankfurt
+    postgresMajorVersion: '16'  # version testée en CI
+    ipAllowList: []             # aucune connexion depuis Internet : seulement les services Render
+
+services:
+  # ---------------------------------------------------------------- API
+  - type: web
+    name: votally-api
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb            # payant obligatoire : migrations avant mise en ligne + réception du réseau privé
+    branch: main
+    autoDeployTrigger: checksPass   # ne déploie que si la CI GitHub est verte
+    buildCommand: npm ci && npm --prefix api ci --include=dev
+    preDeployCommand: node scripts/migrate.js up   # migrations 001 → … avant chaque mise en ligne ; idempotent
+    startCommand: cd api && node ./node_modules/tsx/dist/cli.mjs src/server.ts
+    healthCheckPath: /health
+    domains:
+      - api.votally.com
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY_HOPS
+        value: '1'              # à vérifier après la mise en ligne (guide §7)
+      - key: DATABASE_URL
+        fromDatabase:
+          name: votally-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PHONE_HASH_PEPPER  # NE JAMAIS le changer ni le perdre : en garder une copie (guide §4)
+        generateValue: true
+      - key: BCRYPT_COST
+        value: '12'
+      - key: CORS_ORIGINS
+        sync: false             # https://votally.com
+      - key: ROOT_DOMAIN
+        sync: false             # votally.com
+      - key: PAYMENT_PROVIDER
+        value: mercypay
+      - key: MERCYPAY_API_KEY
+        sync: false             # mp_live_…
+      - key: MERCYPAY_WEBHOOK_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false             # VOTALLY <no-reply@votally.com>
+      - key: SMS_PROVIDER
+        value: smspro
+      - key: SMSPRO_API_KEY
+        sync: false
+      - key: SMSPRO_SENDER_ID
+        sync: false
+      - key: STORAGE_DRIVER
+        value: s3
+      - key: S3_ENDPOINT
+        sync: false             # https://<identifiant de compte>.r2.cloudflarestorage.com
+      - key: S3_REGION
+        value: auto             # valeur attendue par Cloudflare R2
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
+
+  # ---------------------------------------------------------------- Site
+  - type: web
+    name: votally-web
+    runtime: node
+    region: frankfurt
+    plan: 0.5c-512mb
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npm --prefix web ci && npm --prefix web run build
+    startCommand: cd web && ./node_modules/.bin/next start -H 0.0.0.0 -p $PORT
+    healthCheckPath: /
+    domains:
+      - votally.com             # Render ajoute www.votally.com et le redirige vers votally.com
+      - '*.votally.com'         # mini-sites : <événement>.votally.com
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: API_HOSTPORT       # adresse interne de l'API (réseau privé), lue au build et au démarrage
+        fromService:
+          name: votally-api
+          type: web
+          property: hostport
+      - key: NEXT_PUBLIC_ROOT_DOMAIN
+        sync: false             # votally.com
+      - key: NEXT_PUBLIC_DEV_MOCK
+        value: '0'              # jamais de bouton « Simuler le paiement » en production
+      - key: NEXT_PUBLIC_SENTRY_DSN
+        sync: false
+      - key: NEXT_PUBLIC_SENTRY_ENVIRONMENT
+        value: production

@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Discovery from '../../../components/public/Discovery';
 import { parseFilters } from '../../../lib/discovery';
+import { apiBaseUrl } from '../../../lib/api-url';
 
-const API = process.env.API_URL ?? 'http://localhost:3000';
+const API = apiBaseUrl();
 type Props = { params: Promise<{ code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 async function loadCategory(code: string): Promise<{ code: string; label: string } | null> {
