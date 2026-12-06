@@ -7,6 +7,7 @@ import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { createTicketPdf } from '../ticket-pdf.js';
+import { loadTicketContext, ticketBrand } from '../ticketing/context.js';
 import { assertCardPayment, initiateProviderPayment, minOrderMinutes, paymentReturnUrl, ticketCommission, TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
 
 export const ticketingRouter = Router();
@@ -284,7 +285,7 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
     [req.params.reference],
   );
   const order = (await q(
-    `SELECT o.reference, o.status, o.buyer_name, o.subtotal_xaf, o.fee_xaf,
+    `SELECT o.contest_id, o.reference, o.status, o.buyer_name, o.subtotal_xaf, o.fee_xaf,
             o.total_xaf, o.created_at, o.confirmed_at, o.expires_at, c.name AS contest_name, c.slug,
             c.site_content->>'location' AS event_location,
             EXISTS (SELECT 1 FROM ticket_payments p WHERE p.order_id = o.id AND p.needs_refund) AS needs_refund
@@ -304,8 +305,12 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
       [req.params.reference],
     )).rows
     : [];
+  const { contest_id: contestId, ...publicOrder } = order;
+  const ctx = await loadTicketContext(contestId);
   res.json({
-    order: toCamel(order),
+    order: toCamel(publicOrder),
+    look: ctx?.look ?? null,
+    event: ctx?.event ?? null,
     tickets: tickets.map((ticket) => ({
       id: ticket.id,
       ticketCode: ticket.ticket_code,
@@ -324,7 +329,7 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
 
 ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
   const order = (await q(
-    `SELECT o.reference, o.status, o.buyer_name, o.confirmed_at, c.name AS contest_name,
+    `SELECT o.contest_id, o.reference, o.status, o.buyer_name, o.confirmed_at, c.name AS contest_name,
             c.site_content->>'location' AS event_location
        FROM ticket_orders o JOIN contests c ON c.id = o.contest_id
       WHERE o.reference = $1`,
@@ -344,7 +349,8 @@ ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
     [req.params.reference],
   );
   if (rows.rows.length === 0) throw new HttpError(409, 'Aucun billet émis pour cette commande', 'tickets_missing');
-  const pdf = createTicketPdf(rows.rows.map((ticket) => ({
+  const ctx = await loadTicketContext(order.contest_id);
+  const pdf = await createTicketPdf(rows.rows.map((ticket) => ({
     ticketId: ticket.id,
     ticketCode: ticket.ticket_code,
     qrToken: ticket.qr_token,
@@ -357,7 +363,7 @@ ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
     accessConditions: ticket.access_conditions,
     accessStartsAt: ticket.access_starts_at,
     accessEndsAt: ticket.access_ends_at,
-  })));
+  })), ctx ? await ticketBrand(ctx) : null);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="VOTALLY-${order.reference}.pdf"`);
   res.setHeader('Cache-Control', 'private, no-store');

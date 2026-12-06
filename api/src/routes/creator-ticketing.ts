@@ -6,6 +6,9 @@ import { requireAuth } from '../security.js';
 import { TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
 import { TICKET_STATUS_LABELS } from './ticketing.js';
 import { ensureTicketsSection } from '../website/service.js';
+import { ticketSettingsSchema, type TicketSettings } from '../ticketing/look.js';
+import { loadTicketContext, ticketBrand } from '../ticketing/context.js';
+import { createTicketPdf } from '../ticket-pdf.js';
 
 export const creatorTicketingRouter = Router();
 creatorTicketingRouter.use(requireAuth);
@@ -117,6 +120,74 @@ creatorTicketingRouter.patch('/:contestId/ticketing', ah(async (req, res) => {
     [req.user!.id, enabled ? 'ticketing.enabled' : 'ticketing.disabled', contestId,
       JSON.stringify({ ticketingEnabled: enabled, websiteTicketsSectionAddedTo: siteSections }), req.ip ?? null]);
   res.json({ ticketing: toCamel(r), websiteTicketsSectionAddedTo: siteSections });
+}));
+
+// ---------- Billets personnalisés : informations de l'événement et apparence (033) ----------
+/** Images du billet : uniquement des fichiers publics déposés par un membre actif de l'événement. */
+async function assertTicketImages(contestId: string, s: TicketSettings) {
+  const keys = [s.logoKey, s.design.backgroundImageKey, s.design.artImageKey].filter((k): k is string => !!k);
+  if (!keys.length) return;
+  const ok = (await q(
+    `SELECT count(DISTINCT u.key)::int AS n FROM uploads u
+       JOIN contest_members m ON m.user_id = u.owner_user_id AND m.contest_id = $1 AND m.status = 'active'
+      WHERE u.key = ANY($2) AND u.visibility = 'public'`, [contestId, [...new Set(keys)]])).rows[0].n;
+  if (ok !== new Set(keys).size) throw new HttpError(400, 'Image introuvable pour cet événement', 'invalid_image');
+}
+
+const settingsPayload = (ctx: NonNullable<Awaited<ReturnType<typeof loadTicketContext>>>) =>
+  ({ settings: ctx.settings, look: ctx.look, event: ctx.event, inherited: ctx.inherited, contest: ctx.contest });
+
+creatorTicketingRouter.get('/:contestId/ticket-settings', ah(async (req, res) => {
+  const contestId = req.params.contestId as string;
+  await requireContestRole(req, contestId, ['owner', 'manager', 'viewer']);
+  const ctx = await loadTicketContext(contestId);
+  if (!ctx) throw new HttpError(404, 'Concours introuvable', 'not_found');
+  res.json(settingsPayload(ctx));
+}));
+
+creatorTicketingRouter.put('/:contestId/ticket-settings', ah(async (req, res) => {
+  const contestId = req.params.contestId as string;
+  await requireContestRole(req, contestId, ['owner', 'manager']);
+  const settings = ticketSettingsSchema.parse(req.body ?? {});
+  await assertTicketImages(contestId, settings);
+  const before = (await q('SELECT ticket_settings FROM contests WHERE id = $1', [contestId])).rows[0]?.ticket_settings ?? {};
+  await q('UPDATE contests SET ticket_settings = $2 WHERE id = $1', [contestId, JSON.stringify(settings)]);
+  await q(
+    `INSERT INTO audit_logs (actor_user_id, actor_type, action, object_type, object_id, before_data, after_data, ip)
+     VALUES ($1, 'user', 'ticketing.settings_updated', 'contest', $2, $3, $4, $5)`,
+    [req.user!.id, contestId, JSON.stringify(before), JSON.stringify(settings), req.ip ?? null]);
+  const ctx = await loadTicketContext(contestId);
+  res.json(settingsPayload(ctx!));
+}));
+
+/** Aperçu sans enregistrer : apparence et informations calculées pour un brouillon de réglages. */
+creatorTicketingRouter.post('/:contestId/ticket-settings/preview', ah(async (req, res) => {
+  const contestId = req.params.contestId as string;
+  await requireContestRole(req, contestId, ['owner', 'manager', 'viewer']);
+  const draft = ticketSettingsSchema.parse(req.body ?? {});
+  const ctx = await loadTicketContext(contestId, draft);
+  if (!ctx) throw new HttpError(404, 'Concours introuvable', 'not_found');
+  res.json(settingsPayload(ctx));
+}));
+
+/** Billet d'exemple en PDF : acheteur fictif, QR de démonstration non valable (aucun billet n'est créé). */
+creatorTicketingRouter.post('/:contestId/ticket-settings/specimen.pdf', ah(async (req, res) => {
+  const contestId = req.params.contestId as string;
+  await requireContestRole(req, contestId, ['owner', 'manager', 'viewer']);
+  const draft = ticketSettingsSchema.parse(req.body ?? {});
+  await assertTicketImages(contestId, draft);
+  const ctx = await loadTicketContext(contestId, draft);
+  if (!ctx) throw new HttpError(404, 'Concours introuvable', 'not_found');
+  const type = (await q('SELECT name, access_conditions FROM ticket_types WHERE contest_id = $1 AND is_active ORDER BY sort_order, created_at LIMIT 1', [contestId])).rows[0];
+  const pdf = await createTicketPdf([{
+    ticketCode: 'VTL-SPECIMEN', qrToken: 'VOTALLY-SPECIMEN-NON-VALABLE', ticketType: type?.name ?? 'Standard',
+    contestName: ctx.contest.name, buyerName: 'Prénom Nom', orderReference: 'TK-EXEMPLE', purchasedAt: new Date(), location: ctx.event.venue,
+    accessConditions: type?.access_conditions ?? null,
+  }], await ticketBrand(ctx, true));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'inline; filename="billet-exemple.pdf"');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf);
 }));
 
 creatorTicketingRouter.get('/:contestId/ticket-types', ah(async (req, res) => {
