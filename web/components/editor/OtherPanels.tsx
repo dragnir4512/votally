@@ -2,36 +2,9 @@
 import { useState } from 'react';
 import { api, ApiError } from '../../lib/client';
 import { uploadFile } from '../../lib/upload';
-import { fontStack, type Media, type Theme } from '../../lib/site/model';
+import type { Media } from '../../lib/site/model';
 import { setSetting, type Doc } from '../../lib/site/editor-state';
 import type { Change } from './SiteEditor';
-
-// ---------- Bibliothèque de thèmes ----------
-export function ThemesPanel({ themes, current, onApply, canEdit }: { themes: Theme[]; current: string; onApply: (code: string) => void; canEdit: boolean }) {
-  return (
-    <div className="se-themes">
-      <p className="se-intro">Chaque thème change la structure visuelle complète du site (mise en page des sections, typographie, rythme). Vos contenus et votre logo sont conservés ; ensuite, tout reste personnalisable dans l’onglet Style.</p>
-      <ul>
-        {themes.map((t) => {
-          const c = t.defaults.design.colors;
-          return (
-            <li key={t.code} className={t.code === current ? 'is-current' : ''}>
-              <div className="se-theme-preview" style={{ background: c.background, color: c.text }} aria-hidden>
-                <span className="se-theme-bar" style={{ background: c.primary }} />
-                <b style={{ fontFamily: fontStack(t.defaults.design.fonts.heading), textTransform: t.defaults.design.headingCase === 'upper' ? 'uppercase' : undefined }}>{t.label.fr}</b>
-                <span className="se-theme-dots"><i style={{ background: c.primary }} /><i style={{ background: c.accent }} /><i style={{ background: c.surface, border: `1px solid ${c.text}22` }} /></span>
-                <span className="se-theme-btn" style={{ background: c.primary, borderRadius: t.defaults.design.buttonStyle === 'pill' || t.defaults.design.buttonStyle === 'gradient' ? 99 : t.defaults.design.buttonStyle === 'sharp' ? 0 : 6 }} />
-              </div>
-              <div className="se-theme-info"><b>{t.label.fr}</b><small>{t.description.fr}</small><small className="muted">{t.defaults.design.fonts.heading} · {t.defaults.design.fonts.body}</small></div>
-              {t.code === current ? <span className="se-badge">Thème actuel</span>
-                : canEdit && <button type="button" className="btn btn-outline sm" onClick={() => onApply(t.code)}>Appliquer</button>}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
 
 // ---------- Médiathèque (enregistrée immédiatement, hors brouillon) ----------
 export function MediaPanel({ contestId, media, setMedia, canEdit }: { contestId: string; media: Media[]; setMedia: (m: Media[] | ((m: Media[]) => Media[])) => void; canEdit: boolean }) {
@@ -96,16 +69,6 @@ export function SettingsPanel({ doc, change, canEdit, isOwner, contestId, slug, 
   const act = async (fn: () => Promise<void>) => { setMsg(''); try { await fn(); } catch (e) { setMsg(e instanceof ApiError ? (e.details || e.message) : 'Action impossible'); } };
   return (
     <div className="se-settings">
-      <fieldset className="se-group"><legend>Menu</legend>
-        <label className="se-toggle"><input type="checkbox" checked={nav.sticky !== false} disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['nav', 'sticky'], e.target.checked))} /><span>En-tête fixé en haut pendant le défilement</span></label>
-        <label className="se-toggle"><input type="checkbox" checked={!!nav.showLang} disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['nav', 'showLang'], e.target.checked))} /><span>Sélecteur de langue FR / EN</span></label>
-        <label className="se-field"><span className="se-label">Bouton du menu</span>
-          <select className="input" value={nav.ctaTarget ?? ''} disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['nav', 'ctaTarget'], e.target.value))}>
-            <option value="">Automatique</option><option value="vote">Voter</option><option value="tickets">Billetterie</option><option value="ranking">Classement</option><option value="none">Aucun bouton</option>
-          </select></label>
-        <label className="se-field"><span className="se-label">Texte du bouton</span><input className="input" maxLength={40} value={nav.ctaLabel ?? ''} placeholder="Automatique" disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['nav', 'ctaLabel'], e.target.value), 'ctaLabel')} /></label>
-      </fieldset>
-
       <fieldset className="se-group"><legend>Référencement et partage</legend>
         <label className="se-field"><span className="se-label">Titre pour Google ({(seo.title ?? '').length}/70)</span><input className="input" maxLength={70} value={seo.title ?? ''} placeholder="Nom de l’événement" disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'title'], e.target.value), 'seoTitle')} /></label>
         <label className="se-field"><span className="se-label">Description ({(seo.description ?? '').length}/170)</span><textarea className="input" rows={3} maxLength={170} value={seo.description ?? ''} placeholder="Accroche ou description de l’événement" disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'description'], e.target.value), 'seoDesc')} /></label>

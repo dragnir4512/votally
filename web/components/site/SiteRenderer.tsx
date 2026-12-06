@@ -1,10 +1,13 @@
 // Rendu d'un mini-site VOTALLY. Composant partagé : rendu côté serveur pour le public (SEO, rapidité),
 // et côté navigateur dans l'éditeur (aperçu en direct). Aucune donnée saisie deux fois : chaque champ vide
 // d'une section est rempli automatiquement avec les données de l'événement.
+// L'apparence vient de la thématique (lib/site/thematiques.ts) : composition de l'accueil, cartes, podium,
+// navigation et tokens ; l'organisateur l'ajuste dans son cadre (couleurs, polices, fond, logo, images).
 import type { CSSProperties, ReactNode } from 'react';
 import { formatXaf, initials, mediaUrl } from '../../lib/format';
-import { designClasses, designVars, fontsHref, type ResolvedSite, type Section, type SiteData } from '../../lib/site/model';
-import { Countdown, LangSwitch, Menu, ParticipantsBlock, RankingBlock, ShareBlock, SiteProvider, TicketButton } from './islands';
+import { contrast, designClasses, designVars, fontsHref, onColor, type ResolvedSite, type Section, type SiteData } from '../../lib/site/model';
+import { ownChoices, thematiqueClasses, thematiqueDesign, thematiqueFor, thematiqueVars, universeOf, type Thematique } from '../../lib/site/thematiques';
+import { Countdown, ParticipantsBlock, RankingBlock, ShareBlock, SiteNav, SiteProvider, TicketButton, type NavEntry } from './islands';
 
 export type SitePage = 'home' | 'candidates' | 'ranking' | 'rules' | 'about';
 
@@ -42,8 +45,8 @@ function makeHref(site: ResolvedSite, base: string, page: SitePage) {
     const v = target || fallback;
     if (!v) return home;
     if (v.startsWith('#')) return anchor(v.slice(1));
-    if (v === 'vote' || v === 'candidates') { const k = anchorOf('participants'); return k ? anchor(k) : `${base}/candidats`; }
-    if (v === 'ranking') { const k = anchorOf('ranking'); return k ? anchor(k) : `${base}/classement`; }
+    if (v === 'vote' || v === 'candidates') { const k = anchorOf('participants'); return k && page === 'home' ? anchor(k) : `${base}/candidats`; }
+    if (v === 'ranking') { const k = anchorOf('ranking'); return k && page === 'home' ? anchor(k) : `${base}/classement`; }
     if (v === 'tickets') { const k = anchorOf('tickets'); return k ? anchor(k) : home; }
     if (v === 'rules') return `${base}/reglement`;
     if (v === 'about') { const k = anchorOf('about'); return k ? anchor(k) : `${base}/a-propos`; }
@@ -64,11 +67,26 @@ function videoEmbed(url: string): string | null {
 }
 const platformOf = (url: string) => { try { const h = new URL(url).hostname; return /tiktok/.test(h) ? 'TikTok' : /instagram/.test(h) ? 'Instagram' : /facebook|fb\.watch/.test(h) ? 'Facebook' : /vimeo/.test(h) ? 'Vimeo' : 'YouTube'; } catch { return 'Vidéo'; } };
 
+/** Titre avec, pour les thématiques à empattement, le dernier mot en italique (comme sur les affiches de gala). */
+function Title({ text, th }: { text: string; th: Thematique }) {
+  if (!th.heading.italicAccent) return <>{text}</>;
+  const words = text.trim().split(/\s+/);
+  if (words.length < 2) return <>{text}</>;
+  return <>{words.slice(0, -1).join(' ')} <em>{words.at(-1)}</em></>;
+}
+
+/** Thématique et design final d'un site (aussi utilisé par l'éditeur pour ses vignettes). */
+export function siteLook(site: ResolvedSite, data: SiteData) {
+  const th = thematiqueFor(universeOf(data.eventType?.code, data.platformCategory?.code), site.themeCode);
+  const d = thematiqueDesign(th, ownChoices(site.themeCode, site.design));
+  return { th, d };
+}
+
 export default function SiteRenderer({ site, data, base, page = 'home', preview = false }: Props) {
   const { contest, candidates } = data;
   const categories = data.categories ?? [];
   const sc = (contest.siteContent ?? {}) as Record<string, string | undefined>;
-  const d = site.design;
+  const { th, d } = siteLook(site, data);
   const href = makeHref(site, base, page);
   const logoKey = site.identity.logoKey ?? (typeof contest.theme?.logoKey === 'string' ? contest.theme.logoKey : null);
   const logo = mediaUrl(logoKey);
@@ -76,36 +94,186 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   const siteName = site.identity.siteName || contest.name;
   const closed = contest.status === 'closed' || (contest.endsAt ? Date.parse(contest.endsAt) <= Date.now() : false);
   const upcoming = contest.startsAt ? Date.parse(contest.startsAt) > Date.now() : false;
-  const statusText = closed ? 'Votes clôturés' : contest.status === 'paused' ? 'Votes en pause' : upcoming && contest.startsAt ? `Ouverture le ${fmtDate(contest.startsAt)}` : 'Votes ouverts';
-  const kindWord = (() => { const kinds = new Set(candidates.map((c) => c.kind ?? 'candidate')); return kinds.size === 1 ? KIND_PLURAL[[...kinds][0]!] ?? 'participants' : 'participants'; })();
+  const live = !closed && !upcoming && contest.status === 'active';
+  const statusText = closed ? 'Votes clôturés' : contest.status === 'paused' ? 'Votes en pause' : upcoming && contest.startsAt ? `Ouverture le ${fmtDate(contest.startsAt)}` : 'Les votes sont ouverts';
+  const kindWord = (() => { const kinds = new Set(candidates.map((c) => c.kind ?? 'candidate')); return kinds.size === 1 ? KIND_PLURAL[[...kinds][0]!] ?? 'participants' : (data.eventType?.participantLabelPlural?.toLowerCase() ?? 'participants'); })();
   const priceText = contest.voteType === 'free' ? 'Vote gratuit' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote`;
-  const navTargets = site.sections.filter((s) => ['about', 'schedule', 'participants', 'categories', 'ranking', 'results', 'tickets', 'gallery', 'videos', 'faq', 'contact', 'partners'].includes(s.kind));
-  const navLabel = (s: Section) => s.content.eyebrow && s.content.eyebrow.length < 22 ? s.content.eyebrow : ({ about: 'À propos', schedule: 'Programme', participants: s.content.title && s.content.title.length < 22 ? s.content.title : 'Participants', categories: 'Catégories', ranking: 'Classement', results: 'Résultats', tickets: 'Billets', gallery: 'Galerie', videos: 'Vidéos', faq: 'FAQ', contact: 'Contact', partners: 'Partenaires' } as Record<string, string>)[s.kind] ?? s.kind;
+  const resultsPublic = contest.resultsDisplay !== 'hidden';
   // Un lien « Billets » n'est proposé que si le site a réellement une section Billets où acheter (sinon : bouton sans effet).
   const canBuyTickets = data.ticketTypes.length > 0 && site.sections.some((s) => s.kind === 'tickets');
   const ctaTarget = site.nav.ctaTarget ?? (canBuyTickets && !site.sections.some((s) => s.kind === 'participants') ? 'tickets' : 'vote');
-  const ctaLabel = site.nav.ctaLabel || (ctaTarget === 'tickets' ? 'Billets' : ctaTarget === 'ranking' ? 'Classement' : 'Voter');
+  const ctaLabel = site.nav.ctaLabel || (ctaTarget === 'tickets' ? 'Billets' : ctaTarget === 'ranking' ? 'Classement' : closed ? 'Résultats' : 'Voter');
 
   // Sections affichées selon la page (les anciennes adresses /candidats, /classement, /reglement, /a-propos restent valides)
+  const body = site.sections.filter((s) => s.kind !== 'header' && s.kind !== 'footer');
   const header = site.sections.find((s) => s.kind === 'header');
   const footer = site.sections.find((s) => s.kind === 'footer');
-  const body = site.sections.filter((s) => s.kind !== 'header' && s.kind !== 'footer');
-  const pick = (kind: Section['kind'], fallback: Section): Section[] => { const f = body.filter((s) => s.kind === kind); return f.length ? f : [fallback]; };
+  const pick = (kind: Section['kind'], fallback: Section): Section[] => { const f = body.filter((s) => s.kind === kind); return f.length ? f.slice(0, 1) : [fallback]; };
   const shown: Section[] = page === 'home' ? body
-    : page === 'candidates' ? pick('participants', { key: 'participants', kind: 'participants', isVisible: true, layout: 'grid', content: {} })
-    : page === 'ranking' ? pick('ranking', { key: 'classement', kind: 'ranking', isVisible: true, layout: 'table', content: {} })
+    : page === 'candidates' ? pick('participants', { key: 'participants', kind: 'participants', isVisible: true, layout: 'grid', content: {} }).map((s) => ({ ...s, content: { ...s.content, limit: 200 } }))
+    : page === 'ranking' ? [{ key: 'classement', kind: 'ranking', isVisible: true, layout: 'podium', content: { ...(body.find((s) => s.kind === 'ranking')?.content ?? {}), limit: 200 } }]
     : page === 'rules' ? [{ key: 'reglement', kind: 'custom', isVisible: true, layout: 'text', content: { eyebrow: 'Informations officielles', title: 'Règlement', body: contest.rules || 'Le règlement n’a pas encore été publié.' } }]
     : [...pick('about', { key: 'presentation', kind: 'about', isVisible: true, layout: 'two-columns', content: {} }), ...body.filter((s) => s.kind === 'contact')];
+
+  // ---------- Ce que chaque section afficherait (le menu ne propose jamais une rubrique vide) ----------
+  const aboutMain = (s: Section) => s.content.body || sc.concept || contest.description;
+  const aboutCards = (s: Section) => [
+    sc.objectives && { icon: 'star', t: 'Notre ambition', p: sc.objectives },
+    (sc.location || sc.eligibility) && { icon: 'pin', t: 'Infos pratiques', p: [sc.location && `Lieu : ${sc.location}`, sc.eligibility && `Participation : ${sc.eligibility}`].filter(Boolean).join('\n') },
+    (s.content.show ?? {}).rules !== false && contest.rules && { icon: 'help', t: 'Règlement', p: contest.rules.length > 280 ? contest.rules.slice(0, 280) + '…' : contest.rules, link: `${base}/reglement` },
+  ].filter(Boolean) as { icon: string; t: string; p: string; link?: string }[];
+  const photos = data.media.filter((m) => m.kind === 'photo' && m.uploadKey);
+  const vids = data.media.filter((m) => m.kind === 'video' && m.videoUrl);
+  const contactRows = (s: Section) => [
+    sc.contactEmail && { icon: 'mail', label: 'Email', value: sc.contactEmail, href: `mailto:${sc.contactEmail}` },
+    sc.contactPhone && { icon: 'phone', label: 'Téléphone', value: sc.contactPhone, href: `tel:${sc.contactPhone.replace(/\s/g, '')}` },
+    sc.location && { icon: 'pin', label: 'Lieu', value: sc.location },
+    ...(s.content.items ?? []).map((it) => ({ icon: 'star', label: it.label ?? it.title ?? '', value: it.text ?? it.value ?? '', href: it.href ?? undefined })),
+  ].filter(Boolean) as { icon: string; label: string; value: string; href?: string }[];
+  const socials = [['Instagram', sc.instagramUrl], ['Facebook', sc.facebookUrl], ['Site officiel', sc.websiteUrl]].filter(([, u]) => u) as [string, string][];
+  const hasContent = (s: Section): boolean => {
+    switch (s.kind) {
+      case 'about': return !!aboutMain(s) || aboutCards(s).length > 0;
+      case 'schedule': case 'partners': return (s.content.items ?? []).length > 0;
+      case 'faq': return (s.content.items ?? []).some((it) => it.title);
+      case 'participants': return candidates.length > 0;
+      case 'categories': return categories.length > 0;
+      case 'gallery': return photos.length > 0;
+      case 'videos': return vids.length > 0;
+      case 'ranking': return resultsPublic && candidates.length > 0;
+      case 'results': return closed && resultsPublic;
+      case 'tickets': return data.ticketingEnabled !== false && data.ticketTypes.length > 0;
+      case 'contact': return contactRows(s).length > 0 || socials.length > 0;
+      default: return false;
+    }
+  };
+  const NAV_LABEL: Record<string, string> = { about: 'À propos', schedule: 'Programme', participants: data.eventType?.participantLabelPlural ?? 'Participants', categories: 'Catégories', ranking: 'Classement', results: 'Résultats', tickets: 'Billetterie', gallery: 'Album', videos: 'Vidéos', faq: 'Aide', contact: 'Contact', partners: 'Partenaires' };
+  const navLabel = (s: Section) => (s.content.eyebrow && s.content.eyebrow.length < 22 ? s.content.eyebrow : s.kind === 'participants' && s.content.title && s.content.title.length < 22 ? s.content.title : NAV_LABEL[s.kind] ?? s.kind);
+  const entries: NavEntry[] = [{ href: base || '/', label: 'Accueil', current: page === 'home', icon: 'home' }];
+  const pushEntry = (e: NavEntry) => { if (!entries.some((x) => x.href === e.href)) entries.push(e); };
+  const participantsPage: NavEntry | null = candidates.length ? { href: `${base}/candidats`, label: NAV_LABEL.participants!, current: page === 'candidates', icon: 'people' } : null;
+  const rankingPage: NavEntry | null = resultsPublic && candidates.length ? { href: `${base}/classement`, label: 'Classement', current: page === 'ranking', icon: 'podium' } : null;
+  for (const s of body) {
+    if (!hasContent(s)) continue;
+    if (s.kind === 'participants') { if (participantsPage) pushEntry({ ...participantsPage, label: navLabel(s) }); }
+    else if (s.kind === 'ranking') { if (rankingPage) pushEntry(rankingPage); }
+    else if (NAV_LABEL[s.kind]) pushEntry({ href: href('#' + s.key), label: navLabel(s), icon: s.kind === 'tickets' ? 'ticket' : 'info' });
+  }
+  if (participantsPage) pushEntry(participantsPage);
+  if (rankingPage) pushEntry(rankingPage);
+  if (contest.rules) pushEntry({ href: `${base}/reglement`, label: 'Règlement', current: page === 'rules', icon: 'info' });
+  const ticketsEntry = entries.find((e) => e.icon === 'ticket');
+  const tabs = [entries[0]!, participantsPage, rankingPage ?? ticketsEntry].filter(Boolean) as NavEntry[];
 
   const heading = (s: Section, def: { eyebrow?: string; title: string; subtitle?: string | null; icon?: string }) => {
     const eyebrow = s.content.eyebrow ?? def.eyebrow; const title = s.content.title || def.title; const sub = s.content.subtitle ?? def.subtitle;
     return (
       <header className="vs-head">
         {eyebrow && <p className="vs-eyebrow">{def.icon && <Icon name={def.icon} />}{eyebrow}</p>}
-        <h2 className="vs-h2">{title}</h2>
+        <h2 className="vs-h2"><Title text={title} th={th} /></h2>
         {sub && <p className="vs-sub">{sub}</p>}
       </header>
     );
+  };
+
+  const countdownTarget = upcoming ? contest.startsAt : !closed ? contest.endsAt : null;
+
+  const renderHero = (s: Section): ReactNode => {
+    const c = s.content; const show = c.show ?? {};
+    const img = mediaUrl(c.imageKey ?? null) ?? banner;
+    const title = c.title || contest.name;
+    // Les titres géants (affiche, scène, une) se réduisent pour les noms longs : aucun mot ne déborde.
+    const longest = Math.max(...title.split(/s+/).map((w) => w.length), 1);
+    const fit = { '--fit': Math.min(1, 7 / longest, title.length > 24 ? 24 / title.length + .15 : 1).toFixed(3) } as CSSProperties;
+    const sub = c.subtitle ?? sc.tagline ?? contest.description;
+    const overlay = (c.overlay ?? 50) / 100;
+    const primary = <a className="vs-btn vs-btn-main lg" href={href(c.ctaHref, closed ? 'ranking' : 'vote')}>{c.ctaLabel || (closed ? 'Voir les résultats' : upcoming ? `Découvrir les ${kindWord}` : 'Voter maintenant')}</a>;
+    const secondary = show.secondary !== false && <a className="vs-btn vs-btn-ghost lg" href={href(c.secondaryHref, canBuyTickets ? 'tickets' : 'ranking')}>{c.secondaryLabel || (canBuyTickets ? 'Acheter un billet' : 'Le classement')}</a>;
+    const status = <p className="vs-status"><span className={`vs-dot${live ? ' is-live' : ''}`} aria-hidden />{c.eyebrow || statusText}</p>;
+    const cd = countdownTarget && show.countdown !== false
+      ? <div className="vs-hero-count"><small>{upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans'}</small><Countdown target={countdownTarget} label={upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans'} compact /></div> : null;
+    const stats = show.stats !== false && (
+      <dl className="vs-hero-stats">
+        <div><dt>{kindWord}</dt><dd>{String(candidates.length).padStart(2, '0')}</dd></div>
+        <div><dt>Vote</dt><dd>{contest.voteType === 'free' ? 'Gratuit' : formatXaf(contest.votePriceXaf, 'fr')}</dd></div>
+        {(contest.endsAt || contest.startsAt) && <div><dt>{upcoming ? 'Ouverture' : 'Clôture'}</dt><dd>{fmtDate((upcoming ? contest.startsAt : contest.endsAt) ?? contest.startsAt!)}</dd></div>}
+      </dl>
+    );
+    const copy = (extra?: ReactNode) => (
+      <div className="vs-hero-copy">
+        {status}
+        <h1 className="vs-h1"><Title text={title} th={th} /></h1>
+        {sub && <p className="vs-lead">{sub}</p>}
+        <div className="vs-actions">{primary}{secondary}</div>
+        {extra}
+      </div>
+    );
+    const media = (cls = 'vs-hero-media') => (
+      <figure className={cls}>{img ? <img src={img} alt="" fetchPriority="high" /> : logo ? <img className="is-logo" src={logo} alt="" /> : <span className="vs-mono" aria-hidden>{initials(contest.name)}</span>}</figure>
+    );
+    const wrapHero = (inner: ReactNode, extra = '', style?: CSSProperties) => (
+      <section key={s.key} id={s.key} data-section-key={s.key} className={`vs-sec vs-hero vs-hero-${th.hero} vs-l-${s.layout}${img ? ' has-img' : ''} ${extra}`} style={style}>{inner}</section>
+    );
+    const faces = candidates.filter((x) => x.imageKey).slice(0, 6);
+    switch (th.hero) {
+      case 'cover':
+        return wrapHero(<>
+          {img && <img className="vs-hero-bg" src={img} alt="" fetchPriority="high" />}
+          <div className="vs-wrap vs-hero-in">{logo && <img className="vs-hero-logo" src={logo} alt="" />}{copy(<>{cd}{stats}</>)}</div>
+        </>, '', { '--vs-overlay': String(overlay) } as CSSProperties);
+      case 'arch':
+        return wrapHero(<div className="vs-wrap vs-hero-in">
+          {copy(<>{cd}</>)}
+          <div className="vs-arch-col">{media('vs-arch-frame')}{stats}</div>
+        </div>);
+      case 'masthead':
+        return wrapHero(<div className="vs-wrap">
+          <div className="vs-mast-top"><span>{contest.organizerName ?? siteName}</span><span>{status}</span><span>{contest.endsAt ? fmtDate(contest.endsAt) : sc.location ?? ''}</span></div>
+          <h1 className="vs-h1 vs-mast-title" style={fit}><Title text={title} th={th} /></h1>
+          <div className="vs-mast-grid">
+            {media()}
+            <div className="vs-mast-side">{sub && <p className="vs-lead">{sub}</p>}<div className="vs-actions">{primary}{secondary}</div>{cd}{stats}</div>
+          </div>
+        </div>);
+      case 'poster':
+        return wrapHero(<>
+          <span className="vs-poster-band" aria-hidden />
+          <div className="vs-wrap vs-hero-in">
+            <div className="vs-hero-copy">
+              {status}
+              <h1 className="vs-h1 vs-poster-title" style={fit}>{title.split(/\s+/).map((w, i) => <span key={i}>{w} </span>)}</h1>
+              {sub && <p className="vs-lead">{sub}</p>}
+              <div className="vs-actions">{primary}{secondary}</div>
+            </div>
+            <div className="vs-poster-side">{media()}{cd}{stats}</div>
+          </div>
+        </>);
+      case 'mosaic':
+        return wrapHero(<div className="vs-wrap vs-hero-in">
+          {copy(<>{cd}{stats}</>)}
+          <div className={`vs-mosaic n-${Math.max(faces.length, img ? 1 : 0)}`} aria-hidden="true">
+            {faces.length >= 3 ? faces.map((f) => <img key={f.id} src={mediaUrl(f.imageKey)!} alt="" />) : media('vs-mosaic-one')}
+          </div>
+          {candidates.length > 0 && <div className="vs-ticker" aria-hidden="true"><div>{[0, 1].map((k) => <span key={k}>{candidates.map((x) => <b key={x.id}>{x.name}</b>)}</span>)}</div></div>}
+        </div>);
+      case 'stage':
+        return wrapHero(<>
+          {img && <img className="vs-hero-bg" src={img} alt="" fetchPriority="high" />}
+          <div className="vs-wrap vs-hero-in">
+            {copy(<>{cd}</>)}
+            {candidates.length > 0 && <ol className="vs-lineup" aria-label="Programmation">{candidates.slice(0, 8).map((x) => <li key={x.id}><span>{String(x.number).padStart(2, '0')}</span>{x.name}</li>)}</ol>}
+          </div>
+        </>, '', { '--vs-overlay': String(Math.max(overlay, 0.55)) } as CSSProperties);
+      case 'seal':
+        return wrapHero(<div className="vs-wrap vs-hero-in">
+          <div className="vs-seal" aria-hidden="true">{logo ? <img src={logo} alt="" /> : <span>{initials(siteName)}</span>}</div>
+          {copy(<>{cd}{stats}</>)}
+          {img && <figure className="vs-seal-banner"><img src={img} alt="" /></figure>}
+        </div>);
+      case 'split':
+      default:
+        return wrapHero(<div className="vs-wrap vs-hero-in">{copy(<>{cd}{stats}</>)}{media()}</div>);
+    }
   };
 
   const renderSection = (s: Section, index: number): ReactNode => {
@@ -120,57 +288,18 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     );
 
     switch (s.kind) {
-      case 'hero': {
-        const img = mediaUrl(c.imageKey ?? null) ?? banner;
-        const title = c.title || contest.name;
-        const sub = c.subtitle ?? sc.tagline ?? contest.description;
-        const showStats = show.stats !== false;
-        const style = img ? ({ '--vs-hero-img': `url("${img}")`, '--vs-overlay': String((c.overlay ?? 50) / 100) } as CSSProperties) : undefined;
-        return (
-          <section key={s.key} id={s.key} data-section-key={s.key} className={`vs-sec vs-hero vs-l-${s.layout} vs-align-${c.align ?? (s.layout === 'centered' || s.layout === 'fullscreen' ? 'center' : 'left')}${img ? ' has-img' : ''}`} style={style}>
-            <div className="vs-hero-deco" aria-hidden="true"><span /><span /><span /></div>
-            <div className="vs-wrap vs-hero-in">
-              <div className="vs-hero-copy">
-                <p className="vs-eyebrow vs-hero-status"><span className={`vs-dot${!closed && !upcoming && contest.status === 'active' ? ' is-live' : ''}`} />{c.eyebrow || statusText}</p>
-                <h1 className="vs-h1">{s.layout === 'poster' ? title.split(/\s+/).map((w, i) => <span key={i}>{w} </span>) : title}</h1>
-                {sub && <p className="vs-lead">{sub}</p>}
-                <div className="vs-actions">
-                  <a className="vs-btn vs-btn-main" href={href(c.ctaHref, 'vote')}>{c.ctaLabel || (closed ? 'Voir les résultats' : upcoming ? `Découvrir les ${kindWord}` : 'Voter maintenant')}<span aria-hidden> →</span></a>
-                  {show.secondary !== false && <a className="vs-btn vs-btn-ghost" href={href(c.secondaryHref, canBuyTickets ? 'tickets' : 'ranking')}>{c.secondaryLabel || (canBuyTickets ? 'Acheter un billet' : 'Classement')}</a>}
-                </div>
-              </div>
-              {(s.layout === 'split' || s.layout === 'editorial') && (
-                <figure className="vs-hero-media">
-                  {img ? <img src={img} alt="" fetchPriority="high" /> : logo ? <img className="is-logo" src={logo} alt="" /> : <span className="vs-hero-mono" aria-hidden>{initials(contest.name)}</span>}
-                </figure>
-              )}
-              {showStats && (
-                <dl className="vs-hero-stats">
-                  <div><dt>{kindWord}</dt><dd>{String(candidates.length).padStart(2, '0')}</dd></div>
-                  <div><dt>Vote</dt><dd>{contest.voteType === 'free' ? 'Gratuit' : formatXaf(contest.votePriceXaf, 'fr')}</dd></div>
-                  {(contest.endsAt || contest.startsAt) && <div><dt>{upcoming ? 'Ouverture' : 'Clôture'}</dt><dd>{fmtDate((upcoming ? contest.startsAt : contest.endsAt) ?? contest.startsAt!)}</dd></div>}
-                </dl>
-              )}
-            </div>
-          </section>
-        );
-      }
+      case 'hero': return renderHero(s);
       case 'countdown': {
-        const target = c.targetDate || (upcoming ? contest.startsAt : !closed ? contest.endsAt : null);
+        const target = c.targetDate || countdownTarget;
         if (!target) return preview ? wrap(<p className="vs-empty">Ajoutez des dates à l’événement pour afficher le compte à rebours.</p>) : null;
         const label = c.title || (upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans');
         return wrap(<div className="vs-countdown-box"><p className="vs-eyebrow"><Icon name="clock" />{label}</p><Countdown target={target} label={label} /><p className="vs-sub">{fmtDateTime(target)}</p></div>);
       }
       case 'about': {
-        const main = c.body || sc.concept || contest.description;
-        const cards = [
-          sc.objectives && { icon: 'star', t: 'Notre ambition', p: sc.objectives },
-          (sc.location || sc.eligibility) && { icon: 'pin', t: 'Infos pratiques', p: [sc.location && `Lieu : ${sc.location}`, sc.eligibility && `Participation : ${sc.eligibility}`].filter(Boolean).join('\n') },
-          show.rules !== false && contest.rules && { icon: 'help', t: 'Règlement', p: contest.rules.length > 280 ? contest.rules.slice(0, 280) + '…' : contest.rules, link: `${base}/reglement` },
-        ].filter(Boolean) as { icon: string; t: string; p: string; link?: string }[];
+        const main = aboutMain(s); const cards = aboutCards(s);
         if (!main && !cards.length) return preview ? wrap(<>{heading(s, { eyebrow: 'À propos', title: contest.name })}<p className="vs-empty">Ajoutez une description à l’événement : elle s’affichera ici automatiquement.</p></>) : null;
         return wrap(<>
-          {heading(s, { eyebrow: 'À propos', title: s.layout === 'two-columns' ? contest.name : `À propos de ${contest.name}`, icon: 'spark' })}
+          {heading(s, { eyebrow: 'À propos', title: s.layout === 'two-columns' ? contest.name : `À propos de ${contest.name}` })}
           <div className="vs-about">
             {main && <div className="vs-prose">{main.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}
             {cards.length > 0 && <div className="vs-about-cards">{cards.map((k) => <article key={k.t} className="vs-card"><Icon name={k.icon} /><h3>{k.t}</h3><p>{k.p}</p>{k.link && <a href={k.link}>Lire le règlement complet →</a>}</article>)}</div>}
@@ -190,54 +319,60 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         const list = candidates.filter((x) => (!c.filterKind || c.filterKind === 'all' || (x.kind ?? 'candidate') === c.filterKind) && (!c.categoryId || x.categoryId === c.categoryId)).slice(0, c.limit ?? 200);
         const word = c.filterKind && c.filterKind !== 'all' ? KIND_PLURAL[c.filterKind] ?? kindWord : kindWord;
         return wrap(<>
-          {heading(s, { eyebrow: `${String(list.length).padStart(2, '0')} ${word}`, title: `Découvrez les ${word}`, subtitle: closed ? null : 'Choisissez vos favoris et soutenez-les.', icon: 'users' })}
-          <ParticipantsBlock candidates={list} categories={categories} layout={s.layout} kindLabel={word} maxChoices={contest.maxChoicesPerVote}
-            show={{ number: show.number !== false, description: show.description !== false, search: show.search !== false && list.length > 6, categories: show.categories !== false, vote: show.vote !== false }} />
+          {heading(s, { eyebrow: `${String(list.length).padStart(2, '0')} ${word}`, title: page === 'candidates' ? `Tous les ${word}` : `Les ${word}`, subtitle: closed ? null : 'Choisissez vos favoris et soutenez-les.' })}
+          <ParticipantsBlock candidates={list} categories={categories} card={th.card} kindLabel={word} maxChoices={contest.maxChoicesPerVote}
+            show={{ number: show.number !== false, description: show.description !== false, search: show.search !== false && list.length > 6, categories: show.categories !== false, vote: show.vote !== false, votes: show.votes !== false && contest.resultsDisplay === 'realtime' }} />
         </>);
       }
       case 'categories': {
         if (!categories.length && !preview) return null;
         return wrap(<>
-          {heading(s, { eyebrow: 'Catégories', title: 'Les catégories', icon: 'grid' })}
+          {heading(s, { eyebrow: 'Catégories', title: 'Les catégories' })}
           {categories.length ? <ul className="vs-cats">{categories.map((k, i) => { const n = candidates.filter((x) => x.categoryId === k.id).length; return <li key={k.id} className="vs-card"><span className="vs-cat-num">{String(i + 1).padStart(2, '0')}</span><h3>{k.name}</h3>{k.description && <p>{k.description}</p>}<small>{n} {n > 1 ? kindWord : kindWord.replace(/s$/, '')}</small></li>; })}</ul>
             : <p className="vs-empty">Créez des catégories dans l’onglet Votes : elles apparaîtront ici.</p>}
         </>);
       }
       case 'gallery': {
-        const photos = data.media.filter((m) => m.kind === 'photo' && m.uploadKey).slice(0, c.limit ?? 60);
-        if (!photos.length && !preview) return null;
+        const list = photos.slice(0, c.limit ?? 60);
+        if (!list.length && !preview) return null;
         return wrap(<>
-          {heading(s, { eyebrow: 'Galerie', title: 'En images', icon: 'image' })}
-          {photos.length ? <ul className="vs-gallery">{photos.map((m) => { const src = mediaUrl(m.uploadKey)!; return <li key={m.id}><a href={src} target="_blank" rel="noopener"><img src={src} alt={m.caption ?? ''} loading="lazy" /></a>{m.caption && <span>{m.caption}</span>}</li>; })}</ul>
+          {heading(s, { eyebrow: 'Album', title: 'En images' })}
+          {list.length ? <ul className="vs-gallery">{list.map((m) => { const src = mediaUrl(m.uploadKey)!; return <li key={m.id}><a href={src} target="_blank" rel="noopener"><img src={src} alt={m.caption ?? ''} loading="lazy" /></a>{m.caption && <span>{m.caption}</span>}</li>; })}</ul>
             : <p className="vs-empty">Ajoutez des photos dans la médiathèque de l’éditeur.</p>}
         </>);
       }
       case 'videos': {
-        const vids = data.media.filter((m) => m.kind === 'video' && m.videoUrl).slice(0, c.limit ?? 24);
-        if (!vids.length && !preview) return null;
+        const list = vids.slice(0, c.limit ?? 24);
+        if (!list.length && !preview) return null;
         return wrap(<>
-          {heading(s, { eyebrow: 'Vidéos', title: 'À regarder', icon: 'play' })}
-          {vids.length ? <ul className="vs-videos">{vids.map((m) => { const e = videoEmbed(m.videoUrl!); return <li key={m.id} className="vs-card">{e ? <div className="vs-embed"><iframe src={e} title={m.caption ?? 'Vidéo'} loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" /></div> : <a className="vs-video-link" href={m.videoUrl!} target="_blank" rel="noopener noreferrer"><Icon name="play" />Voir sur {platformOf(m.videoUrl!)}</a>}{m.caption && <p>{m.caption}</p>}</li>; })}</ul>
+          {heading(s, { eyebrow: 'Vidéos', title: 'À regarder' })}
+          {list.length ? <ul className="vs-videos">{list.map((m) => { const e = videoEmbed(m.videoUrl!); return <li key={m.id} className="vs-card">{e ? <div className="vs-embed"><iframe src={e} title={m.caption ?? 'Vidéo'} loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" /></div> : <a className="vs-video-link" href={m.videoUrl!} target="_blank" rel="noopener noreferrer"><Icon name="play" />Voir sur {platformOf(m.videoUrl!)}</a>}{m.caption && <p>{m.caption}</p>}</li>; })}</ul>
             : <p className="vs-empty">Ajoutez des liens YouTube, Vimeo, TikTok… dans la médiathèque.</p>}
         </>);
       }
-      case 'ranking':
-        if (contest.resultsDisplay === 'hidden' && !preview) return null;
-        return wrap(<>{heading(s, { eyebrow: closed ? 'Classement final' : 'En direct', title: 'Le classement', subtitle: closed ? null : 'Mis à jour avec les votes validés.', icon: 'trophy' })}<RankingBlock layout={s.layout} limit={c.limit ?? 10} candidates={candidates} closed={closed} /></>);
+      case 'ranking': {
+        if (!resultsPublic && !preview && page !== 'ranking') return null;
+        const full = page === 'ranking';
+        return wrap(<>
+          {heading(s, { eyebrow: closed ? 'Classement final' : 'En temps réel', title: 'Le classement', subtitle: closed ? null : 'Mis à jour avec les votes validés.' })}
+          <RankingBlock podium={th.podium} limit={c.limit ?? 10} closed={closed} full={full} />
+          {!full && <p className="vs-more"><a className="vs-btn vs-btn-ghost" href={`${base}/classement`}>Voir le classement complet</a></p>}
+        </>, full ? 'is-page' : '');
+      }
       case 'results':
-        return wrap(<>{heading(s, { eyebrow: 'Résultats', title: closed ? 'Les lauréats' : 'Résultats officiels', icon: 'trophy' })}<RankingBlock layout={s.layout} limit={c.limit ?? 3} candidates={candidates} closed={closed} final /></>);
+        return wrap(<>{heading(s, { eyebrow: 'Résultats', title: closed ? 'Les lauréats' : 'Résultats officiels' })}<RankingBlock podium={th.podium} limit={c.limit ?? 3} closed={closed} final /></>);
       case 'tickets': {
         const types = data.ticketTypes;
         // Billetterie désactivée : section absente du site public (aperçu : simple rappel pour l'organisateur).
         if (data.ticketingEnabled === false) {
-          return preview ? wrap(<>{heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place', icon: 'ticket' })}<p className="vs-empty">Billetterie désactivée : cette section est masquée sur le site public. Active-la dans l’onglet Billetterie du tableau de bord.</p></>) : null;
+          return preview ? wrap(<>{heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place' })}<p className="vs-empty">Billetterie désactivée : cette section est masquée sur le site public. Active-la dans l’onglet Billetterie du tableau de bord.</p></>) : null;
         }
         if (!types.length && !preview) return null;
         const from = types.length ? Math.min(...types.map((t) => t.priceXaf)) : null;
         const soon = (t: { salesStartAt?: string | null }) => !!t.salesStartAt && new Date(t.salesStartAt).getTime() > Date.now();
         return wrap(<>
-          {heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place', icon: 'ticket' })}
-          {types.length ? <ul className="vs-tickets">{types.map((t) => <li key={t.id} className="vs-card"><h3>{t.name}</h3><p className="vs-price">{t.priceXaf === 0 ? 'Gratuit' : formatXaf(t.priceXaf, 'fr')}</p>{t.description && <p>{t.description}</p>}{t.accessConditions && <p className="vs-ticket-conditions">{t.accessConditions}</p>}{soon(t) && <p className="vs-ticket-soon">Bientôt en vente</p>}</li>)}</ul>
+          {heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place' })}
+          {types.length ? <ul className="vs-tickets">{types.map((t) => <li key={t.id} className="vs-card vs-ticket"><h3>{t.name}</h3><p className="vs-price">{t.priceXaf === 0 ? 'Gratuit' : formatXaf(t.priceXaf, 'fr')}</p>{t.description && <p>{t.description}</p>}{t.accessConditions && <p className="vs-ticket-conditions">{t.accessConditions}</p>}{soon(t) && <p className="vs-ticket-soon">Bientôt en vente</p>}</li>)}</ul>
             : <p className="vs-empty">Créez des tarifs dans l’onglet Billetterie : ils apparaîtront ici.</p>}
           {types.length > 0 && contest.status === 'active' && <TicketButton priceFrom={from} />}
         </>);
@@ -247,7 +382,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         if (!items.length && !preview) return null;
         const logos = items.map((it, i) => { const img = mediaUrl(it.imageKey ?? null); const inner = <>{img ? <img src={img} alt={it.title ?? 'Partenaire'} loading="lazy" /> : <span className="vs-partner-name">{it.title}</span>}{s.layout === 'cards' && it.text && <p>{it.text}</p>}</>; return <li key={i} className={s.layout === 'cards' ? 'vs-card' : ''}>{it.href ? <a href={href(it.href)} target="_blank" rel="noopener noreferrer sponsored">{inner}</a> : inner}</li>; });
         return wrap(<>
-          {heading(s, { eyebrow: 'Partenaires', title: 'Ils nous accompagnent', icon: 'handshake' })}
+          {heading(s, { eyebrow: 'Partenaires', title: 'Ils nous accompagnent' })}
           {items.length ? (s.layout === 'marquee' ? <div className="vs-marquee"><ul>{logos}</ul><ul aria-hidden="true">{logos}</ul></div> : <ul className="vs-partners">{logos}</ul>)
             : <p className="vs-empty">Ajoutez les logos de vos partenaires dans le panneau de la section.</p>}
         </>);
@@ -256,21 +391,15 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         const items = (c.items ?? []).filter((it) => it.title);
         if (!items.length && !preview) return null;
         return wrap(<>
-          {heading(s, { eyebrow: 'FAQ', title: 'Questions fréquentes', icon: 'help' })}
+          {heading(s, { eyebrow: 'Aide', title: 'Questions fréquentes' })}
           <div className="vs-faq">{items.map((it, i) => <details key={i} className="vs-card"><summary>{it.title}</summary><p>{it.text}</p></details>)}</div>
         </>);
       }
       case 'contact': {
-        const rows = [
-          sc.contactEmail && { icon: 'mail', label: 'Email', value: sc.contactEmail, href: `mailto:${sc.contactEmail}` },
-          sc.contactPhone && { icon: 'phone', label: 'Téléphone', value: sc.contactPhone, href: `tel:${sc.contactPhone.replace(/\s/g, '')}` },
-          sc.location && { icon: 'pin', label: 'Lieu', value: sc.location },
-          ...(c.items ?? []).map((it) => ({ icon: 'star', label: it.label ?? it.title ?? '', value: it.text ?? it.value ?? '', href: it.href ?? undefined })),
-        ].filter(Boolean) as { icon: string; label: string; value: string; href?: string }[];
-        const socials = [['Instagram', sc.instagramUrl], ['Facebook', sc.facebookUrl], ['Site officiel', sc.websiteUrl]].filter(([, u]) => u) as [string, string][];
+        const rows = contactRows(s);
         if (!rows.length && !socials.length && !preview) return null;
         return wrap(<>
-          {heading(s, { eyebrow: 'Contact', title: 'Restons en contact', subtitle: contest.organizerName ? `Organisé par ${contest.organizerName}` : null, icon: 'mail' })}
+          {heading(s, { eyebrow: 'Contact', title: 'Restons en contact', subtitle: contest.organizerName ? `Organisé par ${contest.organizerName}` : null })}
           <div className="vs-contact">{rows.map((r) => <div key={r.label + r.value} className="vs-card"><Icon name={r.icon} /><small>{r.label}</small>{r.href ? <a href={href(r.href)}>{r.value}</a> : <b>{r.value}</b>}</div>)}
             {socials.length > 0 && <div className="vs-card vs-socials"><Icon name="spark" /><small>Réseaux</small>{socials.map(([l, u]) => <a key={l} href={u} target="_blank" rel="noopener noreferrer">{l} ↗</a>)}</div>}
             {!rows.length && !socials.length && <p className="vs-empty">Renseignez email, téléphone et réseaux dans la configuration de l’événement.</p>}</div>
@@ -283,13 +412,13 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
           { value: contest.voteType === 'free' ? 'Gratuit' : formatXaf(contest.votePriceXaf, 'fr'), label: 'le vote' },
           data.ticketTypes.length ? { value: String(data.ticketTypes.length), label: 'types de billets' } : null,
         ].filter(Boolean) as { value: string; label: string }[];
-        return wrap(<>{(c.title || c.eyebrow) && heading(s, { title: c.title ?? '' })}<dl className="vs-stats">{items.map((it, i) => <div key={i} className="vs-card"><dd>{it.value}</dd><dt>{it.label}</dt></div>)}</dl></>);
+        return wrap(<>{(c.title || c.eyebrow) && heading(s, { title: c.title ?? '' })}<dl className="vs-stats">{items.map((it, i) => <div key={i}><dd>{it.value}</dd><dt>{it.label}</dt></div>)}</dl></>);
       }
       case 'cta':
         return wrap(<div className="vs-cta">
           <div>{heading(s, { eyebrow: 'Faites passer le mot', title: c.title || 'Votre soutien peut tout changer', subtitle: c.subtitle ?? 'Partagez l’événement avec votre communauté.' })}</div>
           <div className="vs-cta-actions">{c.ctaLabel ? <a className="vs-btn vs-btn-main" href={href(c.ctaHref, 'vote')}>{c.ctaLabel}</a> : <ShareBlock text={`${contest.name} — ${priceText}`} />}</div>
-        </div>);
+        </div>, 'vs-band');
       case 'custom': {
         const img = mediaUrl(c.imageKey ?? null);
         return wrap(<div className={`vs-custom${img && c.background !== 'image' ? ' has-img' : ''}`}>
@@ -303,37 +432,39 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   };
 
   const fonts = fontsHref(d);
+  const vars = { ...designVars(d), ...thematiqueVars(th) } as Record<string, string>;
+  // Texte lisible sur la couleur secondaire (bandeaux, cartes) quelle qu'elle soit.
+  vars['--vs-on-surface'] = contrast(d.colors.text, d.colors.surface) >= 4.5 ? d.colors.text : onColor(d.colors.surface);
+  const brand = (
+    <a className="vs-brand" href={base || '/'}>
+      {logo ? <img src={logo} alt="" width={48} height={48} /> : <span className="vs-brand-mark" aria-hidden>{initials(siteName)}</span>}
+      <span className="vs-brand-name">{siteName}</span>
+    </a>
+  );
+  const hasBg = !!d.backgroundImageKey;
   return (
-    <div className={designClasses(site.themeCode, d)} style={designVars(d)} data-preview={preview ? '1' : undefined}>
+    <div className={`${designClasses(site.themeCode, d)} ${thematiqueClasses(th)} vs-mode-${d.mode}${th.nav === 'tabs' ? ' has-tabs' : ''}`} style={vars as CSSProperties} data-preview={preview ? '1' : undefined} data-thematique={th.id}>
       {fonts && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={fonts} precedence="default" /></>}
-      <SiteProvider data={data} base={base} preview={preview}>
-        <div className={`vs${d.backgroundImageKey ? ' has-bg-img' : ''}`} style={d.backgroundImageKey ? ({ '--vs-page-img': `url("${mediaUrl(d.backgroundImageKey)}")` } as CSSProperties) : undefined}>
+      <SiteProvider data={data} base={base} preview={preview} closed={closed}>
+        <div className={`vs${hasBg ? ' has-bg-img' : ''}`} style={hasBg ? ({ '--vs-page-img': `url("${mediaUrl(d.backgroundImageKey!)}")` } as CSSProperties) : undefined}>
           <a className="vs-skip" href="#contenu">Aller au contenu</a>
           {header && (
-            <header data-section-key={header.key} className={`vs-header vs-l-${header.layout}${site.nav.sticky !== false ? ' is-sticky' : ''}`}>
-              <div className="vs-wrap vs-header-in">
-                <a className="vs-brand" href={base || '/'}>{logo ? <img src={logo} alt="" width={44} height={44} /> : <span className="vs-brand-mark" aria-hidden>{initials(siteName)}</span>}<span className="vs-brand-name">{siteName}</span></a>
-                <Menu>
-                  {page !== 'home' && <li><a href={base || '/'}>Accueil</a></li>}
-                  {navTargets.slice(0, 7).map((s) => <li key={s.key}><a href={href('#' + s.key)}>{navLabel(s)}</a></li>)}
-                </Menu>
-                <div className="vs-header-actions">
-                  {site.nav.showLang && <LangSwitch />}
-                  {ctaTarget !== 'none' && <a className="vs-btn vs-btn-main sm" href={href(ctaTarget)}>{ctaLabel}</a>}
-                </div>
-              </div>
-            </header>
+            <div data-section-key={header.key} className="vs-header-slot">
+              <SiteNav kind={th.nav} brand={brand} entries={entries} tabs={tabs} showLang={!!site.nav.showLang} sticky={site.nav.sticky !== false}
+                cta={ctaTarget !== 'none' ? { href: href(ctaTarget), label: ctaLabel } : null}
+                footer={{ title: siteName, status: statusText, socials: socials.filter(([l]) => l !== 'Site officiel') }} />
+            </div>
           )}
-          <main id="contenu">{shown.map(renderSection)}</main>
+          {th.deco === 'pattern' && <div className="vs-motif" aria-hidden="true" />}
+          <main id="contenu" className={`vs-main vs-page-${page}`}>{shown.map(renderSection)}</main>
           {footer && (
             <footer data-section-key={footer.key} className={`vs-footer vs-l-${footer.layout}`}>
               <div className="vs-wrap">
-                {footer.layout === 'big' && <p className="vs-footer-word" aria-hidden>{siteName}</p>}
+                <p className="vs-footer-word" aria-hidden>{siteName}</p>
                 <div className="vs-footer-grid">
-                  <div><a className="vs-brand" href={base || '/'}>{logo ? <img src={logo} alt="" width={36} height={36} /> : <span className="vs-brand-mark" aria-hidden>{initials(siteName)}</span>}<span className="vs-brand-name">{siteName}</span></a>
-                    {(footer.content.body || contest.organizerName) && <p>{footer.content.body || `Organisé par ${contest.organizerName}`}</p>}</div>
-                  {footer.layout !== 'simple' && <nav aria-label="Liens du pied de page"><ul>{navTargets.slice(0, 6).map((s) => <li key={s.key}><a href={href('#' + s.key)}>{navLabel(s)}</a></li>)}<li><a href={`${base}/reglement`}>Règlement</a></li></ul></nav>}
-                  {footer.layout !== 'simple' && (sc.instagramUrl || sc.facebookUrl || sc.contactEmail) && <ul className="vs-footer-social">{sc.instagramUrl && <li><a href={sc.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a></li>}{sc.facebookUrl && <li><a href={sc.facebookUrl} target="_blank" rel="noopener noreferrer">Facebook</a></li>}{sc.contactEmail && <li><a href={`mailto:${sc.contactEmail}`}>{sc.contactEmail}</a></li>}</ul>}
+                  <div>{brand}{(footer.content.body || contest.organizerName) && <p>{footer.content.body || `Organisé par ${contest.organizerName}`}</p>}</div>
+                  {entries.length > 1 && <nav aria-label="Liens du pied de page"><ul>{entries.slice(1, 8).map((e) => <li key={e.href}><a href={e.href}>{e.label}</a></li>)}</ul></nav>}
+                  {(socials.length > 0 || sc.contactEmail) && <ul className="vs-footer-social">{socials.map(([l, u]) => <li key={l}><a href={u} target="_blank" rel="noopener noreferrer">{l}</a></li>)}{sc.contactEmail && <li><a href={`mailto:${sc.contactEmail}`}>{sc.contactEmail}</a></li>}</ul>}
                 </div>
                 <p className="vs-footer-legal"><span>© {new Date().getFullYear()} {siteName}</span><a href="https://votally.com" rel="noopener">Propulsé par VOTALLY</a></p>
               </div>

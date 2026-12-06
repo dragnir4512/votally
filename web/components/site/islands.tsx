@@ -1,23 +1,49 @@
 'use client';
 // Îlots interactifs du mini-site : tout le reste est rendu côté serveur (rapide, lisible par les moteurs de recherche).
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { api, ApiError } from '../../lib/client';
 import { formatXaf, initials, mediaUrl } from '../../lib/format';
 import type { Candidate, Lang } from '../../lib/types';
 import type { SiteData } from '../../lib/site/model';
+import type { CardKind, PodiumKind } from '../../lib/site/thematiques';
 import { useLang } from '../useLang';
 import VoteSheet from '../VoteSheet';
 import ShareBar from '../ShareBar';
 import TicketSheet from '../TicketSheet';
 
+export interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes?: number; percent?: number; rank: number }
+type Results = { state: 'idle' | 'loading' | 'ok' | 'hidden' | 'error'; rows: Row[] | null };
+
 type Ctx = {
   lang: Lang; setLang: (l: Lang) => void; t: ReturnType<typeof useLang>['t']; err: ReturnType<typeof useLang>['err'];
-  selected: string[]; toggle: (id: string) => void; canVote: boolean; preview: boolean; base: string; slug: string;
+  selected: string[]; toggle: (id: string) => void; canVote: boolean; preview: boolean; base: string; slug: string; results: Results;
 };
 const SiteCtx = createContext<Ctx | null>(null);
 const useSite = () => { const c = useContext(SiteCtx); if (!c) throw new Error('SiteProvider manquant'); return c; };
 
-export function SiteProvider({ data, base, preview = false, children }: { data: SiteData; base: string; preview?: boolean; children: ReactNode }) {
+/** Résultats publics (même route que le classement), chargés une seule fois pour les cartes et le classement. */
+function useResults(data: SiteData, preview: boolean, closed: boolean): Results {
+  const { contest, candidates } = data;
+  const [res, setRes] = useState<Results>({ state: 'idle', rows: null });
+  useEffect(() => {
+    if (preview) {   // aperçu : ordre des participants, sans votes inventés
+      setRes({ state: 'ok', rows: candidates.map((c, i) => ({ candidateId: c.id, number: c.number, name: c.name, imageKey: c.imageKey, rank: i + 1 })) });
+      return;
+    }
+    if (contest.resultsDisplay === 'hidden') { setRes({ state: 'hidden', rows: null }); return; }
+    let alive = true;
+    setRes((r) => (r.rows ? r : { state: 'loading', rows: null }));
+    const load = () => api<{ results: Row[] }>(`/public/contests/${contest.slug}/results`)
+      .then((r) => { if (alive) setRes({ state: 'ok', rows: r.results }); })
+      .catch((e) => { if (alive) setRes({ state: e instanceof ApiError && e.code === 'results_hidden' ? 'hidden' : 'error', rows: null }); });
+    load();
+    const i = closed ? null : window.setInterval(load, 15_000);
+    return () => { alive = false; if (i) window.clearInterval(i); };
+  }, [contest.slug, contest.resultsDisplay, preview, candidates, closed]);
+  return res;
+}
+
+export function SiteProvider({ data, base, preview = false, closed = false, children }: { data: SiteData; base: string; preview?: boolean; closed?: boolean; children: ReactNode }) {
   const { contest, candidates, packs } = data;
   const { lang, setLang, t, err } = useLang(contest.defaultLocale);
   const [selected, setSelected] = useState<string[]>([]);
@@ -33,15 +59,19 @@ export function SiteProvider({ data, base, preview = false, children }: { data: 
     if (contest.maxChoicesPerVote === 1) return [id];
     return cur.length >= contest.maxChoicesPerVote ? cur : [...cur, id];
   });
+  const results = useResults(data, preview, closed);
   const chosen = useMemo(() => selected.map((id) => candidates.find((c) => c.id === id)).filter((c): c is Candidate => Boolean(c)), [selected, candidates]);
-  const value: Ctx = { lang, setLang, t, err, selected, toggle, canVote, preview, base, slug: contest.slug };
+  const value: Ctx = { lang, setLang, t, err, selected, toggle, canVote, preview, base, slug: contest.slug, results };
   return (
     <SiteCtx.Provider value={value}>
       {children}
       {canVote && chosen.length > 0 && !sheet && (
         <div className="vs-votebar" role="region" aria-label="Sélection">
           <div className="vs-votebar-in">
-            <span><strong>{chosen.length}</strong> {chosen.length > 1 ? 'sélectionnés' : 'sélectionné'}</span>
+            <span className="vs-votebar-who">
+              {chosen.slice(0, 3).map((c) => { const src = mediaUrl(c.imageKey); return <i key={c.id} aria-hidden>{src ? <img src={src} alt="" /> : initials(c.name)}</i>; })}
+              <span><strong>{chosen.length === 1 ? chosen[0]!.name : `${chosen.length} sélectionnés`}</strong>{chosen.length === 1 && <small>N° {String(chosen[0]!.number).padStart(2, '0')}</small>}</span>
+            </span>
             <button type="button" className="vs-btn vs-btn-main" onClick={() => !preview && setSheet(true)} disabled={preview} title={preview ? 'Le vote est désactivé dans l’aperçu' : undefined}>
               {preview ? 'Aperçu : vote désactivé' : t('voteFor', { n: chosen.length })}
             </button>
@@ -63,11 +93,14 @@ export function LangSwitch() {
   );
 }
 
-type PShow = { number: boolean; description: boolean; search: boolean; categories: boolean; vote: boolean };
-export function ParticipantsBlock({ candidates, categories, layout, show, kindLabel, maxChoices }: {
-  candidates: Candidate[]; categories: { id: string; name: string }[]; layout: string; show: PShow; kindLabel: string; maxChoices: number;
+const pad = (n: number) => String(n).padStart(2, '0');
+const votesText = (n: number) => `${n.toLocaleString('fr-FR')} vote${n > 1 ? 's' : ''}`;
+
+type PShow = { number: boolean; description: boolean; search: boolean; categories: boolean; vote: boolean; votes: boolean };
+export function ParticipantsBlock({ candidates, categories, card, show, kindLabel, maxChoices }: {
+  candidates: Candidate[]; categories: { id: string; name: string }[]; card: CardKind; show: PShow; kindLabel: string; maxChoices: number;
 }) {
-  const { t, selected, toggle, canVote, base, preview } = useSite();
+  const { t, selected, toggle, canVote, base, preview, results } = useSite();
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string | null>(null);
   const list = useMemo(() => {
@@ -75,11 +108,17 @@ export function ParticipantsBlock({ candidates, categories, layout, show, kindLa
     return candidates.filter((c) => (!cat || c.categoryId === cat) && (!qy || c.name.toLocaleLowerCase('fr').includes(qy) || String(c.number) === qy));
   }, [candidates, search, cat]);
   const usedCats = categories.filter((k) => candidates.some((c) => c.categoryId === k.id));
+  const catName = (id?: string | null) => (id ? categories.find((k) => k.id === id)?.name : undefined);
+  const votesOf = useMemo(() => {
+    const m = new Map<string, Row>();
+    if (show.votes && !preview) for (const r of results.rows ?? []) m.set(r.candidateId, r);
+    return m;
+  }, [results.rows, show.votes, preview]);
   return (
     <>
       {(show.search || (show.categories && usedCats.length > 1)) && (
         <div className="vs-tools">
-          {show.search && <label className="vs-search"><span aria-hidden>⌕</span><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Rechercher un nom ou un numéro`} aria-label={`Rechercher parmi les ${kindLabel}`} /></label>}
+          {show.search && <label className="vs-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un nom ou un numéro" aria-label={`Rechercher parmi les ${kindLabel}`} /></label>}
           {show.categories && usedCats.length > 1 && (
             <div className="vs-chips" role="group" aria-label="Filtrer par catégorie">
               <button type="button" aria-pressed={!cat} onClick={() => setCat(null)}>Toutes</button>
@@ -90,24 +129,30 @@ export function ParticipantsBlock({ candidates, categories, layout, show, kindLa
       )}
       {canVote && show.vote && maxChoices > 1 && <p className="vs-hint">{t('selectHint', { n: maxChoices })}</p>}
       {list.length === 0 ? <p className="vs-empty">{candidates.length ? 'Aucun résultat pour cette recherche.' : preview ? 'Ajoutez des participants dans l’onglet Candidats : ils apparaîtront ici automatiquement.' : 'Les participants seront bientôt annoncés.'}</p> : (
-        <ul className={`vs-people vs-people-${layout}`}>
+        <ul className={`vs-people vs-cards-${card}`}>
           {list.map((c, i) => {
             const img = mediaUrl(c.imageKey); const on = selected.includes(c.id);
+            const r = votesOf.get(c.id); const category = catName(c.categoryId) ?? c.kindLabel ?? undefined;
+            const profile = `${base}/c/${c.number}`;
             return (
-              <li key={c.id} className={`vs-person vs-card${on ? ' is-on' : ''}`} style={{ '--i': i } as React.CSSProperties}>
-                <a className="vs-person-media" href={`${base}/c/${c.number}`} aria-label={`Profil de ${c.name}`}>
-                  {img ? <img src={img} alt="" loading="lazy" width={480} height={480} /> : <span className="vs-person-ph" aria-hidden>{initials(c.name)}</span>}
-                  {show.number && <span className="vs-person-num">{String(c.number).padStart(2, '0')}</span>}
+              <li key={c.id} className={`vs-person${on ? ' is-on' : ''}`} style={{ '--i': i } as CSSProperties}>
+                <a className="vs-person-media" href={profile} aria-label={`Profil de ${c.name}`} tabIndex={-1}>
+                  {img ? <img src={img} alt="" loading="lazy" width={480} height={600} /> : <span className="vs-person-ph" aria-hidden>{initials(c.name)}</span>}
+                  {show.number && <span className="vs-person-num" aria-label={`Numéro ${c.number}`}>{card === 'frame' ? `N° ${pad(c.number)}` : pad(c.number)}</span>}
                 </a>
                 <div className="vs-person-body">
-                  <h3><a href={`${base}/c/${c.number}`}>{c.name}</a></h3>
-                  {c.kindLabel && <span className="vs-tag">{c.kindLabel}</span>}
-                  {show.description && c.description && <p>{c.description}</p>}
-                  {canVote && show.vote && (
-                    <button type="button" className={`vs-btn ${on ? 'vs-btn-main' : 'vs-btn-ghost'}`} aria-pressed={on} onClick={() => toggle(c.id)}>
-                      {on ? `✓ ${t('selected')}` : t('select')}
-                    </button>
-                  )}
+                  {category && <span className="vs-tag">{category}</span>}
+                  <h3><a href={profile}>{c.name}</a></h3>
+                  {r && r.validVotes !== undefined && <p className="vs-person-votes"><b>{votesText(r.validVotes)}</b>{r.rank ? <span> · {r.rank === 1 ? '1er' : `${r.rank}e`}</span> : null}</p>}
+                  {show.description && c.description && <p className="vs-person-desc">{c.description}</p>}
+                  <div className="vs-person-actions">
+                    {canVote && show.vote && (
+                      <button type="button" className={`vs-btn ${on ? 'vs-btn-main is-picked' : 'vs-btn-main'}`} aria-pressed={on} onClick={() => toggle(c.id)}>
+                        {on ? `✓ ${t('selected')}` : t('select')}
+                      </button>
+                    )}
+                    <a className="vs-btn vs-btn-ghost" href={profile}>Profil</a>
+                  </div>
                 </div>
               </li>
             );
@@ -118,59 +163,67 @@ export function ParticipantsBlock({ candidates, categories, layout, show, kindLa
   );
 }
 
-interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes?: number; percent?: number; rank: number }
-export function RankingBlock({ layout, limit, candidates, final = false, closed }: { layout: string; limit: number; candidates: Candidate[]; final?: boolean; closed: boolean }) {
-  const { slug, preview, t } = useSite();
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [state, setState] = useState<'loading' | 'ok' | 'hidden' | 'error'>('loading');
-  useEffect(() => {
-    if (preview) {   // aperçu : ordre des participants, sans votes
-      setRows(candidates.map((c, i) => ({ candidateId: c.id, number: c.number, name: c.name, imageKey: c.imageKey, rank: i + 1, percent: Math.max(8, 70 - i * 12) })));
-      setState('ok'); return;
-    }
-    let alive = true;
-    const load = () => api<{ results: Row[] }>(`/public/contests/${slug}/results`)
-      .then((r) => { if (alive) { setRows(r.results); setState('ok'); } })
-      .catch((e) => { if (alive) setState(e instanceof ApiError && e.code === 'results_hidden' ? 'hidden' : 'error'); });
-    load();
-    const i = closed ? null : window.setInterval(load, 15_000);
-    return () => { alive = false; if (i) window.clearInterval(i); };
-  }, [slug, preview, candidates, closed]);
+const rankLabel = (n: number) => (n === 1 ? <>1<sup>er</sup></> : <>{n}<sup>e</sup></>);
+function Crown() { return <svg className="vs-crown" viewBox="0 0 32 20" aria-hidden="true"><path d="M2 18h28M3 15 1 4l8 6 7-9 7 9 8-6-2 11z" /></svg>; }
+
+/** Classement : podium propre à la thématique, puis la liste (complète sur la page Classement). */
+export function RankingBlock({ podium, limit, final = false, closed, full = false }: { podium: PodiumKind; limit: number; final?: boolean; closed: boolean; full?: boolean }) {
+  const { preview, t, results } = useSite();
   if (final && !closed && !preview) return <p className="vs-empty">Les résultats officiels seront publiés à la clôture.</p>;
-  if (state === 'hidden') return <p className="vs-empty">{t('resultsHidden')}</p>;
-  if (state === 'error') return <p className="vs-empty">Classement momentanément indisponible.</p>;
-  if (!rows) return <p className="vs-empty" aria-busy="true">{t('loading')}</p>;
-  if (!rows.length) return <p className="vs-empty">{t('noResults')}</p>;
-  const top = rows.slice(0, limit);
-  const max = Math.max(1, ...top.map((r) => r.percent ?? 0));
-  const avatar = (r: Row) => { const src = mediaUrl(r.imageKey); return src ? <img src={src} alt="" loading="lazy" width={96} height={96} /> : <span aria-hidden>{initials(r.name)}</span>; };
-  if (layout === 'podium') {
-    const podium = top.slice(0, 3); const rest = top.slice(3);
-    return (
-      <div className="vs-podium-wrap">
-        <ol className="vs-podium">{podium.map((r) => <li key={r.candidateId} className={`vs-podium-${r.rank}`}><div className="vs-avatar">{avatar(r)}</div><strong>{r.name}</strong><span className="vs-podium-rank">{r.rank}</span>{r.percent !== undefined && <small>{r.percent} %</small>}</li>)}</ol>
-        {rest.length > 0 && <ol className="vs-rank-list" start={4}>{rest.map((r) => <li key={r.candidateId}><span>{r.rank}</span><b>{r.name}</b>{r.percent !== undefined && <em>{r.percent} %</em>}</li>)}</ol>}
-      </div>
-    );
-  }
-  if (layout === 'bars') {
-    return <ol className="vs-bars">{top.map((r) => <li key={r.candidateId}><span className="vs-bars-rank">{r.rank}</span><div className="vs-avatar sm">{avatar(r)}</div><div className="vs-bars-main"><b>{r.name}</b><div className="vs-bars-track"><i style={{ width: `${Math.round(((r.percent ?? 0) / max) * 100)}%` }} /></div></div>{r.percent !== undefined && <em>{r.percent} %</em>}</li>)}</ol>;
-  }
+  if (results.state === 'hidden') return <p className="vs-empty">{t('resultsHidden')}</p>;
+  if (results.state === 'error') return <p className="vs-empty">Classement momentanément indisponible.</p>;
+  if (!results.rows) return <p className="vs-empty" aria-busy="true">{t('loading')}</p>;
+  if (!results.rows.length) return <p className="vs-empty">{t('noResults')}</p>;
+  const rows = full ? results.rows : results.rows.slice(0, limit);
+  const top = rows.slice(0, 3); const rest = rows.slice(3);
+  const metric = (r: Row) => (r.validVotes !== undefined ? votesText(r.validVotes) : r.percent !== undefined ? `${r.percent} %` : null);
+  const avatar = (r: Row, size: number) => { const src = mediaUrl(r.imageKey); return src ? <img src={src} alt="" loading="lazy" width={size} height={size} /> : <span className="vs-ph" aria-hidden>{initials(r.name)}</span>; };
+  // Disposition visuelle 2 · 1 · 3 pour les podiums « physiques », ordre naturel pour les autres (lecture d'écran : toujours 1, 2, 3).
+  const visual = podium === 'arches' || podium === 'steps' || podium === 'medals';
   return (
-    <table className="vs-table"><thead><tr><th scope="col">#</th><th scope="col">Nom</th><th scope="col">N°</th>{top[0]?.validVotes !== undefined && <th scope="col">Votes</th>}{top[0]?.percent !== undefined && <th scope="col">%</th>}</tr></thead>
-      <tbody>{top.map((r) => <tr key={r.candidateId}><td>{r.rank}</td><td>{r.name}</td><td>{r.number}</td>{r.validVotes !== undefined && <td>{r.validVotes}</td>}{r.percent !== undefined && <td>{r.percent} %</td>}</tr>)}</tbody>
-    </table>
+    <div className={`vs-rank vs-podium-${podium}`}>
+      {top.length > 0 && (
+        <ol className={`vs-podium${visual && top.length === 3 ? ' is-centered' : ''}`} aria-label="Podium">
+          {top.map((r, i) => (
+            // La place (1re, 2e, 3e position) pilote la disposition ; le rang affiché reste celui de l'API (ex aequo compris).
+            <li key={r.candidateId} className={`vs-podium-item is-${i + 1}`} data-rank={r.rank}>
+              {podium === 'arches' && i === 0 && <Crown />}
+              <div className="vs-podium-media">{avatar(r, 320)}</div>
+              <div className="vs-podium-text">
+                <span className="vs-podium-rank">{podium === 'numerals' ? pad(r.rank) : rankLabel(r.rank)}</span>
+                <strong>{r.name}</strong>
+                <small>N° {pad(r.number)}{metric(r) ? ` · ${metric(r)}` : ''}</small>
+              </div>
+              {podium === 'steps' && <span className="vs-step" aria-hidden />}
+            </li>
+          ))}
+        </ol>
+      )}
+      {rest.length > 0 && (
+        <ol className="vs-rank-list" start={4}>
+          {rest.map((r) => (
+            <li key={r.candidateId}>
+              <span className="vs-rank-n">{pad(r.rank)}</span>
+              <span className="vs-rank-av">{avatar(r, 64)}</span>
+              <span className="vs-rank-name"><b>{r.name}</b><small>N° {pad(r.number)}</small></span>
+              {metric(r) && <em>{metric(r)}</em>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {!full && results.rows.length > rows.length && <p className="vs-rank-more">+ {results.rows.length - rows.length} autres au classement complet</p>}
+    </div>
   );
 }
 
-export function Countdown({ target, label }: { target: string; label: string }) {
+export function Countdown({ target, label, compact = false }: { target: string; label: string; compact?: boolean }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => { setNow(Date.now()); const i = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(i); }, []);
   const ms = Math.max(0, Date.parse(target) - (now ?? Date.parse(target)));
   const s = Math.floor(ms / 1000);
-  const parts = [[Math.floor(s / 86400), 'jours'], [Math.floor((s % 86400) / 3600), 'heures'], [Math.floor((s % 3600) / 60), 'min'], [s % 60, 's']] as const;
+  const parts = [[Math.floor(s / 86400), compact ? 'j' : 'jours'], [Math.floor((s % 86400) / 3600), compact ? 'h' : 'heures'], [Math.floor((s % 3600) / 60), 'min'], [s % 60, 's']] as const;
   return (
-    <div className="vs-countdown" role="timer" aria-label={label}>
+    <div className={`vs-countdown${compact ? ' is-compact' : ''}`} role="timer" aria-label={label}>
       {parts.map(([v, l]) => <div key={l}><strong suppressHydrationWarning>{now === null ? '--' : String(v).padStart(2, '0')}</strong><small>{l}</small></div>)}
     </div>
   );
@@ -189,15 +242,80 @@ export function TicketButton({ priceFrom }: { priceFrom: number | null }) {
   return <div className="vs-ticket-action"><TicketSheet slug={slug} lang={lang} /></div>;
 }
 
-/** Menu : barre de liens sur grand écran, bouton + panneau sur petit écran (fermé après un clic). */
-export function Menu({ children }: { children: ReactNode }) {
+export interface NavEntry { href: string; label: string; current?: boolean; icon?: 'home' | 'people' | 'podium' | 'ticket' | 'info' }
+function NavIcon({ name }: { name: NonNullable<NavEntry['icon']> | 'menu' }) {
+  const d: Record<string, string> = {
+    home: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 6',
+    podium: 'M9 9h6v11H9zM3 13h6v7H3zM15 15h6v5h-6zM12 3l1 2 2 .3-1.5 1.4.4 2.1-1.9-1-1.9 1 .4-2.1L9 5.3l2-.3z', ticket: 'M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4zM14 6v12',
+    info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7.5v.5', menu: 'M4 7h16M4 12h16M4 17h10',
+  };
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d[name]} /></svg>;
+}
+
+/**
+ * Navigation du mini-site : barre d'en-tête, menu plein écran (seulement des rubriques qui ont un contenu)
+ * et, selon la thématique, une barre d'onglets en bas de l'écran sur mobile.
+ */
+export function SiteNav({ kind, brand, entries, tabs, cta, showLang, sticky, footer }: {
+  kind: 'bar' | 'overlay' | 'tabs'; brand: ReactNode; entries: NavEntry[]; tabs: NavEntry[]; cta: { href: string; label: string } | null;
+  showLang: boolean; sticky: boolean; footer: { title: string; status: string; socials: [string, string][] };
+}) {
   const [open, setOpen] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); openerRef.current?.focus(); };
+  }, [open]);
+  const openMenu = (e: React.MouseEvent<HTMLElement>) => { openerRef.current = e.currentTarget; setOpen(true); };
+  const burger = (
+    <button type="button" className="vs-burger" aria-expanded={open} aria-controls="vs-overlay" onClick={openMenu}>
+      <span className="vs-sr">Ouvrir le menu</span><i aria-hidden /><i aria-hidden /><i aria-hidden />
+    </button>
+  );
   return (
-    <div className={`vs-menu${open ? ' is-open' : ''}`}>
-      <button type="button" className="vs-menu-btn" aria-expanded={open} aria-controls="vs-nav" onClick={() => setOpen((v) => !v)}>
-        <span className="vs-sr">{open ? 'Fermer le menu' : 'Ouvrir le menu'}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
-      </button>
-      <nav id="vs-nav" aria-label="Navigation du site" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setOpen(false); }}><ul>{children}</ul></nav>
-    </div>
+    <>
+      <header className={`vs-header vs-header-${kind}${sticky ? ' is-sticky' : ''}`}>
+        <div className="vs-wrap vs-header-in">
+          {kind === 'overlay' && burger}
+          {brand}
+          {kind === 'bar' && entries.length > 1 && (
+            <nav className="vs-header-links" aria-label="Navigation du site"><ul>
+              {entries.slice(0, 6).map((e) => <li key={e.href}><a href={e.href} aria-current={e.current ? 'page' : undefined}>{e.label}</a></li>)}
+            </ul></nav>
+          )}
+          <div className="vs-header-actions">
+            {showLang && <LangSwitch />}
+            {cta && <a className="vs-btn vs-btn-main sm" href={cta.href}>{cta.label}</a>}
+            {kind !== 'overlay' && burger}
+          </div>
+        </div>
+      </header>
+      <div id="vs-overlay" className={`vs-overlay${open ? ' is-open' : ''}`} role="dialog" aria-modal="true" aria-label="Menu" hidden={!open}
+        onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setOpen(false); }}>
+        <div className="vs-overlay-top">
+          <button ref={closeRef} type="button" className="vs-overlay-close" onClick={() => setOpen(false)}><span className="vs-sr">Fermer le menu</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19" /></svg></button>
+          {brand}
+        </div>
+        <nav aria-label="Menu principal"><ol>
+          {entries.map((e, i) => <li key={e.href} style={{ '--i': i } as CSSProperties}><a href={e.href} aria-current={e.current ? 'page' : undefined}>{e.label}</a></li>)}
+        </ol></nav>
+        <div className="vs-overlay-foot">
+          <strong>{footer.title}</strong><span>{footer.status}</span>
+          {footer.socials.length > 0 && <ul>{footer.socials.map(([l, u]) => <li key={l}><a href={u} target="_blank" rel="noopener noreferrer">{l}</a></li>)}</ul>}
+        </div>
+      </div>
+      {kind === 'tabs' && tabs.length > 0 && (
+        <nav className="vs-tabs" aria-label="Raccourcis">
+          {tabs.map((e) => <a key={e.href} href={e.href} aria-current={e.current ? 'page' : undefined}><NavIcon name={e.icon ?? 'info'} /><span>{e.label}</span></a>)}
+          <button type="button" onClick={openMenu} aria-expanded={open} aria-controls="vs-overlay"><NavIcon name="menu" /><span>Menu</span></button>
+        </nav>
+      )}
+    </>
   );
 }

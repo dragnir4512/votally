@@ -7,6 +7,9 @@ import { ImageField, type Change, type Upload } from './SiteEditor';
 const LINK_TARGETS: [string, string][] = [['vote', 'Voter (participants)'], ['ranking', 'Classement'], ['tickets', 'Billetterie'], ['rules', 'Règlement'], ['about', 'Présentation']];
 const KIND_ICON: Partial<Record<SectionKind, string>> = { header: '▔', footer: '▁', hero: '★', participants: '☺', ranking: '🏆', gallery: '▦', videos: '▶', faq: '?', tickets: '🎟', contact: '✉', schedule: '◷', partners: '◎', countdown: '⏱', stats: '#', cta: '↗', custom: '¶', about: 'i', categories: '◫', results: '🏅' };
 
+/** Sections dont la composition est fixée par la thématique (accueil, cartes, podium, en-tête). */
+const THEMATIQUE_KINDS: SectionKind[] = ['hero', 'participants', 'ranking', 'results', 'header'];
+
 type Props = { doc: Doc; change: Change; selected: string | null; setSelected: (k: string | null) => void; upload: Upload; data: SiteData; canEdit: boolean; themeLayouts: Partial<Record<SectionKind, string>> };
 
 export default function SectionsPanel({ doc, change, selected, setSelected, upload, data, canEdit, themeLayouts }: Props) {
@@ -128,11 +131,11 @@ function Inspector({ s, doc, change, back, upload, data, canEdit, themeLayout }:
       <button type="button" className="se-back-link" onClick={back}>← Toutes les sections</button>
       <h3>{KIND_LABEL[s.kind]}</h3>
 
-      <div className="se-field"><span className="se-label">Disposition</span>
+      {THEMATIQUE_KINDS.includes(s.kind) ? <p className="se-hint">La composition de cette section vient de la thématique (onglet <b>Thématique</b>).</p> : <div className="se-field"><span className="se-label">Disposition</span>
         <div className="se-seg se-seg-wrap" role="radiogroup" aria-label="Disposition">
           {['default', ...LAYOUTS[s.kind]].map((l) => <button key={l} type="button" role="radio" aria-checked={s.layout === l} disabled={disabled} onClick={() => change((d) => patchSection(d, s.key, { layout: l }))}>{l === 'default' ? `Du thème (${LAYOUT_LABEL[themeLayout ?? LAYOUTS[s.kind][0]!]})` : LAYOUT_LABEL[l] ?? l}</button>)}
         </div>
-      </div>
+      </div>}
 
       {!isFrame && <>
         <Text label="Sur-titre" value={c.eyebrow} max={80} disabled={disabled} onChange={(v) => set('eyebrow', v)} placeholder="Automatique" />
@@ -181,7 +184,7 @@ function Inspector({ s, doc, change, back, upload, data, canEdit, themeLayout }:
       {(s.kind === 'gallery' || s.kind === 'videos') && <p className="se-hint">Le contenu vient de l’onglet <b>Médias</b>.</p>}
       {s.kind === 'tickets' && <p className="se-hint">Les tarifs viennent de l’onglet <b>Billetterie</b> de l’événement.</p>}
       {s.kind === 'categories' && <p className="se-hint">Les catégories viennent de la configuration des votes.</p>}
-      {s.kind === 'header' && <p className="se-hint">Logo et nom : onglet <b>Style</b>. Menu, bouton et langues : onglet <b>Réglages</b>. Les liens du menu suivent automatiquement vos sections.</p>}
+      {s.kind === 'header' && <p className="se-hint">Logo et nom : rubrique <b>Identité</b>. Bouton et langues : rubrique <b>Menu</b>. Les liens du menu suivent automatiquement vos sections.</p>}
       {s.kind === 'countdown' && <label className="se-field"><span className="se-label">Date cible (vide : ouverture ou clôture des votes)</span>
         <input className="input" type="datetime-local" disabled={disabled} value={c.targetDate ? new Date(Date.parse(c.targetDate) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''} onChange={(e) => set('targetDate', e.target.value ? new Date(e.target.value).toISOString() : '', '')} /></label>}
 

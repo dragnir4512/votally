@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SiteRenderer from '../components/site/SiteRenderer';
 import SiteEditor from '../components/editor/SiteEditor';
 import { addSection, applyTheme, cleanDoc, commit, initHistory, moveSection, redo, removeSection, setContent, setSetting, undo, type Doc } from '../lib/site/editor-state';
+import { thematiqueFor, universeOf } from '../lib/site/thematiques';
 import { contrast, designVars, fontsHref, onColor, resolveSite, type Design, type SiteData, type Theme } from '../lib/site/model';
 
 // Phase 3 — Générateur de mini-sites : modèle, historique de l'éditeur, rendu des 8 structures, éditeur.
@@ -94,7 +95,10 @@ describe('Rendu des mini-sites', () => {
     expect(screen.getAllByText('Awa').length).toBeGreaterThan(0);                       // participants réels
     expect(container.querySelector('iframe')!.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
     expect(container.textContent).not.toContain('Question cachée');
-    expect(container.querySelector(`.vs-hero.vs-l-${theme.defaults.layouts.hero}`)).not.toBeNull();
+    // La thématique (univers « événement » faute de type) fixe la structure du hero.
+    const th = thematiqueFor(universeOf(undefined, undefined), code);
+    expect(root.getAttribute('data-thematique')).toBe(th.id);
+    expect(container.querySelector(`.vs-hero.vs-hero-${th.hero}`)).not.toBeNull();
     cleanup();
   });
   it('pages historiques : /reglement affiche le règlement, /candidats seulement les participants', () => {
@@ -134,8 +138,9 @@ describe('Éditeur', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it('modifie un titre, enregistre automatiquement, annule, change de thème et publie', async () => {
+  it('modifie un titre, enregistre automatiquement, annule, prévisualise puis applique une thématique et publie', async () => {
     render(<SiteEditor id="c1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Sections' }));
     await screen.findByText('Glissez pour réorganiser, cliquez pour modifier. Les champs laissés vides se remplissent avec les données de l’événement.');
     fireEvent.click(screen.getAllByRole('button', { name: /Hero/ })[0]!);
     fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'La grande finale' } });
@@ -143,14 +148,23 @@ describe('Éditeur', () => {
     await waitFor(() => expect(saved.at(-1)?.sections[1].content.title).toBe('La grande finale'), { timeout: 3000 });
     fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
     expect(document.querySelector('.se-canvas h1')!.textContent).toBe('Miss Douala 2027');
-    fireEvent.click(screen.getByRole('tab', { name: 'Thèmes' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Appliquer' })[2]!);    // sport
-    expect(document.querySelector('.se-canvas .vs-page')!.className).toContain('vs-theme-sport');
-    fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Thématique' }));
+    const page = () => document.querySelector('.se-canvas .vs-page')!;
+    expect(page().getAttribute('data-thematique')).toBe('evenement-classique');
+    // Aperçu : le canevas change, le document enregistré non.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Prévisualiser' })[0]!);
+    expect(page().getAttribute('data-thematique')).toBe('evenement-gala');
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer l’aperçu' }));
+    expect(page().getAttribute('data-thematique')).toBe('evenement-classique');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Appliquer' })[1]!);    // Énergie (code dynamic) ; la carte appliquée n'a pas de boutons
+    expect(page().getAttribute('data-thematique')).toBe('evenement-energie');
+    expect(page().className).toContain('vs-theme-dynamic');
+    fireEvent.click(screen.getByRole('tab', { name: 'Publier' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Mobile' })[0]!);
     expect((document.querySelector('.se-canvas') as HTMLElement).style.width).toBe('390px');
     fireEvent.click(screen.getByRole('button', { name: 'Publier' }));
-    await screen.findByText('Site publié ✓');
-    expect(saved.at(-1).themeCode).toBe('sport');
+    expect((await screen.findAllByText('Site publié ✓')).length).toBeGreaterThan(0);
+    expect(saved.at(-1).themeCode).toBe('dynamic');
   }, 10_000);
 });
 
