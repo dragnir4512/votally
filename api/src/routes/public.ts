@@ -7,7 +7,7 @@ import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { publicSitePayload } from '../website/service.js';
-import { initiateProviderPayment } from '../payments/payment.service.js';
+import { assertCardPayment, initiateProviderPayment, minOrderMinutes, paymentReturnUrl } from '../payments/payment.service.js';
 import {
   assertChoiceRules, assertEligible, assertKindAllowed, assertSessionOpen, assertVoterLimit, listSessions, priceFor,
   publicSession, resolveSession, resultsVisible, sessionResults,
@@ -124,7 +124,7 @@ publicRouter.post('/contests/:slug/votes/free', ah(async (req, res) => {
 
 // ---------- Vote payant : création de la commande + demande de paiement ----------
 const orderSchema = z.object({
-  method: z.enum(['mtn_momo', 'orange_money']),
+  method: z.enum(['mtn_momo', 'orange_money', 'card']),
   phone: z.string().optional(),
   email: z.string().email('Adresse e-mail invalide').optional(),
   packId: z.string().uuid().optional(),
@@ -153,7 +153,8 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
   const s = await resolveSession(c.id, body.votingSessionId);
   assertSessionOpen(c, s);
   assertKindAllowed(s, 'paid');
-  if (!body.phone) throw new HttpError(400, 'Numéro Mobile Money requis', 'phone_required');
+  // Le numéro reste demandé pour la carte : il identifie le votant (plafond de votes par numéro).
+  if (!body.phone) throw new HttpError(400, body.method === 'card' ? 'Numéro de téléphone requis' : 'Numéro Mobile Money requis', 'phone_required');
   const phone = normalizePhone(body.phone);
   const phoneHash = hashTarget(phone);
   const provider = defaultPaymentProvider();
@@ -200,6 +201,7 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
 
     // Montants calculés côté serveur, jamais fournis par le client ; la base les revérifie (CHECK orders_amounts)
     const fee = provider.estimateFee(subtotal);
+    assertCardPayment(body.method, subtotal + fee, body.email);
     const bps: number = (await cx.query('SELECT current_commission_bps() AS v')).rows[0].v;
     const commission = Math.floor((subtotal * bps + 5000) / 10000);
     const o = (await cx.query(
@@ -207,11 +209,11 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
          commission_rate_bps, commission_xaf, creator_net_xaf, voter_phone_hash, voter_phone_masked, ip, user_agent, locale, idempotency_key,
          expires_at, voting_session_id)
        VALUES ($1,'paid','pending',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
-         now() + make_interval(mins => COALESCE(setting_int('order_expiry_minutes'), 15)::int), $17)
+         now() + make_interval(mins => GREATEST(COALESCE(setting_int('order_expiry_minutes'), 15), $18)::int), $17)
        RETURNING id, reference, total_xaf, expires_at`,
       [c.id, votes, packId, s.vote_price_xaf, subtotal, fee, subtotal + fee, bps, commission, subtotal - commission,
        phoneHash, maskPhone(phone), req.ip ?? null, req.header('user-agent')?.slice(0, 300) ?? null,
-       body.locale ?? null, idem, s.id])).rows[0];
+       body.locale ?? null, idem, s.id, minOrderMinutes(body.method)])).rows[0];
     for (const ch of body.choices) {
       await cx.query('INSERT INTO vote_order_choices (order_id, contest_id, candidate_id, quantity) VALUES ($1,$2,$3,$4)', [o.id, c.id, ch.candidateId, ch.quantity]);
     }
@@ -247,6 +249,7 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
   email: body.email,
   purpose: 'vote',
   eventId: c.id,
+  returnUrl: paymentReturnUrl(created.order.reference),
 });
 
 authorizationUrl = paymentUrl;

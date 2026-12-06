@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
 import {
+  CARD_MIN_XAF,
   PaymentProviderError,
   type PaymentProvider,
   type ProviderStatus,
@@ -164,6 +165,77 @@ export function readMercyPayment(payment: JsonObject, expectedId?: string): Prov
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Carte bancaire — page de paiement hébergée (docs.mercy-pay.com/payments/checkout-sessions,
+// /api/checkout-sessions/create et /get). Aucune donnée de carte ne passe par VOTALLY.
+//  - POST /api/v1/checkout_sessions : amount, currency, payment_method_types ["card"],
+//    preferred_payment_method "card", payer_name / payer_email / payer_phone (pré-remplissage),
+//    success_url / cancel_url, metadata. Réponse : session « cs_… » avec checkout_url, expire en 30 min.
+//  - GET /api/v1/checkout_sessions/{id} : statut (created, pending_payment, completed, expired,
+//    cancelled) et `payment` (dernière tentative, objet Payment « pay_… » ou null).
+//  - La référence agrégateur enregistrée chez VOTALLY est l'identifiant de SESSION (cs_…) : il est connu
+//    dès la création, alors que le paiement n'existe qu'une fois la carte saisie. Les webhooks payment.*
+//    portent `checkout_session` et sont rattachés par cet identifiant.
+//  - Un refus de carte n'est pas définitif tant que la session est ouverte (le payeur peut réessayer).
+// ---------------------------------------------------------------------------------------------
+
+const SESSION_STATUSES = new Set(['created', 'pending_payment', 'completed', 'expired', 'cancelled']);
+
+function sessionOf(data: JsonObject): JsonObject {
+  const session = isObject(data.data) ? data.data : undefined;
+  if (!session || session.object !== 'checkout_session') throw new PaymentProviderError('Mercy Pay : session de paiement absente de la réponse.', false);
+  return session;
+}
+
+/** Lit une session de paiement Mercy Pay (carte) et la traduit dans le vocabulaire VOTALLY. */
+export function readMercyCheckoutSession(session: JsonObject, expectedId?: string): ProviderVerification {
+  const id = str(session.id);
+  if (!id || !/^cs_[A-Za-z0-9]+$/.test(id)) throw new PaymentProviderError('Mercy Pay : identifiant de session invalide.', false);
+  if (expectedId && id !== expectedId) throw new PaymentProviderError('Mercy Pay : identifiant de session incohérent.', false);
+  if (typeof session.livemode !== 'boolean' || session.livemode !== mercyPayLivemode()) {
+    throw new PaymentProviderError('Mercy Pay : environnement de la session (sandbox/production) incohérent avec la clé.', false);
+  }
+  const status = str(session.status)?.toLowerCase();
+  if (!status || !SESSION_STATUSES.has(status)) throw new PaymentProviderError(`Mercy Pay : statut de session inconnu (${status ?? 'absent'}).`, false);
+  const metadata = isObject(session.metadata) ? session.metadata : {};
+  const sessionReference = str(metadata.votally_reference);
+
+  const payment = isObject(session.payment) ? session.payment : undefined;
+  if (payment) {
+    const linked = str(payment.checkout_session);
+    if (linked && linked !== id) throw new PaymentProviderError('Mercy Pay : paiement rattaché à une autre session.', false);
+    const v = readMercyPayment(payment);
+    if (v.merchantReference && sessionReference && v.merchantReference !== sessionReference) {
+      throw new PaymentProviderError('Mercy Pay : référence VOTALLY incohérente entre la session et le paiement.', false);
+    }
+    const merchantReference = sessionReference ?? v.merchantReference;
+    if (v.status === 'succeeded') return { ...v, merchantReference };
+    // Carte refusée : le payeur peut réessayer tant que la session est ouverte.
+    if (status !== 'expired' && status !== 'cancelled' && status !== 'completed') {
+      return { status: 'pending', merchantReference, currency: v.currency };
+    }
+    if (status === 'completed') return { ...v, merchantReference };
+    return { status: 'expired', merchantReference, currency: v.currency, failureReason: v.failureReason ?? 'Session de paiement expirée', failureCode: v.failureCode };
+  }
+  if (status === 'completed') throw new PaymentProviderError('Mercy Pay : session payée sans paiement associé.', false);
+  if (status === 'expired' || status === 'cancelled') {
+    return { status: 'expired', merchantReference: sessionReference, failureReason: 'Session de paiement expirée sans paiement' };
+  }
+  return { status: 'pending', merchantReference: sessionReference };
+}
+
+/** Domaine des pages hébergées : seul celui de l'API Mercy Pay configurée est accepté. */
+function hostedUrl(raw: string | undefined): string {
+  if (!raw) throw new PaymentProviderError('Mercy Pay : page de paiement absente de la session.', false);
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new PaymentProviderError('Mercy Pay : adresse de la page de paiement invalide.', false); }
+  const allowed = new URL(config.MERCYPAY_API_BASE_URL).hostname;
+  if (url.protocol !== 'https:' || url.hostname !== allowed) {
+    throw new PaymentProviderError('Mercy Pay : domaine de redirection inattendu, refusé.', false);
+  }
+  return url.toString();
+}
+
 /** Vérifie l'en-tête MercyPay-Signature (même algorithme que construct_event de la bibliothèque officielle). */
 export function verifyMercyPaySignature(rawBody: Buffer, header: string | undefined, secret: string | undefined, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
   if (!header || !secret) return false;
@@ -300,6 +372,8 @@ async function findMercyPayoutByMetadata(payoutId: string, since: Date): Promise
 const PAYMENT_EVENTS = new Set(['payment.succeeded', 'payment.failed']);
 /** Événements de retrait (documentation officielle des webhooks). */
 const PAYOUT_EVENTS = new Set(['payout.paid', 'payout.failed', 'payout.canceled']);
+/** Session de paiement (carte) payée : relue chez Mercy Pay comme un paiement. */
+const SESSION_COMPLETED_EVENT = 'checkout_session.completed';
 
 export const mercyPayProvider: PaymentProvider = {
   name: 'mercypay',
@@ -309,14 +383,46 @@ export const mercyPayProvider: PaymentProvider = {
     return Math.ceil((subtotalXaf * config.FEE_RATE_BPS) / 10_000);
   },
 
-  async initiate({ reference, amountXaf, method, phone, email, name, purpose, eventId }) {
+  async initiate({ reference, amountXaf, method, phone, email, name, purpose, eventId, returnUrl }) {
     if (!Number.isSafeInteger(amountXaf) || amountXaf < 1) throw new PaymentProviderError('Montant invalide pour Mercy Pay.', false);
+    const label = purpose === 'ticket' ? 'Billet' : 'Vote';
+    const metadata = {
+      votally_reference: reference,
+      votally_type: purpose ?? 'vote',
+      ...(eventId ? { votally_event_id: eventId } : {}),
+    };
+
+    if (method === 'card') {
+      if (amountXaf < CARD_MIN_XAF) throw new PaymentProviderError(`Mercy Pay : la carte demande au moins ${CARD_MIN_XAF} FCFA.`, false);
+      if (!returnUrl) throw new PaymentProviderError('Mercy Pay : page de retour requise pour la carte.', false);
+      const digits = (phone ?? '').replace(/\D/g, '');
+      const data = await call('POST', '/checkout_sessions', {
+        amount: amountXaf,
+        currency: 'XAF',
+        payment_method_types: ['card'],
+        preferred_payment_method: 'card',
+        description: `VOTALLY ${label} ${reference}`.slice(0, 500),
+        ...(name ? { payer_name: name.slice(0, 255) } : {}),
+        ...(email ? { payer_email: email.slice(0, 255) } : {}),
+        ...(digits ? { payer_phone: `+${digits}`.slice(0, 20) } : {}),
+        success_url: returnUrl,
+        cancel_url: `${returnUrl}${returnUrl.includes('?') ? '&' : '?'}annule=1`,
+        metadata,
+      }, mercyPayIdempotencyKey(reference));
+      const session = sessionOf(data);
+      const verification = readMercyCheckoutSession(session);
+      if (verification.merchantReference !== reference) throw new PaymentProviderError('Mercy Pay : référence VOTALLY absente de la session créée.', false);
+      if (session.amount !== amountXaf || str(session.currency)?.toUpperCase() !== 'XAF') {
+        throw new PaymentProviderError('Mercy Pay : montant ou devise de la session créée incohérent.', false);
+      }
+      return { providerReference: String(session.id), authorizationUrl: hostedUrl(str(session.checkout_url)) };
+    }
+
     const provider = OPERATORS[method as keyof typeof OPERATORS];
     if (!provider) throw new PaymentProviderError('Moyen de paiement non pris en charge par l’intégration Mercy Pay.', false);
     const digits = (phone ?? '').replace(/\D/g, '');
     if (!/^237\d{9}$/.test(digits)) throw new PaymentProviderError('Numéro Mobile Money camerounais requis (237XXXXXXXXX).', false);
 
-    const label = purpose === 'ticket' ? 'Billet' : 'Vote';
     const data = await call('POST', '/payments', {
       amount: amountXaf,
       currency: 'XAF',
@@ -328,11 +434,7 @@ export const mercyPayProvider: PaymentProvider = {
       ...(email ? { payer_email: email.slice(0, 255) } : {}),
       // Les 22 premiers caractères (sans accents) sont montrés par l'opérateur au client.
       description: `VOTALLY ${label} ${reference}`.slice(0, 500),
-      metadata: {
-        votally_reference: reference,
-        votally_type: purpose ?? 'vote',
-        ...(eventId ? { votally_event_id: eventId } : {}),
-      },
+      metadata,
     }, mercyPayIdempotencyKey(reference));
 
     const payment = paymentOf(data);
@@ -344,24 +446,20 @@ export const mercyPayProvider: PaymentProvider = {
 
     // Une action client hors téléphone (page hébergée) n'est suivie que si Mercy Pay la demande explicitement.
     const next = isObject(payment.next_action) ? payment.next_action : undefined;
-    let authorizationUrl: string | undefined;
-    if (next?.type === 'redirect' && str(next.redirect_url)) {
-      const url = new URL(str(next.redirect_url)!);
-      const allowed = new URL(config.MERCYPAY_API_BASE_URL).hostname;
-      if (url.protocol !== 'https:' || url.hostname !== allowed) {
-        throw new PaymentProviderError('Mercy Pay : domaine de redirection inattendu, refusé.', false);
-      }
-      authorizationUrl = url.toString();
-    }
+    const authorizationUrl = next?.type === 'redirect' && str(next.redirect_url) ? hostedUrl(str(next.redirect_url)) : undefined;
     return { providerReference: String(payment.id), authorizationUrl };
   },
 
   async verify(providerReference: string) {
-    if (!/^pay_[A-Za-z0-9]+$/.test(providerReference)) throw new PaymentProviderError('Mercy Pay : référence de paiement invalide.', false);
     // Appelé pendant un webhook : Mercy Pay n'attend que 10 s une réponse 2xx, d'où un budget court
     // (2 × 4 s au plus). Au-delà, Mercy Pay renvoie l'événement, traité sans doublon.
-    const data = await call('GET', `/payments/${encodeURIComponent(providerReference)}`, undefined, undefined,
-      { retries: 1, timeoutMs: Math.min(config.MERCYPAY_TIMEOUT_MS, 4000) });
+    const budget = { retries: 1, timeoutMs: Math.min(config.MERCYPAY_TIMEOUT_MS, 4000) };
+    if (/^cs_[A-Za-z0-9]+$/.test(providerReference)) {
+      const data = await call('GET', `/checkout_sessions/${encodeURIComponent(providerReference)}`, undefined, undefined, budget);
+      return readMercyCheckoutSession(sessionOf(data), providerReference);
+    }
+    if (!/^pay_[A-Za-z0-9]+$/.test(providerReference)) throw new PaymentProviderError('Mercy Pay : référence de paiement invalide.', false);
+    const data = await call('GET', `/payments/${encodeURIComponent(providerReference)}`, undefined, undefined, budget);
     return readMercyPayment(paymentOf(data), providerReference);
   },
 
@@ -382,13 +480,24 @@ export const mercyPayProvider: PaymentProvider = {
       // L'issue n'est jamais lue dans le webhook : elle est relue chez Mercy Pay (GET /payouts/{id}).
       return { eventId, type, providerReference: null, payoutReference: payoutId, merchantPayoutId: str(metadata.votally_payout_id) };
     }
+    if (type === SESSION_COMPLETED_EVENT) {
+      const sessionId = str(body.data.id);
+      if (body.data.object !== 'checkout_session' || !sessionId || !/^cs_[A-Za-z0-9]+$/.test(sessionId)) {
+        throw new PaymentProviderError('Webhook Mercy Pay sans session de paiement.', false);
+      }
+      const metadata = isObject(body.data.metadata) ? body.data.metadata : {};
+      return { eventId, type, providerReference: sessionId, merchantReference: str(metadata.votally_reference) };
+    }
     if (!PAYMENT_EVENTS.has(type)) return { eventId, type, providerReference: null };
     const paymentId = str(body.data.id);
     if (body.data.object !== 'payment' || !paymentId) throw new PaymentProviderError('Webhook Mercy Pay sans paiement.', false);
     const metadata = isObject(body.data.metadata) ? body.data.metadata : {};
+    // Paiement par carte via une page hébergée : VOTALLY connaît la session (cs_…), pas le paiement.
+    const sessionId = str(body.data.checkout_session);
+    const providerReference = sessionId && /^cs_[A-Za-z0-9]+$/.test(sessionId) ? sessionId : paymentId;
     // La référence VOTALLY sert uniquement à rattacher un paiement dont la création a eu une issue incertaine ;
     // la décision reste prise après vérification serveur à serveur.
-    return { eventId, type, providerReference: paymentId, merchantReference: str(metadata.votally_reference) };
+    return { eventId, type, providerReference, merchantReference: str(metadata.votally_reference) };
   },
 
   estimatePayoutFee(amountXaf: number): number {

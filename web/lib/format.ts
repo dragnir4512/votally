@@ -1,5 +1,8 @@
 import type { Lang } from './types';
 
+/** Montant minimum d'un paiement par carte chez Mercy Pay (même valeur que l'API). */
+export const CARD_MIN_XAF = 2000;
+
 export const formatXaf = (n: number, lang: Lang) =>
   `${new Intl.NumberFormat(lang === 'fr' ? 'fr-FR' : 'en-US').format(n)} FCFA`;
 

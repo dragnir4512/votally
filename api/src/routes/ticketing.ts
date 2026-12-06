@@ -7,7 +7,7 @@ import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { createTicketPdf } from '../ticket-pdf.js';
-import { initiateProviderPayment, ticketCommission, TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
+import { assertCardPayment, initiateProviderPayment, minOrderMinutes, paymentReturnUrl, ticketCommission, TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
 
 export const ticketingRouter = Router();
 
@@ -25,7 +25,7 @@ const checkoutSchema = z.object({
   buyerName: z.string().trim().min(1).max(120),
   phone: z.string().min(6).max(32),
   email: z.string().trim().email().max(254).optional(),
-  method: z.enum(['mtn_momo', 'orange_money']),
+  method: z.enum(['mtn_momo', 'orange_money', 'card']),
   items: itemsSchema,
   accessCode: accessCodeSchema,
 });
@@ -190,6 +190,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       throw new HttpError(422, 'Montant de commande invalide', 'ticket_amount_invalid');
     }
     const fee = provider.estimateFee(subtotal);
+    assertCardPayment(body.method, subtotal + fee, body.email);
     const commission = ticketCommission(subtotal);
     const order = (await cx.query(
       `INSERT INTO ticket_orders (
@@ -197,10 +198,10 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
         subtotal_xaf, fee_xaf, total_xaf, commission_xaf, creator_net_xaf,
         idempotency_key, buyer_email, expires_at
       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-        now() + make_interval(mins => COALESCE(setting_int('order_expiry_minutes'), 15)::int))
+        now() + make_interval(mins => GREATEST(COALESCE(setting_int('order_expiry_minutes'), 15), $12)::int))
       RETURNING id, reference, subtotal_xaf, fee_xaf, total_xaf, expires_at`,
       [contest.id, body.buyerName, buyerHash, maskPhone(phone), subtotal, fee,
-        subtotal + fee, commission, subtotal - commission, idem, body.email ?? null],
+        subtotal + fee, commission, subtotal - commission, idem, body.email ?? null, minOrderMinutes(body.method)],
     )).rows[0];
 
     for (const item of body.items) {
@@ -237,6 +238,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       name: body.buyerName,
       purpose: 'ticket',
       eventId: contest.id,
+      returnUrl: paymentReturnUrl(created.order.reference),
     });
     authorizationUrl = initiated.authorizationUrl;
     await q(
