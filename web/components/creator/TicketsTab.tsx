@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
 import { xaf } from '../../lib/creator';
 import TicketScanner from './TicketScanner';
+import TicketDesignPanel from './TicketDesignPanel';
 
 type TicketType = {
   id: string; name: string; description: string | null; priceXaf: number;
@@ -224,6 +225,8 @@ export default function TicketsTab({ contestId, canEdit, isOwner }: {
           )}
         </div>
       )}
+
+      <TicketDesignPanel contestId={contestId} canEdit={canEdit} />
 
       {canEdit && (
         <div className="panel contest-panel ticket-admin-create">

@@ -1,0 +1,92 @@
+/* Billet à l'écran : même composition que le PDF (api/src/ticket-pdf.ts). Couleurs et polices viennent du mini-site. */
+.tk {
+  --tk-pad: clamp(18px, 5.5cqi, 28px);
+  container-type: inline-size;
+  position: relative; width: 100%; max-width: 420px; margin: 0 auto;
+  background: var(--tk-bg); color: var(--tk-text); font-family: var(--tk-body);
+  border-radius: 14px; overflow: hidden; border: 1px solid rgba(0, 0, 0, .08);
+  text-align: left; line-height: 1.35;
+}
+.tk-top { position: relative; padding: var(--tk-pad); background-size: cover; background-position: center; }
+.tk-brand { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.tk-logo { width: 44px; height: 44px; object-fit: contain; flex: none; }
+.tk-kicker { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+.tk-art { width: 60px; height: 60px; object-fit: cover; margin-left: auto; border-radius: 4px; flex: none; }
+.tk-title { font-family: var(--tk-head); font-weight: 700; line-height: 1.02; margin: 18px 0 14px; overflow-wrap: anywhere; letter-spacing: -.01em; }
+.tk.is-italic .tk-title { font-style: italic; }
+.tk.is-upper .tk-title { letter-spacing: .01em; }
+.tk-when { font-weight: 700; font-size: 15px; margin: 0 0 4px; }
+.tk-place { font-size: 13px; margin: 0; }
+.tk-custom { font-family: var(--tk-head); font-style: italic; font-size: 13px; margin: 8px 0 0; }
+
+/* Affiche : grand aplat, titre très grand */
+.tk-affiche .tk-top { background-color: var(--tk-primary); color: var(--tk-on-primary); min-height: 290px; display: flex; flex-direction: column; }
+.tk-affiche .tk-top[style] { color: #fff; }
+.tk-affiche .tk-title { font-size: clamp(30px, 10.5cqi, 46px); margin-top: auto; padding-top: 34px; }
+
+/* Éditorial : sobre, filets */
+.tk-editorial .tk-brand { flex-direction: column; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--tk-accent); }
+.tk-editorial .tk-brand .tk-kicker { color: var(--tk-primary); align-self: flex-start; }
+.tk-editorial .tk-art { position: absolute; right: var(--tk-pad); bottom: var(--tk-pad); width: 52px; height: 52px; }
+.tk-editorial .tk-title { font-size: clamp(26px, 8.5cqi, 38px); }
+.tk-editorial .tk-when { color: var(--tk-primary); }
+.tk-editorial .tk-custom { opacity: .7; }
+.tk-editorial .tk-top { border-bottom: 3px double var(--tk-accent); }
+
+/* Classique : bandeau couleur avec le logo */
+.tk-classique .tk-top { padding: 0 0 var(--tk-pad); }
+.tk-classique .tk-brand { background: var(--tk-primary); color: var(--tk-on-primary); padding: 18px var(--tk-pad); display: grid; grid-template-columns: auto 1fr auto; column-gap: 14px; }
+.tk-classique .tk-brand .tk-logo { grid-row: span 2; width: 52px; height: 52px; }
+.tk-classique .tk-title { font-size: clamp(22px, 6.5cqi, 28px); margin: 18px var(--tk-pad) 10px; }
+.tk-classique .tk-when, .tk-classique .tk-place, .tk-classique .tk-custom { margin-left: var(--tk-pad); margin-right: var(--tk-pad); }
+.tk-classique .tk-custom { color: var(--tk-primary); }
+.tk-classique .tk-top::after { content: ''; display: block; width: 34px; height: 3px; background: var(--tk-accent); margin: 14px var(--tk-pad) 0; }
+
+.tk-details { padding: 0 var(--tk-pad) var(--tk-pad); font-size: 12px; }
+.tk-affiche .tk-details { padding-top: 20px; }
+.tk-details dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 10px; }
+.tk-details dt { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .65; margin-bottom: 3px; }
+.tk-details dd { margin: 0; font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.tk-details p { margin: 4px 0 0; opacity: .8; }
+
+/* Talon : toujours clair, QR noir sur blanc (lecture et impression) */
+.tk-stub { position: relative; background: #fff; color: #17171b; display: grid; justify-items: center; gap: 10px; padding: 20px var(--tk-pad) 20px; border-top: 1.5px dashed #a4a4ab; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.tk-stub::before, .tk-stub::after { content: ''; position: absolute; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: var(--tk-notch, #f4f4f2); }
+.tk-stub::before { left: -10px; } .tk-stub::after { right: -10px; }
+.tk-qr { position: relative; width: min(230px, 78%); }
+.tk-qr .ticket-qr { width: 100%; height: auto; display: block; }
+.tk-void { aspect-ratio: 1; display: grid; place-items: center; border: 1px solid #d6d6da; border-radius: 8px; color: #6b6b72; font-weight: 700; text-align: center; padding: 10px; }
+.tk-specimen-mark { position: absolute; left: -6px; right: -6px; top: 50%; transform: translateY(-50%); background: #fff; color: #c1121f; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; text-align: center; padding: 6px 0; border-block: 2px solid #c1121f; }
+.tk-hint { margin: 0; font-size: 11.5px; font-weight: 600; color: #55555c; text-align: center; }
+.tk-codes { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 4px 0 0; padding-top: 12px; border-top: 1px solid #ececef; font-size: 12px; }
+.tk-codes .is-wide { grid-column: 1 / -1; }
+.tk-codes dt { font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: #8e8e96; margin-bottom: 2px; }
+.tk-codes dd { margin: 0; font-weight: 500; word-break: break-all; }
+.tk-codes .is-main dd { font-size: 15px; font-weight: 750; word-break: normal; overflow-wrap: anywhere; }
+.tk-codes div:nth-child(2) { text-align: right; }
+.tk-codes div:nth-child(2) dd { font-weight: 750; font-size: 15px; }
+.tk-codes .tk-mono { font-family: ui-monospace, monospace; font-size: 10px; color: #55555c; }
+@media print { .tk { break-inside: avoid; border-color: #ccc; } }
+
+/* Page « Mes billets » */
+.tkp { --tk-notch: var(--bg, #f7f7f5); }
+.tkp-state { display: flex; gap: 16px; align-items: flex-start; padding: 20px; border-radius: 14px; border: 1px solid var(--line, #e8e8ec); background: #fff; }
+.tkp-state h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.tkp-state p { margin: 0 0 12px; color: #4a4a52; line-height: 1.5; }
+.tkp-state.is-failed { border-color: #f0c9cb; background: #fff8f8; }
+.tkp-spinner { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2.5px solid #e1e1e5; border-top-color: #17171b; animation: tkp-spin .9s linear infinite; margin-top: 2px; }
+@keyframes tkp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tkp-spinner { animation: none; } }
+.tkp-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.tkp-list { display: grid; gap: 28px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); align-items: start; }
+.tkp-item { display: grid; gap: 8px; }
+.tkp-status { margin: 0; text-align: center; font-size: .85rem; font-weight: 650; color: #8a8a92; }
+.tkp-status.is-ok { color: #1f7a4d; }
+.tkp-foot { text-align: center; }
+@media print {
+  .tkp .digital-tickets-head, .tkp-actions, .tkp-status, .tkp-foot, .vt-header, .vt-footer { display: none !important; }
+  .tkp-list { display: block; }
+  .tkp-item { break-after: page; padding-top: 10mm; }
+  .tk { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.tkp .digital-tickets-head strong { word-break: break-all; }

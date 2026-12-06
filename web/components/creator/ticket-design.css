@@ -1,0 +1,52 @@
+/* Réglages du billet (espace organisateur) */
+.tkd-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 28px; align-items: start; }
+@media (max-width: 980px) { .tkd-grid { grid-template-columns: 1fr; } }
+.tkd fieldset { border: 0; padding: 0; margin: 0 0 22px; min-width: 0; }
+.tkd fieldset:disabled { opacity: .85; }
+.tkd legend { font-weight: 750; font-size: 1rem; margin-bottom: 4px; padding: 0; }
+.tkd-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin-top: 12px; }
+.tkd-fields label { display: grid; gap: 5px; font-size: .82rem; font-weight: 650; align-content: start; }
+.tkd-fields .wide { grid-column: 1 / -1; }
+.tkd-fields small { font-weight: 500; color: var(--muted); }
+.tkd-fields input:not([type=color]), .tkd-fields textarea { font: inherit; font-weight: 500; padding: 9px 10px; border: 1px solid #dcdce2; border-radius: 9px; background: #fff; width: 100%; min-width: 0; box-sizing: border-box; }
+.tkd-reset { align-self: end; justify-self: start; }
+.tkd-color { display: flex; align-items: center; gap: 10px; font-weight: 500; font-family: ui-monospace, monospace; font-size: .8rem; border: 1px solid #dcdce2; border-radius: 9px; padding: 5px 10px 5px 5px; background: #fff; }
+.tkd-color input { width: 32px; height: 28px; border: 0; padding: 0; background: none; cursor: pointer; }
+
+.tkd-switch { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; cursor: pointer; background: #fff; }
+.tkd-switch input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--text); }
+.tkd-switch span { display: grid; gap: 2px; }
+.tkd-switch small { color: var(--muted); }
+
+.tkd-layouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+@media (max-width: 560px) { .tkd-layouts { grid-template-columns: 1fr; } }
+.tkd-layout { display: grid; gap: 4px; text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; font: inherit; color: inherit; }
+.tkd-layout.is-on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.tkd-layout small { color: var(--muted); font-size: .74rem; line-height: 1.3; }
+.tkd-layout-mini { display: grid; gap: 4px; height: 74px; padding: 7px; border-radius: 6px; background: #f3f3f1; margin-bottom: 4px; grid-template-rows: auto auto auto 1fr; overflow: hidden; }
+.tkd-layout-mini i { display: block; height: 30px; border-radius: 3px; background: var(--p); }
+.tkd-layout-mini b { display: block; height: 5px; border-radius: 2px; background: #cfcfd4; width: 70%; }
+.tkd-layout-mini b + b { width: 45%; }
+.tkd-layout-mini em { display: block; border-top: 1.5px dashed #b4b4ba; margin-top: 3px; }
+.tkd-layout-mini.is-editorial i { height: 3px; background: var(--a); margin: 8px 0 4px; }
+.tkd-layout-mini.is-editorial b:first-of-type { height: 9px; background: var(--p); width: 80%; }
+.tkd-layout-mini.is-classique i { height: 18px; }
+
+.tkd-image { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.tkd-image:first-of-type { margin-top: 14px; }
+.tkd-image > div:last-child { display: grid; gap: 3px; }
+.tkd-image small { color: var(--muted); font-size: .78rem; }
+.tkd-image-thumb { width: 64px; height: 64px; flex: none; border-radius: 10px; border: 1px solid var(--line); background: #f6f6f4; display: grid; place-items: center; overflow: hidden; font-size: .7rem; color: var(--muted); }
+.tkd-image-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.tkd-row { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.tkd-row label.btn { cursor: pointer; }
+
+.tkd-preview { position: sticky; top: 16px; display: grid; gap: 10px; justify-items: stretch; }
+.tkd-preview-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tkd-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: #fff; }
+.tkd-seg button { font: inherit; font-size: .78rem; border: 0; background: none; padding: 5px 12px; border-radius: 999px; cursor: pointer; color: var(--muted); }
+.tkd-seg button[aria-pressed=true] { background: var(--text); color: #fff; }
+.tkd-stage { background: #f1f1ef; border-radius: 14px; padding: 18px; display: grid; justify-items: center; --tk-notch: #f1f1ef; }
+.tkd-stage.is-mobile > .tk { max-width: 300px; }
+.tkd-preview > .btn { justify-self: start; }
+.tkd-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid var(--line); }

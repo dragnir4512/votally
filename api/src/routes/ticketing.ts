@@ -337,6 +337,11 @@ ticketingRouter.get('/ticket-orders/:reference/pdf', ah(async (req, res) => {
   )).rows[0];
   if (!order) throw new HttpError(404, 'Commande de billets introuvable', 'not_found');
   if (order.status !== 'confirmed') {
+    // Lien ouvert dans un navigateur : page des billets (état du paiement, bouton de vérification) plutôt qu'un JSON brut.
+    if (String(req.headers.accept ?? '').includes('text/html')) {
+      res.redirect(303, `/paiement/billets/${encodeURIComponent(order.reference)}`);
+      return;
+    }
     throw new HttpError(409, 'Le PDF sera disponible après confirmation du paiement', 'ticket_payment_pending');
   }
   const rows = await q(

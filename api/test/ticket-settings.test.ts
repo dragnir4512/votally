@@ -177,3 +177,21 @@ describe('Billets personnalisés — réglages', () => {
     }
   });
 });
+
+describe('Billets — lien PDF ouvert avant confirmation', () => {
+  it('redirige un navigateur vers la page des billets, garde le 409 pour les appels API', async () => {
+    const owner = await creator();
+    const ev = await event(owner);
+    const type = await owner.post(`/contests/${ev.contestId}/ticket-types`).send({ name: 'Standard', priceXaf: 2000 });
+    await owner.patch(`/contests/${ev.contestId}/ticketing`).send({ enabled: true }).expect(200);
+    const order = await request(app).post(`/public/contests/${ev.slug}/ticket-orders`).send({
+      buyerName: 'Awa', phone: phone(), method: 'mtn_momo', items: [{ ticketTypeId: type.body.ticketType.id, quantity: 1 }],
+    });
+    const ref = order.body.reference as string;
+    const browser = await request(app).get(`/public/ticket-orders/${ref}/pdf`).set('accept', 'text/html,application/xhtml+xml');
+    expect(browser.status).toBe(303);
+    expect(browser.headers.location).toBe(`/paiement/billets/${ref}`);
+    const apiCall = await request(app).get(`/public/ticket-orders/${ref}/pdf`).set('accept', 'application/json');
+    expect(apiCall.status).toBe(409);
+  });
+});
