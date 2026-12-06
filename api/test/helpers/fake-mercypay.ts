@@ -10,6 +10,8 @@ export type FakeFailure = 'network' | 'timeout' | 500 | 429 | 422 | 'in_use' | '
 
 export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; webhookSecret: string; livemode?: boolean }) {
   const payments = new Map<string, any>();
+  /** Sessions de paiement (carte, page hébergée) : POST/GET /api/v1/checkout_sessions. */
+  const sessions = new Map<string, any>();
   const payouts = new Map<string, any>();
   const payoutKeys = new Map<string, { id: string; body: string }>();
   /** Solde Mercy Pay du marchand (retraits) ; débité du montant brut à la création du retrait. */
@@ -90,6 +92,33 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
       return payout ? json(200, { data: payout }) : error(404, 'resource_missing', 'Retrait introuvable');
     }
 
+    // ---- Sessions de paiement (contrat officiel : docs.mercy-pay.com/api/checkout-sessions) ----
+    if (method === 'POST' && url.pathname === '/api/v1/checkout_sessions') {
+      const key = headers.get('idempotency-key');
+      const existing = key ? idempotency.get(key) : undefined;
+      if (existing) return json(201, { data: sessions.get(existing) });
+      if (!Number.isInteger(body?.amount) || body.amount < 1) return error(422, 'validation_failed', 'Montant invalide');
+      const id = 'cs_' + randomBytes(16).toString('hex');
+      const session = {
+        id, object: 'checkout_session', livemode: opts.livemode ?? false, created: new Date().toISOString(),
+        amount: body.amount, currency: body.currency, description: body.description ?? null,
+        payer_name: body.payer_name ?? null, payer_email: body.payer_email ?? null, payer_phone: body.payer_phone ?? null,
+        payer_address: null, payment_link: null, custom_fields: {},
+        success_url: body.success_url ?? null, cancel_url: body.cancel_url ?? null,
+        payment_method_types: body.payment_method_types ?? null, preferred_payment_method: body.preferred_payment_method ?? null,
+        allowed_countries: null, status: 'created', ui_mode: 'hosted', client_secret: null, metadata: body.metadata ?? null,
+        checkout_url: `${opts.baseUrl}/paiement/${id}`, expires_at: new Date(Date.now() + 30 * 60_000).toISOString(), payment: null,
+      };
+      sessions.set(id, session);
+      if (key) idempotency.set(key, id);
+      return json(201, { data: session });
+    }
+    const cs = url.pathname.match(/^\/api\/v1\/checkout_sessions\/(cs_[a-f0-9]+)$/);
+    if (method === 'GET' && cs) {
+      const session = sessions.get(cs[1]!);
+      return session ? json(200, { data: { ...session, payment: session.payment ? payments.get(session.payment) : null } }) : error(404, 'resource_not_found', 'Session introuvable');
+    }
+
     if (method === 'POST' && url.pathname === '/api/v1/payments') {
       const key = headers.get('idempotency-key');
       if (!key) return error(400, 'idempotency_key_missing', 'Idempotency-Key obligatoire');
@@ -119,7 +148,7 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
   globalThis.fetch = fake as typeof fetch;
 
   return {
-    payments, calls, payouts, merchant,
+    payments, calls, payouts, merchant, sessions,
     restore() { globalThis.fetch = realFetch; },
     failNext(...f: FakeFailure[]) { failures.push(...f); },
     /** Fait évoluer un paiement comme le ferait l'opérateur. */
@@ -137,6 +166,37 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
         status === 'failed' ? { failure_code: 'recipient_not_found', failure_reason: 'Compte Mobile Money introuvable' } : {}, patch);
       if (['failed', 'rejected', 'canceled'].includes(status)) merchant.balance += p.amount;    // remboursé au solde marchand
       return p;
+    },
+    /**
+     * Le payeur saisit sa carte sur la page hébergée : un paiement « pay_… » est créé, rattaché à la session.
+     * Comme dans les exemples de la doc, ses métadonnées sont vides (celles de la session ne sont pas recopiées).
+     */
+    payCheckout(sessionId: string, status: 'succeeded' | 'failed' | 'pending' = 'succeeded', patch: Record<string, unknown> = {}) {
+      const session = sessions.get(sessionId);
+      if (!session) throw new Error('session inconnue ' + sessionId);
+      const id = 'pay_' + randomBytes(16).toString('hex');
+      const fee = Math.ceil(session.amount * 0.035);
+      payments.set(id, {
+        id, object: 'payment', livemode: session.livemode, created: new Date().toISOString(), checkout_session: sessionId,
+        amount: session.amount, fee_amount: fee, net_amount: session.amount - fee, fee_paid_by: 'merchant', amount_refunded: 0,
+        currency: session.currency, payment_method: 'card', mobile_money_country: null, mobile_money_provider: null,
+        payer: { name: session.payer_name, email: session.payer_email, phone: session.payer_phone },
+        status, failure_code: status === 'failed' ? 'card_declined' : null, failure_reason: status === 'failed' ? 'Carte refusée' : null,
+        metadata: null, next_action: null, ...patch,
+      });
+      session.payment = id;
+      session.status = status === 'succeeded' ? 'completed' : 'pending_payment';
+      return payments.get(id);
+    },
+    /** La session expire (30 min sans paiement réussi). */
+    expireCheckout(sessionId: string) {
+      const session = sessions.get(sessionId);
+      if (!session) throw new Error('session inconnue ' + sessionId);
+      session.status = 'expired';
+      return session;
+    },
+    sessionByReference(reference: string) {
+      return [...sessions.values()].find((x) => x.metadata?.votally_reference === reference);
     },
     payoutByVotallyId(payoutId: string) {
       return [...payouts.values()].find((p) => p.metadata?.votally_payout_id === payoutId);

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/client';
-import { distribute, formatXaf, inferCameroonPaymentMethod, uuid, validPhone } from '../lib/format';
+import { CARD_MIN_XAF, distribute, formatXaf, inferCameroonPaymentMethod, uuid, validPhone } from '../lib/format';
 import type { T } from '../lib/i18n';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
 import ShareBar from './ShareBar';
@@ -38,8 +38,10 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   const totalVotes = useMemo(() => selected.reduce((s, c) => s + (qty[c.id] ?? 1), 0), [selected, qty]);
   const pack = useMemo(() => packs.find((p) => p.votesCount === totalVotes), [packs, totalVotes]);
   const choices = useMemo(() => selected.map((c) => ({ candidateId: c.id, quantity: qty[c.id] ?? 1 })), [selected, qty]);
-  const needsPhone = mode === 'free' || method !== 'card';
-  const phoneOk = !needsPhone || validPhone(phone);
+  // Le numéro identifie le votant (plafond de votes par numéro), y compris pour un paiement par carte.
+  const needsPhone = true;
+  const phoneOk = validPhone(phone);
+  const cardAllowed = !quote || quote.totalXaf >= CARD_MIN_XAF;
   const freeTooMany = mode === 'free' && selected.length > contest.maxChoicesPerVote;
   const fail = (e: unknown) => setError(e instanceof ApiError ? err(e.code, e.message) : t('genericError'));
 
@@ -53,6 +55,9 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
   // Une nouvelle saisie = une nouvelle clé d'idempotence (un rejeu réseau garde la même clé)
   useEffect(() => { idem.current = uuid(); }, [choices, method, mode, phone, email]);
+
+  // Total repassé sous le minimum de la carte : retour au Mobile Money.
+  useEffect(() => { if (method === 'card' && !cardAllowed) setMethod(inferCameroonPaymentMethod(phone) ?? 'mtn_momo'); }, [method, cardAllowed, phone]);
 
   // Devis (prix + frais) AVANT paiement
   useEffect(() => {
@@ -207,11 +212,12 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
                       <span className="payment-radio-indicator" />
                     </label>
                   ))}
-                  <div className="payment-card-disabled" aria-disabled="true">
-                    <span className="payment-provider-mark card-mark">MC</span>
-                    <span className="payment-method-copy"><strong>{t('card')}</strong><small>{t('cardUnavailable')}</small></span>
-                    <span className="payment-coming-soon">{lang === 'fr' ? 'Bientôt' : 'Coming soon'}</span>
-                  </div>
+                  <label className={`${method === 'card' ? 'on' : ''}${cardAllowed ? '' : ' payment-card-disabled'}`} aria-disabled={!cardAllowed}>
+                    <input type="radio" name="method" checked={method === 'card'} disabled={!cardAllowed} onChange={() => setMethod('card')} />
+                    <span className="payment-provider-mark card-mark">CB</span>
+                    <span className="payment-method-copy"><strong>{t('card')}</strong><small>{cardAllowed ? t('cardInfo') : t('cardMinimum', { amount: formatXaf(CARD_MIN_XAF, lang) })}</small></span>
+                    <span className="payment-radio-indicator" />
+                  </label>
                 </fieldset>
               </>
             )}{mode === 'paid' && (
@@ -234,9 +240,9 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               <label className="field"><span>{t('phone')}</span>
                 <div className="phone"><span className="prefix">+237</span>
                   <input type="tel" inputMode="tel" autoComplete="tel-national" value={phone} placeholder={t('phoneHelp')}
-                    onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected) setMethod(detected); }} aria-invalid={phone !== '' && !phoneOk} /></div>
+                    onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected && method !== 'card') setMethod(detected); }} aria-invalid={phone !== '' && !phoneOk} /></div>
                 {phone !== '' && !phoneOk && <small className="error">{t('invalidPhone')}</small>}
-                {inferCameroonPaymentMethod(phone) && <small className="muted">{lang === 'fr' ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Tu peux modifier le choix si ton numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if your number was ported.`}</small>}
+                {method !== 'card' && inferCameroonPaymentMethod(phone) && <small className="muted">{lang === 'fr' ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Tu peux modifier le choix si ton numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if your number was ported.`}</small>}
               </label>
             )}
 

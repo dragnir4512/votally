@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../lib/client';
-import { formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
+import { CARD_MIN_XAF, formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
 
 type TicketType = {
   id: string;
@@ -35,7 +35,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
   const [buyerName, setBuyerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [method, setMethod] = useState<'mtn_momo' | 'orange_money'>('mtn_momo');
+  const [method, setMethod] = useState<'mtn_momo' | 'orange_money' | 'card'>('mtn_momo');
   const [order, setOrder] = useState<Order | null>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [busy, setBusy] = useState(false);
@@ -52,6 +52,11 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
     [types, quantities],
   );
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+  const cardAllowed = !quote || quote.totalXaf >= CARD_MIN_XAF;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+  // Total repassé sous le minimum de la carte : retour au Mobile Money.
+  useEffect(() => { if (method === 'card' && !cardAllowed) setMethod(inferCameroonPaymentMethod(phone) ?? 'mtn_momo'); }, [method, cardAllowed, phone]);
 
   // Lien partagé par l'organisateur pour une offre réservée : …/evenement?code=VIP2026
   useEffect(() => {
@@ -140,7 +145,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
   };
 
   const submit = async () => {
-    if (!buyerName.trim() || !validPhone(phone) || !quote || items.length === 0 || busy) return;
+    if (!buyerName.trim() || !validPhone(phone) || !quote || items.length === 0 || busy || (method === 'card' && !emailOk)) return;
     setBusy(true);
     setError('');
     try {
@@ -265,11 +270,13 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
 
                 <div className="ticket-sheet-form">
                   <label>{isFrench ? 'Nom du titulaire' : 'Ticket holder name'}<input value={buyerName} onChange={(e) => setBuyerName(e.target.value)} maxLength={120} placeholder={isFrench ? 'Nom complet' : 'Full name'} /></label>
-                  <label>{isFrench ? 'Téléphone Mobile Money' : 'Mobile Money phone'}<div className="ticket-phone-field"><span>+237</span><input type="tel" inputMode="tel" value={phone} onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected) setMethod(detected); }} placeholder="6XX XXX XXX" /></div>{inferCameroonPaymentMethod(phone) && <small>{isFrench ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Modifiable si le numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if the number was ported.`}</small>}</label>
-                  <label>{isFrench ? 'E-mail (facultatif)' : 'Email (optional)'}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.com" /></label>
+                  <label>{method === 'card' ? (isFrench ? 'Téléphone' : 'Phone') : (isFrench ? 'Téléphone Mobile Money' : 'Mobile Money phone')}<div className="ticket-phone-field"><span>+237</span><input type="tel" inputMode="tel" value={phone} onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected && method !== 'card') setMethod(detected); }} placeholder="6XX XXX XXX" /></div>{method !== 'card' && inferCameroonPaymentMethod(phone) && <small>{isFrench ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Modifiable si le numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if the number was ported.`}</small>}</label>
+                  <label>{method === 'card' ? (isFrench ? 'E-mail (obligatoire pour la carte)' : 'Email (required for card)') : (isFrench ? 'E-mail (facultatif)' : 'Email (optional)')}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.com" /></label>
                   <fieldset className="ticket-methods"><legend>{isFrench ? 'Moyen de paiement' : 'Payment method'}</legend>
                     <label className={method === 'mtn_momo' ? 'selected' : ''}><input type="radio" checked={method === 'mtn_momo'} onChange={() => setMethod('mtn_momo')} /> MTN MoMo</label>
                     <label className={method === 'orange_money' ? 'selected' : ''}><input type="radio" checked={method === 'orange_money'} onChange={() => setMethod('orange_money')} /> Orange Money</label>
+                    <label className={method === 'card' ? 'selected' : ''} aria-disabled={!cardAllowed}><input type="radio" checked={method === 'card'} disabled={!cardAllowed} onChange={() => setMethod('card')} /> {isFrench ? 'Carte bancaire' : 'Bank card'}</label>
+                    {!cardAllowed && <small>{isFrench ? `Carte disponible à partir de ${formatXaf(CARD_MIN_XAF, lang)}.` : `Card available from ${formatXaf(CARD_MIN_XAF, lang)}.`}</small>}
                   </fieldset>
                 </div>
 
@@ -281,7 +288,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
                 </div>
 
                 {error && <p className="ticket-sheet-error" role="alert">{error}</p>}
-                <button type="button" className="btn btn-primary block ticket-submit" disabled={busy || quoteBusy || !quote || !totalQuantity || !buyerName.trim() || !validPhone(phone)} onClick={submit}>
+                <button type="button" className="btn btn-primary block ticket-submit" disabled={busy || quoteBusy || !quote || !totalQuantity || !buyerName.trim() || !validPhone(phone) || (method === 'card' && !emailOk)} onClick={submit}>
                   {busy ? (isFrench ? 'Préparation du paiement…' : 'Preparing payment…') : quote ? (isFrench ? 'Payer ' + formatXaf(quote.totalXaf, lang) : 'Pay ' + formatXaf(quote.totalXaf, lang)) : (isFrench ? 'Sélectionne tes billets' : 'Select tickets')}
                 </button>
                 <p className="ticket-sheet-footnote">{isFrench ? 'Le billet est émis uniquement après confirmation effective du paiement.' : 'Tickets are issued only after payment is confirmed.'}</p>

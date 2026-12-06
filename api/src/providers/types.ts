@@ -4,6 +4,14 @@ export type PaymentMethod = 'mtn_momo' | 'orange_money' | 'card';
 export type PaymentPurpose = 'vote' | 'ticket';
 export type ProviderStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
 
+/** Montant minimum d'un paiement par carte chez Mercy Pay (docs.mercy-pay.com, « Montants et devises »). */
+export const CARD_MIN_XAF = 2000;
+/**
+ * Durée de vie d'une page de paiement par carte Mercy Pay (30 min, non réglable). Les commandes payées
+ * par carte restent ouvertes un peu plus longtemps pour ne pas expirer avant la page.
+ */
+export const CARD_ORDER_EXPIRY_MINUTES = 31;
+
 /** Résultat d'une vérification serveur à serveur. */
 export interface ProviderVerification {
   status: ProviderStatus;
@@ -72,6 +80,8 @@ export interface PaymentProvider {
     purpose?: PaymentPurpose;
     /** Événement (concours) concerné, transmis à l'agrégateur pour la traçabilité. */
     eventId?: string;
+    /** Page de retour sur VOTALLY après une page de paiement hébergée (carte bancaire). */
+    returnUrl?: string;
   }): Promise<{ providerReference: string; authorizationUrl?: string }>;
   /** Vérification serveur à serveur : on ne se fie JAMAIS au seul contenu du webhook ni à une redirection. */
   verify(providerReference: string): Promise<ProviderVerification>;

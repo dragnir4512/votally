@@ -1,6 +1,30 @@
-import type { PaymentProvider, PaymentPurpose } from '../providers.js';
+import { config } from '../config.js';
+import { HttpError } from '../http.js';
+import { CARD_MIN_XAF, CARD_ORDER_EXPIRY_MINUTES } from '../providers/types.js';
+import type { PaymentMethod, PaymentProvider, PaymentPurpose } from '../providers.js';
 
 export type ProviderPaymentInput = Parameters<PaymentProvider['initiate']>[0];
+
+/**
+ * Page de retour après une page de paiement hébergée (carte) : le site principal, c'est-à-dire la
+ * première origine de CORS_ORIGINS. Le retour ne confirme rien : il relance la vérification serveur.
+ */
+export function paymentReturnUrl(reference: string) {
+  const site = config.CORS_ORIGINS.split(',')[0]!.trim().replace(/\/$/, '');
+  return `${site}/paiement/retour?order=${encodeURIComponent(reference)}`;
+}
+
+/** Règles propres à la carte : e-mail du payeur (reçu Mercy Pay) et montant minimum de l'agrégateur. */
+export function assertCardPayment(method: PaymentMethod, totalXaf: number, email: string | undefined) {
+  if (method !== 'card') return;
+  if (!email) throw new HttpError(400, 'Adresse e-mail requise pour payer par carte', 'email_required');
+  if (totalXaf < CARD_MIN_XAF) {
+    throw new HttpError(422, `Le paiement par carte demande un total d'au moins ${CARD_MIN_XAF} FCFA`, 'card_minimum_amount');
+  }
+}
+
+/** Durée minimale d'une commande selon le moyen de paiement (la page carte reste ouverte 30 min). */
+export const minOrderMinutes = (method: PaymentMethod) => (method === 'card' ? CARD_ORDER_EXPIRY_MINUTES : 0);
 
 /**
  * Orchestration commune des paiements VOTALLY.

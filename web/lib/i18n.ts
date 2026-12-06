@@ -8,7 +8,7 @@ const fr = {
   pricePerVote: '{price} par vote', phone: 'Numéro de téléphone', phoneHelp: 'Ex. 690 00 00 00', invalidPhone: 'Numéro invalide (9 chiffres, ex. 690000000)',
   confirmVote: 'Confirmer mon vote',
   yourVotes: 'Nombre de votes', packs: 'Packs', subtotal: 'Votes', fees: 'Frais de transaction', total: 'Total à payer', votesWord: 'votes',
-  payWith: 'Payer avec', momo: 'MTN MoMo', orange: 'Orange Money', card: 'Carte bancaire', cardUnavailable: 'Activation de la carte bancaire non disponible pour le moment.', orderSummary: 'Récapitulatif du paiement', pay: 'Payer {amount}', computing: 'Calcul du total…',
+  payWith: 'Payer avec', momo: 'MTN MoMo', orange: 'Orange Money', card: 'Carte bancaire', cardInfo: 'Visa ou Mastercard, sur la page sécurisée de Mercy Pay.', cardMinimum: 'Disponible à partir de {amount}.', orderSummary: 'Récapitulatif du paiement', pay: 'Payer {amount}', computing: 'Calcul du total…',
   pendingTitle: 'Valide le paiement sur ton téléphone', pendingBody: 'Une demande de paiement de {amount} a été envoyée. Compose ton code secret pour confirmer. Cette page se met à jour toute seule.',
   simulate: 'Simuler le paiement (mode test)',
   doneTitle: 'Merci, ton vote est enregistré !', doneBody: 'Référence : {ref}', shareTitle: 'Partage pour aider ton candidat',
@@ -24,6 +24,7 @@ const fr = {
     invalid_phone: 'Numéro de téléphone invalide.', rate_limited: 'Trop de tentatives. Réessaie dans un instant.',
     provider_unavailable: 'Le service de paiement est indisponible. Réessaie dans un instant.', choices_mismatch: 'Répartition des votes incorrecte.',
     invalid_candidate: 'Candidat invalide.', invalid_code: 'Code incorrect ou expiré.',
+    email_required: 'L’adresse e-mail est obligatoire pour payer par carte.', card_minimum_amount: 'Le paiement par carte demande un total d’au moins 2 000 FCFA.',
   } as Record<string, string>,
 };
 
@@ -35,7 +36,7 @@ const en: typeof fr = {
   pricePerVote: '{price} per vote', phone: 'Phone number', phoneHelp: 'e.g. 690 00 00 00', invalidPhone: 'Invalid number (9 digits, e.g. 690000000)',
   confirmVote: 'Confirm my vote',
   yourVotes: 'Number of votes', packs: 'Packs', subtotal: 'Votes', fees: 'Transaction fees', total: 'Total to pay', votesWord: 'votes',
-  payWith: 'Pay with', momo: 'MTN MoMo', orange: 'Orange Money', card: 'Bank card', cardUnavailable: 'Card payments are not available yet.', orderSummary: 'Payment summary', pay: 'Pay {amount}', computing: 'Calculating total…',
+  payWith: 'Pay with', momo: 'MTN MoMo', orange: 'Orange Money', card: 'Bank card', cardInfo: 'Visa or Mastercard, on the secure Mercy Pay page.', cardMinimum: 'Available from {amount}.', orderSummary: 'Payment summary', pay: 'Pay {amount}', computing: 'Calculating total…',
   pendingTitle: 'Approve the payment on your phone', pendingBody: 'A payment request of {amount} was sent. Enter your secret code to confirm. This page updates by itself.',
   simulate: 'Simulate payment (test mode)',
   doneTitle: 'Thank you, your vote is recorded!', doneBody: 'Reference: {ref}', shareTitle: 'Share to help your candidate',
@@ -51,6 +52,7 @@ const en: typeof fr = {
     invalid_phone: 'Invalid phone number.', rate_limited: 'Too many attempts. Please try again shortly.',
     provider_unavailable: 'The payment service is unavailable. Please try again shortly.', choices_mismatch: 'Votes are not split correctly.',
     invalid_candidate: 'Invalid candidate.', invalid_code: 'Incorrect or expired code.',
+    email_required: 'An email address is required to pay by card.', card_minimum_amount: 'Card payments require a total of at least 2,000 FCFA.',
   },
 };
 

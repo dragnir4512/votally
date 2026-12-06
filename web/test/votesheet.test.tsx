@@ -136,3 +136,36 @@ describe('VoteSheet — vote payant', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Payer/ })).toBeTruthy());
   });
 });
+
+describe('VoteSheet — carte bancaire (Mercy Pay)', () => {
+  const quote = (totalXaf: number) => () => ({ json: { votes: 1, subtotalXaf: totalXaf - 3, feeXaf: 3, totalXaf } });
+  const cardRadio = () => screen.getAllByRole('radio')[2] as HTMLInputElement;
+
+  it('désactive la carte sous 2 000 FCFA et l’explique', async () => {
+    routes = { '/quote': quote(103) };
+    sheet(contest());
+    await screen.findByRole('button', { name: /Payer 103 FCFA/ });
+    expect(cardRadio().disabled).toBe(true);
+    expect(screen.getByText(/Disponible à partir de 2.000 FCFA/)).toBeTruthy();
+  });
+
+  it('au-dessus du minimum : la carte est choisie, gardée malgré le numéro, et redirige vers la page Mercy Pay', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    routes = {
+      '/quote': quote(2575),
+      '/orders': () => ({ status: 201, json: { reference: 'VT-CARD', status: 'pending', totalXaf: 2575, expiresAt: new Date(Date.now() + 1_800_000).toISOString(), authorizationUrl: 'https://mercy-pay.com/paiement/cs_1' } }),
+    };
+    sheet(contest());
+    await screen.findByRole('button', { name: /Payer 2.575 FCFA/ });
+    expect(cardRadio().disabled).toBe(false);
+    fireEvent.click(cardRadio());
+    fireEvent.change(screen.getByPlaceholderText(/690 00 00 00/), { target: { value: '677000111' } });   // numéro MTN : la carte reste choisie
+    expect(cardRadio().checked).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText('exemple@email.com'), { target: { value: 'votant@example.com' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Payer 2.575 FCFA/ }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://mercy-pay.com/paiement/cs_1'));
+    const order = calls.find((c) => c.url.endsWith('/orders'))!;
+    expect(order.body).toMatchObject({ method: 'card', phone: '677000111', email: 'votant@example.com' });
+  });
+});

@@ -102,7 +102,9 @@ describe('Mercy Pay — service de paiement', () => {
     const before = fake.calls.length;
     await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 0, method: 'mtn_momo', phone: '237670000000' })).rejects.toThrow(/Montant/);
     await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 10.5, method: 'mtn_momo', phone: '237670000000' })).rejects.toThrow(/Montant/);
-    await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 100, method: 'card', phone: '237670000000' })).rejects.toThrow(/non pris en charge/);
+    // Carte : page hébergée (mercypay-card.test.ts) ; refusée sous 2 000 FCFA ou sans page de retour.
+    await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 100, method: 'card', phone: '237670000000' })).rejects.toThrow(/au moins 2000/);
+    await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 2500, method: 'card', email: 'a@b.cm' })).rejects.toThrow(/page de retour/);
     await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 100, method: 'mtn_momo', phone: '33612345678' })).rejects.toThrow(/camerounais/);
     await expect(mercyPayProvider.verify('../../account')).rejects.toThrow(/invalide/);
     expect(fake.calls.length).toBe(before);
@@ -379,7 +381,8 @@ describe('Mercy Pay — rapprochement des transactions en attente', () => {
 
     const run = await reconcilePendingPayments({ olderThanSeconds: 0, limit: 1000 });
     expect(run.checked).toBeGreaterThanOrEqual(3);
-    expect(fake.calls.slice(before).every((x) => x.method === 'GET' && x.path.startsWith('/api/v1/payments/pay_'))).toBe(true);
+    // Lecture seule : paiements mobile money (pay_…) et sessions carte (cs_…) encore en attente.
+    expect(fake.calls.slice(before).every((x) => x.method === 'GET' && /^\/api\/v1\/(payments\/pay_|checkout_sessions\/cs_)/.test(x.path))).toBe(true);
     expect(await orderStatus(paid.body.reference)).toBe('confirmed');
     expect(await orderStatus(waiting.body.reference)).toBe('pending');
     const r = (await q('SELECT p.status FROM payments p JOIN vote_orders o ON o.id = p.order_id WHERE o.reference = $1', [refused.body.reference])).rows[0];

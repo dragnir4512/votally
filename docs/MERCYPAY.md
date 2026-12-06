@@ -19,7 +19,7 @@ Aucun endpoint ni paramètre n'a été déduit ou inventé. Tout ce qui est util
 | Moyens de paiement | `mobile_money` et `card`. Au Cameroun (`CMR`, devise `XAF`) : `MTN_MOMO_CMR` (MTN Mobile Money) et `ORANGE_CMR` (Orange Money). D'autres pays sont ouverts : Congo, Gabon, Bénin, etc. La carte n'est proposée qu'à partir de 2 000 FCFA. |
 | Montants | Entiers en unités mineures. Le XAF n'a pas de sous-unité : 5 000 XAF s'envoie `5000`. |
 | Créer un paiement | `POST /api/v1/payments` (charge directe, sans page hébergée). Champs requis : `amount`, `currency`. En mobile money : `country`, `provider` et `phone` sont aussi obligatoires. Champs facultatifs : `payer_name`, `payer_email`, `description` et `metadata` (50 clés au plus). L'en-tête **`Idempotency-Key` est obligatoire** : rejoué pendant 24 h, il renvoie la même réponse sans rien créer. Le paiement reste `pending` jusqu'au webhook. |
-| Page hébergée | `POST /api/v1/checkout_sessions` renvoie `checkout_url`. La session expire en 30 min. Elle n'est pas utilisée aujourd'hui : VOTALLY ne propose que le mobile money (voir §6). |
+| Page hébergée | `POST /api/v1/checkout_sessions` renvoie une session `cs_…` avec `checkout_url`. Elle expire en 30 min (non réglable). `payment_method_types: ["card"]` limite la page à la carte. `success_url` et `cancel_url` ramènent le payeur. `GET /api/v1/checkout_sessions/{id}` donne le statut (`created`, `pending_payment`, `completed`, `expired`) et `payment`, la dernière tentative (`pay_…`). Utilisée par VOTALLY pour la carte bancaire (§2 bis). |
 | Vérifier | `GET /api/v1/payments/{id}` (`pay_…`). |
 | Statuts d'un paiement | `pending`, `processing`, `succeeded`, `failed`, `canceled`, `expired`, `refunded`, `disputed`. En cas d'échec : `failure_code` (stable) et `failure_reason` (en français). |
 | Frais | `fee_amount` et `net_amount`. Avec `fee_paid_by = customer`, les frais s'ajoutent à `amount` et `net_amount` est le prix demandé. Un devis est possible : `POST /api/v1/fees/quote`. |
@@ -49,6 +49,20 @@ Rapprochement (payments/reconcile.ts, toutes les 3 min + `npm --prefix api run p
 - **Webhook** : `POST /webhooks/payments/mercypay`. Il reçoit le corps brut, vérifie la signature et la fraîcheur, enregistre l'événement dans `webhook_events` (anti-rejeu par `evt_…`), puis fait la vérification serveur et la confirmation atomique en SQL. Les événements de retrait (`payout.paid`, `payout.failed`, `payout.canceled`) suivent le même chemin (§7 bis). Les autres événements (`refund.*`…) sont journalisés et ignorés.
 - **Rapprochement** (équivalent du rattrapage par `GET /api/v1/events` recommandé par la doc, mais sans dépendre d'un événement) : toutes les 3 minutes, les paiements Mercy Pay encore `pending` depuis plus de 2 minutes (et de moins de 48 h) sont revérifiés. Le rapprochement rattache aussi un paiement à la création incertaine grâce à `votally_reference`. Les fenêtres de paiement (votes et billets) appellent aussi la vérification toutes les 15 s.
 - **Journalisation** : méthode, route, statut HTTP et `Request-Id` Mercy Pay. Rapprochements : prestataire, type, référence et statut. Jamais la clé, jamais le corps complet.
+
+## 2 bis. Carte bancaire (page hébergée Mercy Pay)
+
+Sources : docs.mercy-pay.com, pages « Sessions de paiement », « Créer une session », « Récupérer une session », « Montants et devises », « Environnements » et « Événements », lues le 5 décembre 2026.
+
+- **Parcours** : le votant ou l'acheteur choisit « Carte bancaire ». L'API crée une session `POST /api/v1/checkout_sessions` limitée à la carte (`payment_method_types: ["card"]`, `preferred_payment_method: "card"`), avec nom, e-mail et téléphone pré-remplis et les mêmes `metadata` que le mobile money. Le navigateur part sur `checkout_url`, la page sécurisée de Mercy Pay. **Aucune donnée de carte ne passe par VOTALLY.**
+- **Retour** : `success_url` = `<site>/paiement/retour?order=<référence>`, `cancel_url` = la même adresse avec `&annule=1`. `<site>` est la première origine de `CORS_ORIGINS`. Le retour ne confirme rien : la page relance la vérification serveur.
+- **Référence agrégateur** : VOTALLY enregistre l'identifiant de **session** (`cs_…`), connu dès la création. Le paiement `pay_…` n'existe qu'une fois la carte saisie. `verify()` lit la session (`GET /api/v1/checkout_sessions/{id}`) puis son paiement, avec les mêmes contrôles que le mobile money : environnement, montant exact, devise `XAF` et `votally_reference` (prise sur la session, car la doc ne garantit pas que le paiement reprend les métadonnées).
+- **Webhooks** : `payment.succeeded` et `payment.failed` d'un paiement de session portent `checkout_session` : ils sont rattachés par la session. `checkout_session.completed` est aussi traité. Dans les deux cas, la décision vient de la relecture chez Mercy Pay.
+- **Carte refusée** : « un refus carte n'est pas toujours définitif ». Tant que la session est ouverte, la commande reste en attente et le payeur peut réessayer. Session expirée sans paiement réussi : commande close.
+- **Règles VOTALLY** : total d'au moins **2 000 FCFA** (minimum carte de Mercy Pay), e-mail obligatoire, numéro de téléphone toujours demandé (il identifie le votant pour le plafond de votes par numéro, et l'acheteur de billets). Une commande payée par carte reste ouverte au moins 31 minutes, pour ne pas expirer avant la page Mercy Pay (30 min).
+- **Sandbox** : cartes de test documentées : `4242 4242 4242 4242` (réussite) et `4000 0025 0000 3155` (3D Secure à valider), date `12/34`, CVC `123`. La doc ne donne pas de carte « refusée ».
+- **Non documenté chez Mercy Pay, donc non supposé** : paramètres ajoutés à `success_url` (VOTALLY met sa propre référence dans l'adresse), événement d'expiration de session (l'expiration est vue par le rapprochement), recopie des métadonnées de la session sur le paiement.
+- **Simulateur** (`PAYMENT_PROVIDER=mock`) : la carte se comporte comme le mobile money, avec le bouton « Simuler le paiement ».
 
 ## 3. Sécurité financière (5.4)
 
@@ -161,7 +175,6 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 ## 7. Hors périmètre de cette phase (documenté, non simulé)
 
 - **Remboursements effectifs** : l'API existe (§1). Les remboursements restent signalés (`needs_refund`) et comptabilisés par l'administration comme avant. L'appel `POST /payments/{id}/refunds` sera branché dans une étape dédiée.
-- **Carte bancaire** : non proposée dans l'interface (mobile money uniquement, comme avant). Il faudrait passer par une session de paiement hébergée (`checkout_sessions`).
 - **Frais affichés** : `FEE_RATE_BPS` reste une estimation configurable. `POST /fees/quote` pourrait la remplacer.
 
 ## 8. Configuration pas à pas (préproduction, puis production)
@@ -171,10 +184,11 @@ Ces étapes se font dans le tableau de bord Mercy Pay et dans le `.env` de l'API
 **A. Préproduction (sandbox)**
 1. Tableau de bord Mercy Pay, environnement **sandbox**, section des clés API : créer une clé `mp_sandbox_…`.
 2. Section des webhooks : ajouter un endpoint `https://<api-de-preproduction>/webhooks/payments/mercypay`,
-   événements `payment.succeeded`, `payment.failed`, `payout.paid`, `payout.failed`, `payout.canceled`. Copier le secret `whsec_…`.
+   événements `payment.succeeded`, `payment.failed`, `checkout_session.completed`, `payout.paid`, `payout.failed`, `payout.canceled`. Copier le secret `whsec_…`.
 3. `.env` de l'API : `NODE_ENV=development` (ou une préproduction non `production`), `PAYMENT_PROVIDER=mercypay`,
    `MERCYPAY_API_KEY=mp_sandbox_…`, `MERCYPAY_WEBHOOK_SECRET=whsec_…`. Redémarrer l'API.
 4. Vérifier : un vote payant avec un numéro de test « succès » de la documentation Mercy Pay doit passer `confirmed` ;
+   Carte : un vote d'au moins 2 000 FCFA payé par « Carte bancaire » avec la carte de test `4242 4242 4242 4242` (`12/34`, CVC `123`) doit revenir sur `/paiement/retour` puis passer `confirmed` ;
    le tableau de bord Mercy Pay doit montrer le webhook livré avec la réponse `200`.
 5. CI : les secrets GitHub `MERCYPAY_SANDBOX_API_KEY` (et facultativement `MERCYPAY_SANDBOX_WEBHOOK_SECRET`) activent les tests
    sandbox réels ; onglet Actions → « VOTALLY CI » → Run workflow sur la branche voulue.

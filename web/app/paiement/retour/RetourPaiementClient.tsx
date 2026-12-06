@@ -20,6 +20,8 @@ type PaymentState = { kind: 'vote' | 'ticket'; order: Order; tickets: Ticket[] }
 export default function RetourPaiementClient() {
   const params = useSearchParams();
   const reference = params.get('order') ?? params.get('reference');
+  // Retour depuis le bouton « annuler » de la page de paiement par carte Mercy Pay.
+  const leftCheckout = params.get('annule') === '1';
 
   const [payment, setPayment] = useState<PaymentState | null>(null);
   const [error, setError] = useState(false);
@@ -130,7 +132,7 @@ export default function RetourPaiementClient() {
     ? 'Paiement confirmé'
     : failed
       ? (order?.status === 'needs_refund' || order?.needsRefund ? 'Remboursement à traiter' : 'Paiement non abouti')
-      : 'Vérification du paiement';
+      : leftCheckout ? 'Paiement interrompu' : 'Vérification du paiement';
 
   const message = confirmed
     ? (isTicket
@@ -140,7 +142,9 @@ export default function RetourPaiementClient() {
       ? 'Le paiement est arrivé après la libération du stock. Aucun billet n’a été émis ; le montant est inscrit au remboursement.'
       : failed
         ? 'Le paiement n’a pas abouti. Aucun billet ou vote supplémentaire n’a été émis.'
-        : 'Nous vérifions ton paiement auprès du prestataire. Cette opération peut prendre quelques instants.';
+        : leftCheckout
+          ? 'Tu as quitté la page de paiement. Tant que le paiement n’est pas confirmé, aucun vote ni billet n’est émis. Tu peux retourner à l’événement pour recommencer.'
+          : 'Nous vérifions ton paiement auprès du prestataire. Cette opération peut prendre quelques instants.';
 
   return (
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 20, background: '#f7f7f8', fontFamily: 'Arial, sans-serif' }}>
