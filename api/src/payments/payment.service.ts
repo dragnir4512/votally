@@ -14,10 +14,12 @@ export function paymentReturnUrl(reference: string) {
   return `${site}/paiement/retour?order=${encodeURIComponent(reference)}`;
 }
 
-/** Règles propres à la carte : e-mail du payeur (reçu Mercy Pay) et montant minimum de l'agrégateur. */
-export function assertCardPayment(method: PaymentMethod, totalXaf: number, email: string | undefined) {
+/**
+ * Règle propre à la carte : montant minimum de l'agrégateur. L'e-mail reste facultatif : Mercy Pay ne l'exige pas
+ * (payer_email sert seulement à pré-remplir la page de paiement et à envoyer le reçu).
+ */
+export function assertCardPayment(method: PaymentMethod, totalXaf: number) {
   if (method !== 'card') return;
-  if (!email) throw new HttpError(400, 'Adresse e-mail requise pour payer par carte', 'email_required');
   if (totalXaf < CARD_MIN_XAF) {
     throw new HttpError(422, `Le paiement par carte demande un total d'au moins ${CARD_MIN_XAF} FCFA`, 'card_minimum_amount');
   }

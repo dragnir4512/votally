@@ -191,7 +191,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       throw new HttpError(422, 'Montant de commande invalide', 'ticket_amount_invalid');
     }
     const fee = provider.estimateFee(subtotal);
-    assertCardPayment(body.method, subtotal + fee, body.email);
+    assertCardPayment(body.method, subtotal + fee);
     const commission = ticketCommission(subtotal);
     const order = (await cx.query(
       `INSERT INTO ticket_orders (

@@ -41,6 +41,8 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   // Le numéro identifie le votant (plafond de votes par numéro), y compris pour un paiement par carte.
   const needsPhone = true;
   const phoneOk = validPhone(phone);
+  // E-mail facultatif : vérifié seulement s'il est saisi.
+  const emailOk = email.trim() === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const cardAllowed = !quote || quote.totalXaf >= CARD_MIN_XAF;
   const freeTooMany = mode === 'free' && selected.length > contest.maxChoicesPerVote;
   const fail = (e: unknown) => setError(e instanceof ApiError ? err(e.code, e.message) : t('genericError'));
@@ -220,21 +222,20 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
                   </label>
                 </fieldset>
               </>
-            )}{mode === 'paid' && (
-  <label className="field">
-    <span>{lang === 'fr' ? 'Adresse e-mail' : 'Email address'}</span>
-    <input
-      type="email"
-      autoComplete="email"
-      value={email}
-      placeholder="exemple@email.com"
-      onChange={(e) => setEmail(e.target.value)}
-    />
-  </label>
-)}
-
-
-
+            )}
+            {mode === 'paid' && method === 'card' && (
+              <p className="muted small payment-card-note">{lang === 'fr'
+                ? 'Après « Payer », tu seras redirigé vers la page sécurisée Mercy Pay pour saisir ta carte. Aucune donnée de carte ne passe par VOTALLY.'
+                : 'After “Pay”, you will be taken to the secure Mercy Pay page to enter your card. No card data goes through VOTALLY.'}</p>
+            )}
+            {mode === 'paid' && (
+              <label className="field">
+                <span>{lang === 'fr' ? 'Adresse e-mail (facultatif, pour recevoir le reçu)' : 'Email address (optional, for the receipt)'}</span>
+                <input type="email" autoComplete="email" value={email} placeholder="exemple@email.com"
+                  onChange={(e) => setEmail(e.target.value)} aria-invalid={!emailOk} />
+                {!emailOk && <small className="error">{lang === 'fr' ? 'Adresse e-mail invalide (ou laisse le champ vide).' : 'Invalid email (or leave it empty).'}</small>}
+              </label>
+            )}
 
             {needsPhone && (
               <label className="field"><span>{t('phone')}</span>
@@ -261,7 +262,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
             {mode === 'free'
               ? <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || !phone || freeTooMany} onClick={submitFree}>{t('confirmVote')}</button>
-              : <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || (needsPhone && !phone) || !email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !quote} onClick={submitPaid}>
+              : <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || (needsPhone && !phone) || !emailOk || !quote} onClick={submitPaid}>
                   {quote ? t('pay', { amount: formatXaf(quote.totalXaf, lang) }) : t('computing')}</button>}
           </div>
         )}

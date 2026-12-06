@@ -84,18 +84,21 @@ describe('Mercy Pay — carte bancaire (page hébergée)', () => {
     expect(row.ttl.minutes ?? 0).toBeGreaterThanOrEqual(30);
   });
 
-  it('refuse la carte sous 2 000 FCFA et sans e-mail, sans appeler Mercy Pay ni garder de commande', async () => {
+  it('refuse la carte sous 2 000 FCFA sans appeler Mercy Pay ni garder de commande ; accepte la carte sans e-mail', async () => {
     const c = await paidContest();
     const before = fake.calls.length;
     const small = await cardOrder(c.slug, c.candidateId, 5);
     expect(small.status).toBe(422);
     expect(small.body.error.code).toBe('card_minimum_amount');
-    const noEmail = await cardOrder(c.slug, c.candidateId, 25, { email: undefined });
-    expect(noEmail.status).toBe(400);
-    expect(noEmail.body.error.code).toBe('email_required');
     expect(fake.calls.length).toBe(before);
     const orders = await q('SELECT count(*)::int AS n FROM vote_orders WHERE contest_id = $1', [c.id]);
     expect(orders.rows[0].n).toBe(0);
+    // Sans e-mail : la session de paiement est créée normalement, sans payer_email.
+    const noEmail = await cardOrder(c.slug, c.candidateId, 25, { email: undefined });
+    expect(noEmail.status, JSON.stringify(noEmail.body)).toBe(201);
+    expect(noEmail.body.authorizationUrl).toBeTruthy();
+    const sent = fake.calls.at(-1)!;
+    expect(JSON.stringify(sent)).not.toContain('payer_email');
   });
 
   it('webhook payment.succeeded d’un paiement de session (sans métadonnées) : votes confirmés une seule fois', async () => {
@@ -165,15 +168,15 @@ describe('Mercy Pay — carte bancaire (page hébergée)', () => {
     expect(tickets.rows[0].n).toBe(1);
   });
 
-  it('billet par carte sans e-mail : refusé', async () => {
+  it('billet par carte sans e-mail : accepté (l’e-mail est facultatif)', async () => {
     const c = await paidContest();
     const type = await c.agent.post(`/contests/${c.id}/ticket-types`).send({ name: 'Standard', priceXaf: 3000 });
     await c.agent.patch(`/contests/${c.id}/ticketing`).send({ enabled: true }).expect(200);
     const buy = await request(app).post(`/public/contests/${c.slug}/ticket-orders`).send({
       buyerName: 'Sans Mail', phone: phone(), method: 'card', items: [{ ticketTypeId: type.body.ticketType.id, quantity: 1 }],
     });
-    expect(buy.status).toBe(400);
-    expect(buy.body.error.code).toBe('email_required');
+    expect(buy.status, JSON.stringify(buy.body)).toBe(201);
+    expect(buy.body.authorizationUrl).toBeTruthy();
   });
 
   it('lecture de session : refuse l’autre environnement, un paiement d’une autre session et une page hors domaine', async () => {
