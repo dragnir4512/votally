@@ -1610,3 +1610,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* `.num` sert aussi de pastille de numéro de candidat (position absolue) : dans un tableau, c'est une cellule normale alignée à droite. */
 .table th.num, .table td.num { position: static; display: table-cell; min-width: 0; height: auto; padding: .55rem .7rem; background: none; color: inherit; border-radius: 0; font-weight: inherit; font-size: inherit; text-align: right; white-space: nowrap; }
 .table th.num { font-size: .8rem; color: var(--muted); background: #f5f7f9; }
+
+/* Mentions sous le bouton de paiement */
+.payment-legal { margin: 10px 0 0; text-align: center; line-height: 1.45; }
+.payment-legal a { color: inherit; text-decoration: underline; }
+.payment-card-note { margin: 4px 0 12px; line-height: 1.45; }

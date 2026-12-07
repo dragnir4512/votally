@@ -514,6 +514,7 @@
 .vs-footer ul a { text-decoration: none; color: var(--vs-muted); } .vs-footer ul a:hover { color: var(--vs-text); }
 .vs-footer-legal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; margin: 2.4rem 0 0; padding-top: 1.2rem; border-top: 1px solid var(--vs-line); font-size: .82rem; color: var(--vs-muted); }
 .vs-footer-legal a { color: inherit; }
+.vs-footer-links { display: inline-flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
 
 /* ---------- Barre de vote ---------- */
 .vs-votebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; padding: .7rem max(.8rem, env(safe-area-inset-left)) max(.8rem, env(safe-area-inset-bottom)); pointer-events: none; animation: vs-rise .3s var(--vs-ease); }

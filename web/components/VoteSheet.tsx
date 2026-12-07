@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/client';
+import { platformHref } from '../lib/legal';
 import { CARD_MIN_XAF, distribute, formatXaf, inferCameroonPaymentMethod, uuid, validPhone } from '../lib/format';
 import type { T } from '../lib/i18n';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
@@ -264,6 +265,12 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               ? <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || !phone || freeTooMany} onClick={submitFree}>{t('confirmVote')}</button>
               : <button className="btn btn-primary block" type="button" disabled={busy || !phoneOk || (needsPhone && !phone) || !emailOk || !quote} onClick={submitPaid}>
                   {quote ? t('pay', { amount: formatXaf(quote.totalXaf, lang) }) : t('computing')}</button>}
+            {mode === 'paid' && (
+              <p className="muted small payment-legal">{lang === 'fr' ? 'En payant, tu acceptes les ' : 'By paying, you accept the '}
+                <a href={platformHref('/legal/conditions')} target="_blank" rel="noopener">{lang === 'fr' ? 'conditions d’utilisation' : 'terms of use'}</a>
+                {lang === 'fr' ? ' et la ' : ' and the '}
+                <a href={platformHref('/legal/confidentialite')} target="_blank" rel="noopener">{lang === 'fr' ? 'politique de confidentialité' : 'privacy policy'}</a>.</p>
+            )}
           </div>
         )}
       </div>

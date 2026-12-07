@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { platformHref } from '../lib/legal';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../lib/client';
 import { CARD_MIN_XAF, formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
@@ -293,7 +294,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
                 <button type="button" className="btn btn-primary block ticket-submit" disabled={busy || quoteBusy || !quote || !totalQuantity || !buyerName.trim() || !validPhone(phone) || !emailOk} onClick={submit}>
                   {busy ? (isFrench ? 'Préparation du paiement…' : 'Preparing payment…') : quote ? (isFrench ? 'Payer ' + formatXaf(quote.totalXaf, lang) : 'Pay ' + formatXaf(quote.totalXaf, lang)) : (isFrench ? 'Sélectionne tes billets' : 'Select tickets')}
                 </button>
-                <p className="ticket-sheet-footnote">{isFrench ? 'Le billet est émis uniquement après confirmation effective du paiement.' : 'Tickets are issued only after payment is confirmed.'}</p>
+                <p className="ticket-sheet-footnote">{isFrench ? 'Le billet est émis uniquement après confirmation effective du paiement. En payant, tu acceptes les ' : 'Tickets are issued only after payment is confirmed. By paying, you accept the '}<a href={platformHref('/legal/conditions')} target="_blank" rel="noopener">{isFrench ? 'conditions d’utilisation' : 'terms of use'}</a>{isFrench ? ' et la ' : ' and the '}<a href={platformHref('/legal/confidentialite')} target="_blank" rel="noopener">{isFrench ? 'politique de confidentialité' : 'privacy policy'}</a>.</p>
               </>
             )}
           </section>

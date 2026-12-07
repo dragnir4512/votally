@@ -4,6 +4,7 @@
 // L'apparence vient de la thématique (lib/site/thematiques.ts) : composition de l'accueil, cartes, podium,
 // navigation et tokens ; l'organisateur l'ajuste dans son cadre (couleurs, polices, fond, logo, images).
 import type { CSSProperties, ReactNode } from 'react';
+import { platformHref } from '../../lib/legal';
 import { formatXaf, initials, mediaUrl } from '../../lib/format';
 import { contrast, designClasses, designVars, fontsHref, onColor, type ResolvedSite, type Section, type SiteData } from '../../lib/site/model';
 import { ownChoices, thematiqueClasses, thematiqueDesign, thematiqueFor, thematiqueVars, universeOf, type Thematique } from '../../lib/site/thematiques';
@@ -466,7 +467,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
                   {entries.length > 1 && <nav aria-label="Liens du pied de page"><ul>{entries.slice(1, 8).map((e) => <li key={e.href}><a href={e.href}>{e.label}</a></li>)}</ul></nav>}
                   {(socials.length > 0 || sc.contactEmail) && <ul className="vs-footer-social">{socials.map(([l, u]) => <li key={l}><a href={u} target="_blank" rel="noopener noreferrer">{l}</a></li>)}{sc.contactEmail && <li><a href={`mailto:${sc.contactEmail}`}>{sc.contactEmail}</a></li>}</ul>}
                 </div>
-                <p className="vs-footer-legal"><span>© {new Date().getFullYear()} {siteName}</span><a href="https://votally.com" rel="noopener">Propulsé par VOTALLY</a></p>
+                <p className="vs-footer-legal"><span>© {new Date().getFullYear()} {siteName}</span><span className="vs-footer-links"><a href={platformHref('/legal/conditions')}>Conditions</a><a href={platformHref('/legal/confidentialite')}>Confidentialité</a><a href="https://votally.com" rel="noopener">Propulsé par VOTALLY</a></span></p>
               </div>
             </footer>
           )}

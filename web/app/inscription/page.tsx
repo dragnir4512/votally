@@ -32,7 +32,7 @@ export default function Inscription() {
             <input className="input" required type={by === 'email' ? 'email' : 'tel'} autoComplete={by === 'email' ? 'email' : 'tel'} value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} placeholder={by === 'email' ? 'vous@exemple.com' : '690000000'} /></label>
           <label className="field"><span>Mot de passe</span><input className="input" required type="password" minLength={10} autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
             <small className="muted">10 caractères minimum, avec une minuscule, une majuscule et un chiffre.</small></label>
-          <label className="check-line"><input type="checkbox" checked={f.accept} onChange={(e) => setF({ ...f, accept: e.target.checked })} /> J&apos;accepte les conditions d&apos;utilisation et la politique de confidentialité.</label>
+          <label className="check-line"><input type="checkbox" checked={f.accept} onChange={(e) => setF({ ...f, accept: e.target.checked })} /> <span>J&apos;accepte les <Link href="/legal/conditions" target="_blank">conditions d&apos;utilisation</Link> et la <Link href="/legal/confidentialite" target="_blank">politique de confidentialité</Link>.</span></label>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn btn-primary block" type="submit" disabled={busy || !f.accept}>Recevoir mon code</button>
           <p className="center small">Déjà inscrit ? <Link href="/connexion">Se connecter</Link></p>

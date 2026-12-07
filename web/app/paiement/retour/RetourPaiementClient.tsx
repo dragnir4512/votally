@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { api } from '../../../lib/client';
+import { Brand } from '../../../components/ui/States';
+import './retour.css';
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'En attente de confirmation', confirmed: 'Payé', expired: 'Expiré', failed: 'Échoué',
+  cancelled: 'Annulé', refunded: 'Remboursé', needs_refund: 'Remboursement à traiter',
+};
 
 type Ticket = { ticketCode: string; qrPayload: string; status: string; ticketType: string };
 type Order = {
@@ -120,9 +128,8 @@ export default function RetourPaiementClient() {
 
   const order = payment?.order;
   const confirmed = order?.status === 'confirmed';
-  const failed = ['failed', 'cancelled', 'refunded', 'needs_refund'].includes(order?.status ?? '')
-    || (payment?.kind === 'vote' && order?.status === 'expired')
-    || (payment?.kind === 'ticket' && order?.status === 'expired' && order.needsRefund === true);
+  // Une commande expirée n'a pas été payée à temps : c'est un échec, pour un vote comme pour un billet.
+  const failed = ['failed', 'cancelled', 'refunded', 'needs_refund', 'expired'].includes(order?.status ?? '') || order?.needsRefund === true;
   const isTicket = payment?.kind === 'ticket';
 
   const title = confirmed
@@ -143,66 +150,57 @@ export default function RetourPaiementClient() {
           ? 'Tu as quitté la page de paiement. Tant que le paiement n’est pas confirmé, aucun vote ni billet n’est émis. Tu peux retourner à l’événement pour recommencer.'
           : 'Nous vérifions ton paiement auprès du prestataire. Cette opération peut prendre quelques instants.';
 
+  const state = confirmed ? 'ok' : failed ? 'ko' : leftCheckout ? 'left' : 'wait';
+  const statusLabel = order ? (STATUS_LABEL[order.needsRefund ? 'needs_refund' : order.status] ?? order.status) : null;
+
   return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 20, background: '#f7f7f8', fontFamily: 'Arial, sans-serif' }}>
-      <section style={{ background: '#fff', width: '100%', maxWidth: 500, padding: 32, borderRadius: 18, textAlign: 'center', boxShadow: '0 8px 35px rgba(0,0,0,0.07)' }}>
-        <div style={{ fontSize: 38, marginBottom: 16 }}>{confirmed ? '✓' : failed ? '!' : '↻'}</div>
-        <p style={{ fontWeight: 700, letterSpacing: 2, fontSize: 12 }}>VOTALLY</p>
-        <h1 style={{ fontSize: 24, marginBottom: 12 }}>{title}</h1>
-        <p style={{ color: '#666', lineHeight: 1.6 }}>{message}</p>
-
-        {order && (
-          <div style={{ background: '#f7f7f8', padding: 14, borderRadius: 10, marginTop: 22, fontSize: 13, textAlign: 'left' }}>
-            <p><strong>Événement :</strong> {order.contestName}</p>
-            <p><strong>Référence :</strong> {order.reference}</p>
-            <p><strong>Statut :</strong> {order.status}</p>
-            {order.totalXaf !== undefined && <p><strong>Total :</strong> {order.totalXaf.toLocaleString('fr-FR')} FCFA</p>}
+    <div className="pr-page">
+      <header className="pr-top"><Link href="/" aria-label="Accueil VOTALLY"><Brand /></Link></header>
+      <main className="pr-main">
+        <section className={`pr-card is-${state}`} aria-live="polite">
+          <div className="pr-icon" aria-hidden="true">
+            {state === 'ok' ? <svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+              : state === 'ko' || state === 'left' ? <svg viewBox="0 0 24 24"><path d="M12 7v6M12 16.5v.5" /></svg>
+                : <span className="pr-spin" />}
           </div>
-        )}
+          <p className="pr-kicker">{isTicket ? 'Billetterie' : 'Vote'} · paiement</p>
+          <h1>{title}</h1>
+          <p className="pr-msg">{message}</p>
 
-        {confirmed && isTicket && (
-          <div style={{ marginTop: 22 }}>
-            <a href={`/api/public/ticket-orders/${encodeURIComponent(reference ?? '')}/pdf`} className="btn btn-primary block">
-              Télécharger mes billets (PDF)
-            </a>
-            <a href={`/paiement/billets/${encodeURIComponent(reference ?? '')}`} className="btn btn-outline block" style={{ marginTop: 10 }}>
-              Afficher mes billets (QR codes)
-            </a>
-            {payment?.tickets.length ? (
-              <ul style={{ textAlign: 'left', marginTop: 18 }}>
-                {payment.tickets.map((ticket) => (
-                  <li key={ticket.ticketCode}>{ticket.ticketType} — <strong>{ticket.ticketCode}</strong></li>
-                ))}
-              </ul>
-            ) : null}
+          {!error && providerSlow && state === 'wait' && (
+            <p className="pr-note">Le prestataire de paiement répond lentement. Ce n’est pas un échec : la vérification continue automatiquement,
+              et tes {isTicket ? 'billets seront émis' : 'votes seront comptés'} dès la confirmation, même si tu fermes cette page.</p>
+          )}
+          {error && <p className="pr-note is-error">Connexion au serveur VOTALLY impossible pour le moment. La page réessaie automatiquement.</p>}
+          {!order && !error && reference && <p className="pr-muted">Recherche de ta commande…</p>}
+          {!reference && <p className="pr-note is-error">Référence de commande absente : impossible de retrouver le paiement.</p>}
+
+          {order && (
+            <dl className="pr-details">
+              <div><dt>Événement</dt><dd>{order.contestName}</dd></div>
+              <div><dt>Référence</dt><dd className="pr-mono">{order.reference}</dd></div>
+              {order.totalXaf !== undefined && <div><dt>Montant</dt><dd>{order.totalXaf.toLocaleString('fr-FR')} FCFA</dd></div>}
+              <div><dt>Statut</dt><dd><span className={`pr-badge is-${state}`}>{statusLabel}</span></dd></div>
+            </dl>
+          )}
+
+          <div className="pr-actions">
+            {confirmed && isTicket && (
+              <>
+                <a href={`/paiement/billets/${encodeURIComponent(reference ?? '')}`} className="btn btn-primary block">Afficher mes billets</a>
+                <a href={`/api/public/ticket-orders/${encodeURIComponent(reference ?? '')}/pdf`} className="btn btn-outline block">Télécharger le PDF</a>
+              </>
+            )}
+            {!confirmed && !failed && reference && (
+              <button type="button" className="btn btn-outline block" onClick={verifyWithProvider} disabled={checking}>
+                {checking ? 'Vérification en cours…' : 'Vérifier maintenant'}
+              </button>
+            )}
+            {order?.slug && <a href={`/${encodeURIComponent(order.slug)}`} className={confirmed && !isTicket ? 'btn btn-primary block' : 'pr-link'}>Retourner à l’événement</a>}
           </div>
-        )}
-
-        {!order && !error && <p style={{ color: '#888', marginTop: 20 }}>Connexion au serveur...</p>}
-        {error && <p style={{ color: '#b45309', marginTop: 16 }}>Connexion au serveur VOTALLY impossible pour le moment. La page réessaie automatiquement.</p>}
-        {!error && providerSlow && !confirmed && !failed && (
-          <p style={{ color: '#8a5a00', marginTop: 16, lineHeight: 1.5 }}>
-            Le prestataire de paiement répond lentement. Ce n’est pas un échec : la vérification continue automatiquement,
-            et tes {isTicket ? 'billets seront émis' : 'votes seront comptés'} dès la confirmation, même si tu fermes cette page.
-          </p>
-        )}
-
-        {!confirmed && !failed && (
-          <button onClick={verifyWithProvider} disabled={checking || !reference} style={{ marginTop: 22, padding: '12px 20px', borderRadius: 8, border: '1px solid #ddd', background: checking ? '#eee' : '#fff', cursor: checking ? 'not-allowed' : 'pointer', opacity: checking ? 0.7 : 1 }}>
-            {checking ? 'Vérification en cours...' : 'Vérifier maintenant'}
-          </button>
-        )}
-
-        {order?.slug && (
-          <p style={{ marginTop: 24 }}>
-            <a href={`/${encodeURIComponent(order.slug)}`} style={{ color: '#222', fontWeight: 600, textDecoration: 'none' }}>
-              Retourner à l’événement
-            </a>
-          </p>
-        )}
-
-        {!reference && <p style={{ color: '#b91c1c' }}>Référence de commande absente. Impossible de vérifier le paiement.</p>}
-      </section>
-    </main>
+          {state !== 'ok' && order && <p className="pr-foot">Un souci ? Garde la référence <strong>{order.reference}</strong> : elle permet de retrouver ton paiement. <Link href="/legal/conditions#remboursements">Remboursements et litiges</Link></p>}
+        </section>
+      </main>
+    </div>
   );
 }

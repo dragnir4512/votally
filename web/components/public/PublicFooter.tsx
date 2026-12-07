@@ -21,6 +21,12 @@ export default function PublicFooter() {
           <Link href="/inscription">Créer un compte</Link>
           <Link href="/connexion">Se connecter</Link>
         </nav>
+        <nav aria-label="Informations légales">
+          <strong>Informations</strong>
+          <Link href="/legal/conditions">Conditions générales</Link>
+          <Link href="/legal/confidentialite">Confidentialité</Link>
+          <Link href="/legal/mentions-legales">Mentions légales</Link>
+        </nav>
       </div>
       <div className="vt-footer-bottom"><span>© {new Date().getFullYear()} VOTALLY</span><span>Paiements Mobile Money sécurisés</span></div>
     </footer>
