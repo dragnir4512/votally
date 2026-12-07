@@ -338,7 +338,6 @@ adminPlatformRouter.post('/disputes/:id/notes', perm('disputes.manage'), ah(asyn
 /** Paramètres modifiables et bornes. Les taux de commission ne sont pas modifiables ici (décision : 8 % votes, 5 % billets, tous types). */
 export const EDITABLE_SETTINGS: Record<string, { min: number; max: number; label: string }> = {
   min_payout_xaf: { min: 500, max: 1_000_000, label: 'Montant minimum d\'un retrait (FCFA)' },
-  payout_delay_hours: { min: 0, max: 720, label: 'Délai de sécurité après clôture avant retrait (heures)' },
   paid_grace_minutes: { min: 0, max: 120, label: 'Délai de grâce des paiements après clôture (minutes)' },
   order_expiry_minutes: { min: 5, max: 120, label: 'Validité d\'une commande en attente de paiement (minutes)' },
   otp_ttl_minutes: { min: 2, max: 60, label: 'Validité d\'un code de vérification (minutes)' },

@@ -302,8 +302,8 @@ describe('Scénario D — vote et billetterie sur le même événement', () => {
     expect(fin.event.balanceXaf).toBe(21760);
     const summary = (await agent.get('/finance/summary').expect(200)).body;
     expect(summary.balances.totalXaf).toBe(21760);
-    expect(summary.balances.withdrawableXaf).toBe(0);
-    expect(summary.balances.awaitingClosureXaf).toBe(21760);
+    expect(summary.balances.withdrawableXaf).toBe(21760);     // retirable sans attendre la clôture (migration 034)
+    expect(summary.balances.awaitingClosureXaf).toBe(0);
     const ledger = await q(`SELECT sum(CASE direction WHEN 'debit' THEN amount_xaf ELSE -amount_xaf END)::bigint AS d FROM ledger_entries`);
     expect(Number(ledger.rows[0].d)).toBe(0);    // comptabilité en partie double toujours équilibrée
 

@@ -23,7 +23,6 @@ export const LEGAL = {
     cardMinimum: '2 000 FCFA',
     minVotePrice: '100 FCFA',
     orderExpiry: '15 minutes',
-    payoutDelay: '72 heures',
     payoutMinimum: '5 000 FCFA',
   },
 } as const;

@@ -163,12 +163,11 @@ describe('Retraits', () => {
     const c1 = await paidContest(creator.agent);
     await sellVotes(c1.slug, c1.cands[0]!.id);
 
+    // Migration 034 : retirable à tout moment, même concours ouvert (seuls le gel et les retraits en cours bloquent).
     let bal = (await creator.agent.get('/me/balance')).body.balance;
-    expect(bal).toMatchObject({ totalXaf: 5520, withdrawableXaf: 0, lockedXaf: 5520, minPayoutXaf: 5000 });      // concours encore ouvert
+    expect(bal).toMatchObject({ totalXaf: 5520, withdrawableXaf: 5520, lockedXaf: 0, minPayoutXaf: 5000 });      // concours encore ouvert
     await creator.agent.post(`/contests/${c1.id}/actions/close`).expect(200);
-    expect((await creator.agent.get('/me/balance')).body.balance.withdrawableXaf).toBe(0);                       // clos mais délai de 72 h non écoulé
-    await q(`UPDATE contests SET closed_at = now() - interval '80 hours' WHERE id = $1`, [c1.id]);
-    expect((await creator.agent.get('/me/balance')).body.balance.withdrawableXaf).toBe(5520);
+    expect((await creator.agent.get('/me/balance')).body.balance.withdrawableXaf).toBe(5520);                    // clos à l'instant : aucun délai
 
     expect((await creator.agent.post('/payouts/otp').send({ amountXaf: 5000, channel: 'email' })).body.error.code).toBe('kyc_required'); // KYC vérifié avant l'envoi du code
     await approvedKyc(creator, admin);

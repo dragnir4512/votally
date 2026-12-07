@@ -63,10 +63,8 @@ financeRouter.get('/summary', ah(async (req, res) => {
          COALESCE((SELECT sum(amount_xaf) FROM payouts WHERE user_id = $1 AND status IN ('requested','processing')), 0) AS in_flight_xaf,
          COALESCE((SELECT sum(b.balance_xaf) FROM creator_contest_balances b JOIN contests c ON c.id = b.contest_id
                     WHERE b.user_id = $1 AND c.payout_frozen_at IS NOT NULL), 0) AS frozen_xaf,
-         COALESCE((SELECT sum(b.balance_xaf) FROM creator_contest_balances b JOIN contests c ON c.id = b.contest_id
-                    WHERE b.user_id = $1 AND c.payout_frozen_at IS NULL AND NOT (c.status IN ('closed','archived')
-                      AND c.closed_at + make_interval(hours => COALESCE(setting_int('payout_delay_hours'), 72)::int) <= now())), 0) AS awaiting_xaf,
-         COALESCE(setting_int('min_payout_xaf'), 5000) AS min_payout_xaf, COALESCE(setting_int('payout_delay_hours'), 72) AS delay_hours,
+         0 AS awaiting_xaf,                                   -- plus d'attente de clôture (migration 034)
+         COALESCE(setting_int('min_payout_xaf'), 5000) AS min_payout_xaf, 0 AS delay_hours,
          (SELECT kyc_status FROM users WHERE id = $1) AS kyc_status`, [uid]),
     q(`SELECT c.id, c.name, c.status, c.payout_frozen_at IS NOT NULL AS frozen, c.ticketing_enabled,
               COALESCE((SELECT sum(creator_net_xaf) FROM vote_orders WHERE contest_id = c.id AND kind = 'paid' AND status = 'confirmed'), 0) AS vote_net_xaf,
@@ -123,7 +121,7 @@ financeRouter.get('/events/:id', ah(async (req, res) => {
             COALESCE((SELECT balance_xaf FROM creator_contest_balances WHERE contest_id = c.id AND user_id = c.owner_id), 0) AS balance_xaf,
             (SELECT count(*) FROM payments p JOIN vote_orders o ON o.id = p.order_id WHERE o.contest_id = c.id AND p.needs_refund) +
             (SELECT count(*) FROM ticket_payments p JOIN ticket_orders o ON o.id = p.order_id WHERE o.contest_id = c.id AND p.needs_refund) AS refunds_due,
-            c.closed_at + make_interval(hours => COALESCE(setting_int('payout_delay_hours'), 72)::int) AS payout_eligible_at
+            CASE WHEN c.payout_frozen_at IS NULL THEN now() END AS payout_eligible_at   -- retirable à tout moment sauf gel
        FROM contests c WHERE c.id = $1`, [id])]);
   const x = c.rows[0];
   res.json({

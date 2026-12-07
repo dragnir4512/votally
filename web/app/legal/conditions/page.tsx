@@ -74,7 +74,7 @@ const sections: LegalSection[] = [
         <tr><td>Commission VOTALLY sur les billets</td><td><V>{R.ticketCommission}</V> du prix des billets (hors frais de paiement)</td></tr>
         <tr><td>Frais de paiement</td><td>À la charge du votant ou de l’acheteur, affichés avant paiement</td></tr>
         <tr><td>Montant minimum d’un retrait</td><td><V>{R.payoutMinimum}</V></td></tr>
-        <tr><td>Délai de sécurité avant le premier retrait</td><td><V>{R.payoutDelay}</V> après la clôture de l’événement</td></tr>
+        <tr><td>Disponibilité des fonds</td><td>Retirables à tout moment, y compris pendant l’événement, dès le minimum atteint</td></tr>
       </tbody>
     </table>
     <p>Le montant net revenant à l’organisateur est visible en temps réel dans son espace. Les frais éventuels de transfert sont indiqués avant la validation de chaque retrait, qui est confirmé par un code.</p>

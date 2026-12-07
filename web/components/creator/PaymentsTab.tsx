@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/client';
-import { dateTime, xaf } from '../../lib/creator';
+import { xaf } from '../../lib/creator';
 import { PaymentHistory, RevenueTables, type Rates, type Revenue } from './FinancePanels';
 
 interface EventFinance {
@@ -17,7 +17,6 @@ export default function PaymentsTab({ contestId, showVotes, showTickets }: { con
   useEffect(() => { api<EventFinance>(`/finance/events/${contestId}`).then(setF).catch(() => setError(true)); }, [contestId]);
   if (error) return <p className="error">Impossible de charger les paiements de cet événement.</p>;
   if (!f) return <p className="muted">Chargement…</p>;
-  const eligible = f.event.payoutEligibleAt ? new Date(f.event.payoutEligibleAt) : null;
   return (
     <section>
       <RevenueTables revenue={f.revenue} rates={f.commissions.rates} showVotes={showVotes} showTickets={showTickets} />
@@ -30,8 +29,8 @@ export default function PaymentsTab({ contestId, showVotes, showTickets }: { con
         {f.event.frozen && <p className="error small">Fonds gelés par VOTALLY : {f.event.frozenReason}</p>}
         {f.event.refundsDue > 0 && <p className="notice small">{f.event.refundsDue} paiement(s) à rembourser par VOTALLY : ils ne sont pas comptés dans le solde.</p>}
         <p className="muted small">
-          {eligible ? (eligible.getTime() <= Date.now() ? 'Ce solde est retirable (événement clos et délai de sécurité écoulé).' : `Ce solde deviendra retirable le ${dateTime(eligible.toISOString())}.`)
-            : 'Ce solde devient retirable après la clôture de l’événement et le délai de sécurité.'}
+          {f.event.frozen ? 'Ce solde ne peut pas être retiré tant que les fonds sont gelés.'
+            : 'Ce solde est retirable à tout moment, même pendant l’événement, dès que ton solde total atteint le minimum de retrait et que ton identité est vérifiée.'}
         </p>
         <Link href="/espace/finances" className="btn btn-outline sm">Voir mes finances et retraits</Link>
       </div>

@@ -38,10 +38,10 @@ export default function MesFinances() {
       <section className="organizer-stats" aria-label="Soldes">
         <article className="organizer-stat"><span className="organizer-stat-icon dark">Σ</span><div><small>Solde total</small><strong>{xaf(b.totalXaf)}</strong><span>Revenus nets − retraits versés</span></div></article>
         <article className="organizer-stat"><span className="organizer-stat-icon green">✓</span><div><small>Solde disponible</small><strong>{xaf(b.availableXaf)}</strong><span>Hors fonds gelés et retraits en cours</span></div></article>
-        <article className="organizer-stat"><span className="organizer-stat-icon red">↗</span><div><small>Solde retirable</small><strong>{xaf(b.withdrawableXaf)}</strong><span>Événements clos depuis {b.delayHours} h</span></div></article>
+        <article className="organizer-stat"><span className="organizer-stat-icon red">↗</span><div><small>Solde retirable</small><strong>{xaf(b.withdrawableXaf)}</strong><span>À tout moment, dès {xaf(b.minPayoutXaf)}</span></div></article>
         <article className="organizer-stat"><span className="organizer-stat-icon amber">₣</span><div><small>Commissions VOTALLY</small><strong>{xaf(s.commissions.totalXaf)}</strong><span>Votes {xaf(s.commissions.votesXaf)} · billets {xaf(s.commissions.ticketsXaf)}</span></div></article>
       </section>
-      <p className="muted small">En attente de clôture : {xaf(b.awaitingClosureXaf)} · gelé : {xaf(b.frozenXaf)} · retraits en cours : {xaf(b.inFlightXaf)}.</p>
+      <p className="muted small">Gelé : {xaf(b.frozenXaf)} · retraits en cours : {xaf(b.inFlightXaf)}.</p>
 
       <RevenueTables revenue={s.revenue} rates={s.commissions.rates} />
 

@@ -123,7 +123,7 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
             <div><dt>Net des votes</dt><dd>{xaf(dash.netXaf)}</dd></div>
             <div className="grand"><dt>Solde de l’événement (votes et billets)</dt><dd>{xaf(dash.balanceXaf)}</dd></div>
           </dl>
-          <p className="muted small">Les frais de transaction sont payés par les votants en plus du prix des votes. Les retraits (Mobile Money) sont possibles après la clôture de l’événement et un délai de sécurité de 72 h, une fois ton identité vérifiée.</p>
+          <p className="muted small">Les frais de transaction sont payés par les votants en plus du prix des votes. Les retraits (Mobile Money) sont possibles à tout moment dès 5 000 FCFA, une fois ton identité vérifiée.</p>
           <div className="actions"><button type="button" className="btn btn-outline sm" onClick={() => goTo('payments')}>Voir les paiements</button>
             <Link href="/espace/finances" className="btn btn-ghost sm">Mes finances et retraits</Link></div>
         </div>

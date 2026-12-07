@@ -144,7 +144,7 @@ accountRouter.get('/me/balance', ah(async (req, res) => {
                    FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id WHERE a.owner_user_id = $1 AND a.kind = 'liability'), 0) AS total_xaf,
        creator_withdrawable_xaf($1) AS withdrawable_xaf,
        COALESCE((SELECT sum(amount_xaf) FROM payouts WHERE user_id = $1 AND status IN ('requested','processing')), 0) AS in_flight_xaf,
-       COALESCE(setting_int('min_payout_xaf'), 5000) AS min_payout_xaf, COALESCE(setting_int('payout_delay_hours'), 72) AS delay_hours,
+       COALESCE(setting_int('min_payout_xaf'), 5000) AS min_payout_xaf, 0 AS delay_hours,
        (SELECT kyc_status FROM users WHERE id = $1) AS kyc_status`, [uid])).rows[0];
   res.json({ balance: toCamel({ ...r, locked_xaf: Math.max(0, r.total_xaf - r.withdrawable_xaf - r.in_flight_xaf) }) });
 }));

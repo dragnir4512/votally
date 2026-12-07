@@ -105,8 +105,8 @@ describe('Phase 6 — gestion financière', () => {
     expect(s.commissions).toMatchObject({ votesXaf: 200, ticketsXaf: 100, totalXaf: 300, rates: { voteBps: 800, ticketBps: 500 } });
     expect(s.balances.totalXaf).toBe(4200);
     expect(s.balances.availableXaf).toBe(4200);
-    expect(s.balances.withdrawableXaf).toBe(0);              // événement non clos
-    expect(s.balances.awaitingClosureXaf).toBe(4200);
+    expect(s.balances.withdrawableXaf).toBe(4200);           // retirable même événement en cours (migration 034)
+    expect(s.balances.awaitingClosureXaf).toBe(0);
     expect(s.payouts.mode).toBe('simulation');                // jamais présenté comme réel hors production
     expect(s.events.find((e: any) => e.id === ev.id)).toMatchObject({ voteNetXaf: 2300, ticketNetXaf: 1900, balanceXaf: 4200 });
 
@@ -116,6 +116,7 @@ describe('Phase 6 — gestion financière', () => {
     expect(frozen.totalXaf).toBe(4200);
     expect(frozen.frozenXaf).toBe(4200);
     expect(frozen.availableXaf).toBe(0);
+    expect(frozen.withdrawableXaf).toBe(0);                    // un gel bloque toujours le retrait
 
     // Historique : références et types distincts, filtrables.
     const votes = (await owner.agent.get('/finance/history?type=vote').expect(200)).body.items;

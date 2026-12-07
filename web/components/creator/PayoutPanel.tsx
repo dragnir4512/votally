@@ -36,12 +36,12 @@ export default function PayoutPanel({ payoutPhone }: { payoutPhone: string }) {
     <>
       <div className="stats">
         <div className="stat"><b>{xaf(bal.withdrawableXaf)}</b><span>retirable maintenant</span></div>
-        <div className="stat"><b>{xaf(bal.lockedXaf)}</b><span>en attente de clôture (+{bal.delayHours} h)</span></div>
+        <div className="stat"><b>{xaf(bal.lockedXaf)}</b><span>bloqué (fonds gelés)</span></div>
         <div className="stat"><b>{xaf(bal.inFlightXaf)}</b><span>retraits en cours</span></div>
       </div>
       <div className="panel">
         <h3>Retirer mon argent</h3>
-        <p className="muted small">Les fonds d&apos;un concours sont retirables {bal.delayHours} h après sa clôture. Minimum : {xaf(bal.minPayoutXaf)}. Envoi sur {payoutPhone}.</p>
+        <p className="muted small">Tu peux retirer à tout moment, même pendant l&apos;événement, dès que ton solde atteint {xaf(bal.minPayoutXaf)}. Envoi sur {payoutPhone}.</p>
         {done && <p className="notice" role="status">{done}</p>}
         {step === 'amount' ? (
           <>
