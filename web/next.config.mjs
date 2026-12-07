@@ -18,6 +18,11 @@ const nextConfig = {
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
       { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      // Caméra autorisée pour le site lui-même (scanner des billets) ; micro, localisation et paiement navigateur coupés.
+      { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()' },
+      // HTTPS imposé pendant un an une fois le site visité (production uniquement : en local le site est en http).
+      ...(process.env.NODE_ENV === 'production' && !/^http:\/\/localhost/.test(process.env.NEXT_PUBLIC_SITE_URL ?? '')
+        ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
     ] }];
   },
 };

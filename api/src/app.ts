@@ -4,7 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { config, isProd, isTest } from './config.js';
 import { errorHandler, ah, HttpError } from './http.js';
-import { q } from './db.js';
+import { q, rateLimitPool } from './db.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import { mockProvider } from './providers.js';
 import { handleProviderEvent } from './routes/webhooks.js';
@@ -59,7 +59,7 @@ const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHan
     const sourceIp = req.ip ?? req.socket.remoteAddress ?? 'unknown';
     const ipKey = createHmac('sha256', config.PHONE_HASH_PEPPER).update(sourceIp).digest('hex');
     const key = `${scope}:${ipKey}`;
-    q(
+    rateLimitPool.query(
       `INSERT INTO api_rate_limits (rate_key, total_hits, reset_at)
        VALUES ($1, 1, now() + ($2 * interval '1 millisecond'))
        ON CONFLICT (rate_key) DO UPDATE SET
@@ -134,17 +134,21 @@ export function createApp() {
   app.use('/contests/:id/candidates/:cid/image', limiter(30, 60_000, 'contest-media-image'));
   app.use('/contests/:id/banner', limiter(30, 60_000, 'contest-media-banner'));
   app.use('/contests/:contestId/tickets/check-in', limiter(120, 60_000, 'ticket-check-in'));
-  app.use('/contests', limiter(300, 60_000, 'contests-global'), contestsRouter);
-  app.use('/contests', limiter(120, 60_000, 'contest-ticketing-global'), creatorTicketingRouter);
-  app.use('/contests', limiter(300, 60_000, 'contest-voting-global'), votingRouter);
   app.use('/contests/:id/website/assets', limiter(30, 60_000, 'website-assets'));
   app.use('/contests/:id/media/photos', limiter(30, 60_000, 'website-media'));
-  app.use('/contests', limiter(300, 60_000, 'contest-website-global'), websiteRouter);
+  // Une seule limite globale pour l'espace organisateur : chaque routeur ci-dessous laisse passer les requêtes
+  // qui ne le concernent pas ; monter une limite devant chacun les cumulait (4 écritures en base par requête et
+  // plafond effectif de 120/min sur tout le tableau de bord à cause de la limite billetterie).
+  app.use('/contests', limiter(300, 60_000, 'contests-global'));
+  app.use('/contests', contestsRouter, creatorTicketingRouter, votingRouter, websiteRouter);
   app.use('/media', limiter(600, 60_000, 'media-global'), mediaRouter);
   app.use('/public/contests/:slug/ticket-quote', limiter(30, 60_000, 'public-ticket-quotes'));
   app.use('/public/contests/:slug/ticket-orders', limiter(20, 60_000, 'public-ticket-orders'));
   app.use('/public/ticket-orders', limiter(60, 60_000, 'public-ticket-order-status'));
-  app.use('/public', limiter(300, 60_000, 'public-ticketing-global'), ticketingRouter);
+  // Limite globale de la billetterie publique sur SES adresses seulement (et non sur tout /public).
+  app.use(['/public/ticket-orders', '/public/contests/:slug/ticket-types', '/public/contests/:slug/ticket-quote', '/public/contests/:slug/ticket-orders'],
+    limiter(300, 60_000, 'public-ticketing-global'));
+  app.use('/public', ticketingRouter);
   app.use('/me/kyc/documents', limiter(20, 60_000, 'kyc-documents'));
   app.use('/payouts/otp', limiter(3, 15 * 60_000, 'payouts-otp'));
   app.use('/payouts', limiter(20, 60_000, 'payouts'));
@@ -153,7 +157,9 @@ export function createApp() {
   app.use('/finance', limiter(120, 60_000, 'finance'), financeRouter);
   app.use('/me/contacts/challenge', limiter(3, 15 * 60_000, 'contact-challenge'));
   app.use('/me/contacts/verify', limiter(8, 15 * 60_000, 'contact-verify'));
-  app.use(limiter(300, 60_000, 'account-global'), accountRouter);          // /me/kyc, /me/balance, /payouts
+  // Limite du compte sur /me et /payouts uniquement : sans chemin, elle s'appliquait à toutes les requêtes suivantes.
+  app.use(['/me', '/payouts'], limiter(300, 60_000, 'account-global'));
+  app.use(accountRouter);                                                    // /me/kyc, /me/balance, /payouts
   app.use('/public/contests/:slug/otp', limiter(5, 60_000, 'public-otp'));
   app.use('/public/contests/:slug/votes', limiter(20, 60_000, 'public-votes'));
   app.use('/public/contests/:slug/orders', limiter(20, 60_000, 'public-orders'));

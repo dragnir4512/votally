@@ -17,6 +17,21 @@ export const pool = new pg.Pool({
 });
 export type Db = pg.PoolClient;
 
+/**
+ * Petit pool séparé pour les compteurs de limitation de débit : écriture sans attendre le vidage disque
+ * (synchronous_commit=off — perdre quelques incréments en cas de panne est sans conséquence) et, surtout,
+ * un afflux de requêtes limitées ne peut plus occuper les connexions des paiements et des votes.
+ */
+export const rateLimitPool = new pg.Pool({
+  connectionString: config.DATABASE_URL,
+  max: 4,
+  connectionTimeoutMillis: config.DB_CONNECTION_TIMEOUT_MS,
+  idleTimeoutMillis: config.DB_IDLE_TIMEOUT_MS,
+  statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,
+  options: '-c synchronous_commit=off',
+  application_name: 'votally-api-ratelimit',
+});
+
 export const q = <T extends pg.QueryResultRow = any>(text: string, params?: unknown[]) => pool.query<T>(text, params as any[]);
 
 /** Transaction avec acteur d'audit (lu par les triggers via votally.actor_id). */

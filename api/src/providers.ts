@@ -126,7 +126,9 @@ const providers: Record<string, PaymentProvider> = {
  */
 export const LEGACY_PAYMENT_PROVIDERS = new Set(['notchpay']);
 
-export const getPaymentProvider = (name: string) => providers[name];
+/** En production le simulateur n'existe pas : ni paiement, ni webhook `/webhooks/payments/mock`, ni vérification. */
+export const getPaymentProvider = (name: string): PaymentProvider | undefined =>
+  (name === 'mock' && isProd ? undefined : Object.hasOwn(providers, name) ? providers[name] : undefined);
 
 /** Fournisseur utilisé pour les paiements des votes. */
 export const defaultPaymentProvider = () => providers[config.PAYMENT_PROVIDER]!;

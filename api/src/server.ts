@@ -1,14 +1,15 @@
 import { createApp } from './app.js';
 import { flushMonitoring, initMonitoring, reportError } from './monitoring.js';
 import { config } from './config.js';
-import { pool, q } from './db.js';
+import { pool, q, rateLimitPool } from './db.js';
 import { promoteBootstrapAdmin } from './bootstrap-admin.js';
 import { settlePayouts } from './payouts.js';
 import { reconcilePendingPayments } from './payments/reconcile.js';
 
 initMonitoring();
 const app = createApp();
-const server = app.listen(config.PORT, () => console.log(`API VOTALLY sur http://localhost:${config.PORT} (${config.NODE_ENV})`));
+// File d'attente des connexions plus large que la valeur par défaut (511) : absorbe les pics d'affluence.
+const server = app.listen({ port: config.PORT, backlog: 4096 }, () => console.log(`API VOTALLY sur http://localhost:${config.PORT} (${config.NODE_ENV})`));
 
 // Tâche de fond : expire les commandes en attente dépassées (toutes les minutes)
 const timer = setInterval(() => { q('SELECT expire_pending_orders()').catch((e) => { console.error('[expire]', e.message); reportError(e, { task: 'expire_orders' }); }); }, 60_000);
@@ -35,6 +36,6 @@ if (config.BOOTSTRAP_ADMIN_EMAIL) {
     .catch((e) => { console.error('[admin]', e.message); reportError(e, { task: 'bootstrap_admin' }); });
 }
 
-const shutdown = () => { clearInterval(timer); clearInterval(reconcileTimer); clearInterval(payoutTimer); clearInterval(rateLimitCleanupTimer); server.close(() => flushMonitoring().then(() => pool.end()).then(() => process.exit(0))); };
+const shutdown = () => { clearInterval(timer); clearInterval(reconcileTimer); clearInterval(payoutTimer); clearInterval(rateLimitCleanupTimer); server.close(() => flushMonitoring().then(() => Promise.all([pool.end(), rateLimitPool.end()])).then(() => process.exit(0))); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

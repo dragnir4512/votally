@@ -131,6 +131,9 @@ function readToken(req: Request): string | undefined {
   return req.cookies?.[ACCESS_COOKIE] ?? req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
 }
 export function requireAuth(req: Request, _res: Response, next: NextFunction) {
+  // Session déjà vérifiée pour CETTE requête par un routeur précédent (les routeurs /contests s'enchaînent) :
+  // inutile de relire la base. req.user n'est posé qu'ici, après vérification complète.
+  if (req.user?.sessionId) return next();
   const token = readToken(req);
   if (!token) return next(new HttpError(401, 'Connexion requise', 'unauthenticated'));
   let payload: jwt.JwtPayload;
