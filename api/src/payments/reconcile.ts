@@ -22,7 +22,7 @@ export async function reconcilePendingPayments(o: { olderThanSeconds?: number; m
       WHERE provider = $1 AND status = 'pending' AND provider_reference IS NOT NULL
         AND initiated_at < now() - make_interval(secs => $2) AND initiated_at > now() - make_interval(hours => $3)
      LIMIT $4`,
-    [provider.name, o.olderThanSeconds ?? 120, o.maxAgeHours ?? 48, o.limit ?? 100],
+    [provider.name, o.olderThanSeconds ?? 45, o.maxAgeHours ?? 48, o.limit ?? 100],
   )).rows as Array<{ type: string; provider_reference: string }>;
 
   const results: Array<{ type: string; providerReference: string; outcome?: string; error?: string }> = [];

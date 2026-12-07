@@ -26,8 +26,40 @@ export default function RetourPaiementClient() {
   const [payment, setPayment] = useState<PaymentState | null>(null);
   const [error, setError] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [providerSlow, setProviderSlow] = useState(false);
   const busy = useRef(false);
   const lastProviderCheck = useRef(0);
+
+  // Le type de commande se lit dans la référence (VT- vote, TK- billet) : pas d'essai « à l'aveugle » d'une route
+  // puis de l'autre, qui transformait une simple lenteur du prestataire en erreur affichée.
+  const kind: 'vote' | 'ticket' = reference?.toUpperCase().startsWith('TK-') ? 'ticket' : 'vote';
+  const base = kind === 'ticket' ? '/public/ticket-orders/' : '/public/orders/';
+
+  /** Statut enregistré chez VOTALLY (lecture en base, rapide). */
+  const readStatus = async (): Promise<PaymentState> => {
+    const ref = encodeURIComponent(reference ?? '');
+    if (kind === 'ticket') {
+      const r = await api<{ order: Order; tickets: Ticket[] }>(`${base}${ref}`);
+      return { kind, order: r.order, tickets: r.tickets ?? [] };
+    }
+    const r = await api<{ order: Order }>(`${base}${ref}`);
+    return { kind, order: r.order, tickets: [] };
+  };
+  /** Vérification auprès du prestataire : peut être lente ; un échec n'est pas une erreur du paiement. */
+  const askProvider = async (): Promise<string | undefined> => {
+    try {
+      const r = await api<{ verification?: { outcome?: string } }>(`${base}${encodeURIComponent(reference ?? '')}/verify`, { method: 'POST' });
+      setProviderSlow(false);
+      return r.verification?.outcome;
+    } catch {
+      setProviderSlow(true);
+      return undefined;
+    }
+  };
+  /** Billet : un refus du prestataire n'apparaît pas toujours tout de suite dans le statut de la commande. */
+  const withOutcome = (st: PaymentState, outcome?: string): PaymentState =>
+    st.kind === 'ticket' && st.order.status === 'pending' && (outcome === 'failed' || outcome === 'expired')
+      ? { ...st, order: { ...st.order, status: 'failed' } } : st;
 
   useEffect(() => {
     if (!reference) return;
@@ -38,30 +70,13 @@ export default function RetourPaiementClient() {
       if (busy.current) return;
       busy.current = true;
       try {
-        const ref = encodeURIComponent(reference);
-        // Le webhook peut arriver en retard ou être indisponible : tant que la commande est
-        // pending, on demande aussi une vérification serveur auprès du prestataire (toutes les 15 s).
-        const shouldVerify = () => Date.now() - lastProviderCheck.current >= 15_000;
-        let next: PaymentState;
-        try {
-          let result = await api<{ order: Order }>(`/public/orders/${ref}`);
-          if (result.order.status === 'pending' && shouldVerify()) {
-            lastProviderCheck.current = Date.now();
-            try {
-              result = await api<{ order: Order }>(`/public/orders/${ref}/verify`, { method: 'POST' });
-            } catch {
-              // Une panne temporaire du prestataire ne doit pas faire disparaître le suivi.
-            }
-          }
-          next = { kind: 'vote', order: result.order, tickets: [] };
-        } catch {
-          const result = await api<{ order: Order; tickets: Ticket[] }>(`/public/ticket-orders/${ref}`);
-          if (result.order.status === 'pending' && shouldVerify()) {
-            lastProviderCheck.current = Date.now();
-            // Le statut et les billets à jour seront relus au prochain passage.
-            await api(`/public/ticket-orders/${ref}/verify`, { method: 'POST' }).catch(() => undefined);
-          }
-          next = { kind: 'ticket', order: result.order, tickets: result.tickets ?? [] };
+        let next = await readStatus();
+        // Tant que la commande est en attente, on demande aussi au prestataire (au plus toutes les 15 s).
+        // En parallèle, le serveur revérifie seul les paiements en attente chaque minute.
+        if (next.order.status === 'pending' && Date.now() - lastProviderCheck.current >= 15_000) {
+          lastProviderCheck.current = Date.now();
+          const outcome = await askProvider();          // d'abord le prestataire, puis le statut mis à jour
+          next = withOutcome(await readStatus(), outcome);
         }
         if (active) {
           setPayment(next);
@@ -84,6 +99,7 @@ export default function RetourPaiementClient() {
       active = false;
       clearInterval(timer);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reference]);
 
   const verifyWithProvider = async () => {
@@ -91,30 +107,11 @@ export default function RetourPaiementClient() {
     setChecking(true);
     setError(false);
     try {
-      try {
-        const result = await api<{ order: Order }>(
-          `/public/orders/${encodeURIComponent(reference)}/verify`,
-          { method: 'POST' },
-        );
-        setPayment({ kind: 'vote', order: result.order, tickets: [] });
-      } catch {
-        const result = await api<{ verification: { outcome?: string }; order: Order }>(
-          `/public/ticket-orders/${encodeURIComponent(reference)}/verify`,
-          { method: 'POST' },
-        );
-        if (result.verification.outcome === 'needs_refund') {
-          setPayment({ kind: 'ticket', order: { ...result.order, status: 'needs_refund', needsRefund: true }, tickets: [] });
-        } else if (result.verification.outcome === 'failed' || result.verification.outcome === 'expired') {
-          setPayment({ kind: 'ticket', order: { ...result.order, status: 'failed' }, tickets: [] });
-        } else {
-          const refreshed = await api<{ order: Order; tickets: Ticket[] }>(
-            `/public/ticket-orders/${encodeURIComponent(reference)}`,
-          );
-          setPayment({ kind: 'ticket', order: refreshed.order, tickets: refreshed.tickets ?? [] });
-        }
-      }
+      lastProviderCheck.current = Date.now();
+      const outcome = await askProvider();
+      setPayment(withOutcome(await readStatus(), outcome));
     } catch (e) {
-      console.error('[VOTALLY] Vérification du paiement échouée :', e);
+      console.error('[VOTALLY] Lecture du statut impossible :', e);
       setError(true);
     } finally {
       setChecking(false);
@@ -182,7 +179,13 @@ export default function RetourPaiementClient() {
         )}
 
         {!order && !error && <p style={{ color: '#888', marginTop: 20 }}>Connexion au serveur...</p>}
-        {error && <p style={{ color: '#b45309', marginTop: 16 }}>La vérification rencontre un problème. Réessaie.</p>}
+        {error && <p style={{ color: '#b45309', marginTop: 16 }}>Connexion au serveur VOTALLY impossible pour le moment. La page réessaie automatiquement.</p>}
+        {!error && providerSlow && !confirmed && !failed && (
+          <p style={{ color: '#8a5a00', marginTop: 16, lineHeight: 1.5 }}>
+            Le prestataire de paiement répond lentement. Ce n’est pas un échec : la vérification continue automatiquement,
+            et tes {isTicket ? 'billets seront émis' : 'votes seront comptés'} dès la confirmation, même si tu fermes cette page.
+          </p>
+        )}
 
         {!confirmed && !failed && (
           <button onClick={verifyWithProvider} disabled={checking || !reference} style={{ marginTop: 22, padding: '12px 20px', borderRadius: 8, border: '1px solid #ddd', background: checking ? '#eee' : '#fff', cursor: checking ? 'not-allowed' : 'pointer', opacity: checking ? 0.7 : 1 }}>

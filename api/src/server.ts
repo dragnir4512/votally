@@ -14,9 +14,11 @@ const server = app.listen({ port: config.PORT, backlog: 4096 }, () => console.lo
 // Tâche de fond : expire les commandes en attente dépassées (toutes les minutes)
 const timer = setInterval(() => { q('SELECT expire_pending_orders()').catch((e) => { console.error('[expire]', e.message); reportError(e, { task: 'expire_orders' }); }); }, 60_000);
 
-// Rapprochement : paiements Mercy Pay encore en attente revérifiés auprès de l'agrégateur (webhook perdu).
+// Rapprochement : paiements Mercy Pay encore en attente revérifiés auprès de l'agrégateur (webhook perdu ou
+// connexion lente) chaque minute ; un passage ne démarre pas tant que le précédent n'est pas terminé.
+let reconciling = false;
 const reconcileTimer = config.PAYMENT_PROVIDER === 'mercypay'
-  ? setInterval(() => { reconcilePendingPayments().catch((e) => { console.error('[rapprochement]', e.message); reportError(e, { task: 'reconcile_payments' }); }); }, 3 * 60_000)
+  ? setInterval(() => { if (reconciling) return; reconciling = true; reconcilePendingPayments().catch((e) => { console.error('[rapprochement]', e.message); reportError(e, { task: 'reconcile_payments' }); }).finally(() => { reconciling = false; }); }, 60_000)
   : undefined;
 
 const payoutTimer = setInterval(() => { settlePayouts().catch((e) => { console.error('[retraits]', e.message); reportError(e, { task: 'settle_payouts' }); }); }, 60_000);
