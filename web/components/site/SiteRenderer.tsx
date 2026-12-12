@@ -93,16 +93,25 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   const logo = mediaUrl(logoKey);
   const banner = mediaUrl(site.identity.bannerKey ?? contest.bannerKey);
   const siteName = site.identity.siteName || contest.name;
-  const closed = contest.status === 'closed' || (contest.endsAt ? Date.parse(contest.endsAt) <= Date.now() : false);
-  const upcoming = contest.startsAt ? Date.parse(contest.startsAt) > Date.now() : false;
+  // Billetterie seule : l'état et le compte à rebours suivent la date de l'événement et la vente des billets.
+  const ticketingOnly = contest.eventMode === 'ticketing_only';
+  const info = data.eventInfo ?? null;
+  const eventStart = ticketingOnly && info?.date && /^\d{4}-\d{2}-\d{2}$/.test(info.date) ? `${info.date}T${info.startTime ?? '00:00'}:00+01:00` : null;
+  const eventOver = eventStart ? Date.parse(`${info!.date}T23:59:59+01:00`) < Date.now() : false;
+  const closed = ticketingOnly ? contest.status === 'closed' || eventOver
+    : contest.status === 'closed' || (contest.endsAt ? Date.parse(contest.endsAt) <= Date.now() : false);
+  const upcoming = ticketingOnly ? false : contest.startsAt ? Date.parse(contest.startsAt) > Date.now() : false;
   const live = !closed && !upcoming && contest.status === 'active';
-  const statusText = closed ? 'Votes clôturés' : contest.status === 'paused' ? 'Votes en pause' : upcoming && contest.startsAt ? `Ouverture le ${fmtDate(contest.startsAt)}` : 'Les votes sont ouverts';
+  const statusText = ticketingOnly
+    ? (closed ? 'Événement terminé' : contest.status === 'paused' || data.ticketingEnabled === false ? 'Ventes en pause' : 'Billets en vente')
+    : closed ? 'Votes clôturés' : contest.status === 'paused' ? 'Votes en pause' : upcoming && contest.startsAt ? `Ouverture le ${fmtDate(contest.startsAt)}` : 'Les votes sont ouverts';
+  const ticketFrom = data.ticketTypes.length ? Math.min(...data.ticketTypes.map((t) => t.priceXaf)) : null;
   const kindWord = (() => { const kinds = new Set(candidates.map((c) => c.kind ?? 'candidate')); return kinds.size === 1 ? KIND_PLURAL[[...kinds][0]!] ?? 'participants' : (data.eventType?.participantLabelPlural?.toLowerCase() ?? 'participants'); })();
-  const priceText = contest.voteType === 'free' ? 'Vote gratuit' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote`;
+  const priceText = ticketingOnly ? (ticketFrom ? `billets dès ${formatXaf(ticketFrom, 'fr')}` : 'billetterie') : contest.voteType === 'free' ? 'Vote gratuit' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote`;
   const resultsPublic = contest.resultsDisplay !== 'hidden';
   // Un lien « Billets » n'est proposé que si le site a réellement une section Billets où acheter (sinon : bouton sans effet).
   const canBuyTickets = data.ticketTypes.length > 0 && site.sections.some((s) => s.kind === 'tickets');
-  const ctaTarget = site.nav.ctaTarget ?? (canBuyTickets && !site.sections.some((s) => s.kind === 'participants') ? 'tickets' : 'vote');
+  const ctaTarget = site.nav.ctaTarget ?? (canBuyTickets && (ticketingOnly || !site.sections.some((s) => s.kind === 'participants')) ? 'tickets' : ticketingOnly ? 'none' : 'vote');
   const ctaLabel = site.nav.ctaLabel || (ctaTarget === 'tickets' ? 'Billets' : ctaTarget === 'ranking' ? 'Classement' : closed ? 'Résultats' : 'Voter');
 
   // Sections affichées selon la page (les anciennes adresses /candidats, /classement, /reglement, /a-propos restent valides)
@@ -177,7 +186,8 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     );
   };
 
-  const countdownTarget = upcoming ? contest.startsAt : !closed ? contest.endsAt : null;
+  const countdownTarget = ticketingOnly ? (eventStart && Date.parse(eventStart) > Date.now() ? eventStart : null) : upcoming ? contest.startsAt : !closed ? contest.endsAt : null;
+  const countdownLabel = ticketingOnly ? 'L’événement commence dans' : upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans';
 
   const renderHero = (s: Section): ReactNode => {
     const c = s.content; const show = c.show ?? {};
@@ -188,18 +198,27 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     const fit = { '--fit': Math.min(1, 7 / longest, title.length > 24 ? 24 / title.length + .15 : 1).toFixed(3) } as CSSProperties;
     const sub = c.subtitle ?? sc.tagline ?? contest.description;
     const overlay = (c.overlay ?? 50) / 100;
-    const primary = <a className="vs-btn vs-btn-main lg" href={href(c.ctaHref, closed ? 'ranking' : 'vote')}>{c.ctaLabel || (closed ? 'Voir les résultats' : upcoming ? `Découvrir les ${kindWord}` : 'Voter maintenant')}</a>;
-    const secondary = show.secondary !== false && <a className="vs-btn vs-btn-ghost lg" href={href(c.secondaryHref, canBuyTickets ? 'tickets' : 'ranking')}>{c.secondaryLabel || (canBuyTickets ? 'Acheter un billet' : 'Le classement')}</a>;
+    const primary = ticketingOnly
+      ? <a className="vs-btn vs-btn-main lg" href={href(c.ctaHref, canBuyTickets && !closed ? 'tickets' : 'about')}>{c.ctaLabel || (canBuyTickets && !closed ? 'Réserver mes billets' : 'Infos pratiques')}</a>
+      : <a className="vs-btn vs-btn-main lg" href={href(c.ctaHref, closed ? 'ranking' : 'vote')}>{c.ctaLabel || (closed ? 'Voir les résultats' : upcoming ? `Découvrir les ${kindWord}` : 'Voter maintenant')}</a>;
+    const secondary = show.secondary !== false && (ticketingOnly
+      ? <a className="vs-btn vs-btn-ghost lg" href={href(c.secondaryHref, 'about')}>{c.secondaryLabel || 'L’événement'}</a>
+      : <a className="vs-btn vs-btn-ghost lg" href={href(c.secondaryHref, canBuyTickets ? 'tickets' : 'ranking')}>{c.secondaryLabel || (canBuyTickets ? 'Acheter un billet' : 'Le classement')}</a>);
     const status = <p className="vs-status"><span className={`vs-dot${live ? ' is-live' : ''}`} aria-hidden />{c.eyebrow || statusText}</p>;
     const cd = countdownTarget && show.countdown !== false
-      ? <div className="vs-hero-count"><small>{upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans'}</small><Countdown target={countdownTarget} label={upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans'} compact /></div> : null;
-    const stats = show.stats !== false && (
+      ? <div className="vs-hero-count"><small>{countdownLabel}</small><Countdown target={countdownTarget} label={countdownLabel} compact /></div> : null;
+    const stats = show.stats !== false && (ticketingOnly ? (
+      <dl className="vs-hero-stats">
+        {info?.date && <div><dt>Date</dt><dd>{new Date(`${info.date}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' })}</dd></div>}
+        {info?.startTime && <div><dt>Début</dt><dd>{info.startTime.replace(':', 'h')}</dd></div>}
+        {ticketFrom !== null && <div><dt>Billets dès</dt><dd>{formatXaf(ticketFrom, 'fr')}</dd></div>}
+      </dl>
+    ) :
       <dl className="vs-hero-stats">
         <div><dt>{kindWord}</dt><dd>{String(candidates.length).padStart(2, '0')}</dd></div>
         <div><dt>Vote</dt><dd>{contest.voteType === 'free' ? 'Gratuit' : formatXaf(contest.votePriceXaf, 'fr')}</dd></div>
         {(contest.endsAt || contest.startsAt) && <div><dt>{upcoming ? 'Ouverture' : 'Clôture'}</dt><dd>{fmtDate((upcoming ? contest.startsAt : contest.endsAt) ?? contest.startsAt!)}</dd></div>}
-      </dl>
-    );
+      </dl>);
     const copy = (extra?: ReactNode) => (
       <div className="vs-hero-copy">
         {status}
@@ -293,7 +312,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
       case 'countdown': {
         const target = c.targetDate || countdownTarget;
         if (!target) return preview ? wrap(<p className="vs-empty">Ajoutez des dates à l’événement pour afficher le compte à rebours.</p>) : null;
-        const label = c.title || (upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans');
+        const label = c.title || countdownLabel;
         return wrap(<div className="vs-countdown-box"><p className="vs-eyebrow"><Icon name="clock" />{label}</p><Countdown target={target} label={label} /><p className="vs-sub">{fmtDateTime(target)}</p></div>);
       }
       case 'about': {
@@ -408,17 +427,18 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
       }
       case 'stats': {
         const items = c.items?.length ? c.items : [
-          { value: String(candidates.length), label: kindWord },
-          categories.length ? { value: String(categories.length), label: 'catégories' } : null,
-          { value: contest.voteType === 'free' ? 'Gratuit' : formatXaf(contest.votePriceXaf, 'fr'), label: 'le vote' },
+          ticketingOnly ? null : { value: String(candidates.length), label: kindWord },
+          !ticketingOnly && categories.length ? { value: String(categories.length), label: 'catégories' } : null,
+          ticketingOnly ? (ticketFrom !== null ? { value: formatXaf(ticketFrom, 'fr'), label: 'billets dès' } : null)
+            : { value: contest.voteType === 'free' ? 'Gratuit' : formatXaf(contest.votePriceXaf, 'fr'), label: 'le vote' },
           data.ticketTypes.length ? { value: String(data.ticketTypes.length), label: 'types de billets' } : null,
         ].filter(Boolean) as { value: string; label: string }[];
         return wrap(<>{(c.title || c.eyebrow) && heading(s, { title: c.title ?? '' })}<dl className="vs-stats">{items.map((it, i) => <div key={i}><dd>{it.value}</dd><dt>{it.label}</dt></div>)}</dl></>);
       }
       case 'cta':
         return wrap(<div className="vs-cta">
-          <div>{heading(s, { eyebrow: 'Faites passer le mot', title: c.title || 'Votre soutien peut tout changer', subtitle: c.subtitle ?? 'Partagez l’événement avec votre communauté.' })}</div>
-          <div className="vs-cta-actions">{c.ctaLabel ? <a className="vs-btn vs-btn-main" href={href(c.ctaHref, 'vote')}>{c.ctaLabel}</a> : <ShareBlock text={`${contest.name} — ${priceText}`} />}</div>
+          <div>{heading(s, { eyebrow: 'Faites passer le mot', title: c.title || (ticketingOnly ? 'Venez accompagnés' : 'Votre soutien peut tout changer'), subtitle: c.subtitle ?? 'Partagez l’événement avec votre communauté.' })}</div>
+          <div className="vs-cta-actions">{c.ctaLabel ? <a className="vs-btn vs-btn-main" href={href(c.ctaHref, ticketingOnly ? 'tickets' : 'vote')}>{c.ctaLabel}</a> : <ShareBlock text={`${contest.name} — ${priceText}`} />}</div>
         </div>, 'vs-band');
       case 'custom': {
         const img = mediaUrl(c.imageKey ?? null);

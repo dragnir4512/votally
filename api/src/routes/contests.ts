@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { randomToken, requireAuth, sha256 } from '../security.js';
 import { processImage } from '../images.js';
 import { bodyBuffer, checkQuota, rawFile, storeFile } from './media.js';
+import { ticketSettingsSchema } from '../ticketing/look.js';
 
 export const contestsRouter = Router();
 contestsRouter.use(requireAuth);
@@ -66,6 +67,10 @@ const contestShape = {
 // Création : les valeurs par défaut s'appliquent ici seulement.
 const contestFields = z.object({
   ...contestShape,
+  /** Format choisi à la création, jamais modifié ensuite : avec vote (historique) ou billetterie seule. */
+  eventMode: z.enum(['voting', 'ticketing_only']).default('voting'),
+  /** Billetterie seule : date, heures et lieu de l'événement (enregistrés dans les réglages des billets, 033). */
+  eventInfo: ticketSettingsSchema.shape.event.optional(),
   eventType: contestShape.eventType.default('contest'),
   voteType: contestShape.voteType.default('free'),
   votePriceXaf: contestShape.votePriceXaf.default(0),
@@ -86,6 +91,13 @@ const contestFields = z.object({
   if (b.startsAt && b.endsAt && b.endsAt <= b.startsAt) {
     ctx.addIssue({ code: 'custom', path: ['endsAt'], message: 'La date de fin doit être postérieure à la date de début.' });
   }
+  if (b.eventMode === 'ticketing_only') {
+    if (b.voteType !== 'free' || b.votePriceXaf !== 0) {
+      ctx.addIssue({ code: 'custom', path: ['voteType'], message: 'Un événement en billetterie seule n’a pas de vote.' });
+    }
+    return;
+  }
+  if (Object.values(b.eventInfo ?? {}).some((v) => v != null)) ctx.addIssue({ code: 'custom', path: ['eventInfo'], message: 'Les informations de billetterie se règlent dans la rubrique « Billetterie ».' });
   if (b.voteType !== 'free' && b.votePriceXaf < 100) {
     ctx.addIssue({ code: 'custom', path: ['votePriceXaf'], message: 'Le prix minimum d’un vote payant est de 100 FCFA.' });
   }
@@ -118,6 +130,8 @@ const publicContest = (r: any) => { const { access_password_hash, ...rest } = r;
 // ---------- Concours ----------
 contestsRouter.post('/', ah(async (req, res) => {
   const b = contestFields.parse(req.body);
+  // Billetterie seule sans type précisé : « Spectacle, concert ou soirée » plutôt que « Concours ».
+  if (b.eventMode === 'ticketing_only' && req.body?.eventType === undefined) b.eventType = 'show';
   const pwHash = b.accessPassword ? await bcrypt.hash(b.accessPassword, config.BCRYPT_COST) : null;
   const wantedSlug = b.slug ? b.slug.toLowerCase() : null;
 
@@ -127,11 +141,13 @@ contestsRouter.post('/', ah(async (req, res) => {
       const contest = await withTx(req.user!.id, async (c) => (await c.query(
         `INSERT INTO contests (owner_id, name, slug, description, rules, organizer_name, category, vote_type, vote_price_xaf,
            starts_at, ends_at, visibility, access_password_hash, results_display, max_choices_per_vote,
-           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content, event_type, category_code, listed_in_discovery)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
+           free_votes_per_period, free_vote_period_hours, default_locale, theme, site_content, event_type, category_code, listed_in_discovery,
+           event_mode, ticket_settings)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING *`,
         [req.user!.id, b.name, slug, b.description ?? null, b.rules ?? null, b.organizerName ?? null, b.category ?? null, b.voteType,
          b.votePriceXaf, b.startsAt ?? null, b.endsAt ?? null, b.visibility, pwHash, b.resultsDisplay, b.maxChoicesPerVote,
-         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent), b.eventType, b.categoryCode ?? null, b.listedInDiscovery])).rows[0]);
+         b.freeVotesPerPeriod, b.freeVotePeriodHours, b.defaultLocale, JSON.stringify(b.theme), JSON.stringify(b.siteContent), b.eventType, b.categoryCode ?? null, b.listedInDiscovery,
+         b.eventMode, JSON.stringify(b.eventInfo ? ticketSettingsSchema.parse({ event: b.eventInfo }) : {})])).rows[0]);
       return res.status(201).json({ contest: publicContest(contest), url: `https://${contest.slug}.votally.com` });
     } catch (e: any) {
       const taken = e.code === '23505' && e.constraint?.includes('slug');
@@ -180,7 +196,9 @@ contestsRouter.get('/:id', ah(async (req, res) => {
   const c = (await q(
     `SELECT c.*, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary, et.default_modules AS event_type_default_modules,
             et.allowed_modules AS event_type_allowed_modules, pc.label AS category_label, w.published_version IS NOT NULL AS site_published,
-            w.published_at AS site_published_at, w.draft_version AS site_draft_version
+            w.published_at AS site_published_at, w.draft_version AS site_draft_version,
+            (SELECT count(*)::int FROM ticket_types t WHERE t.contest_id = c.id AND t.is_active) AS active_ticket_types,
+            c.ticket_settings -> 'event' AS event_info
        FROM contests c JOIN event_types et ON et.code = c.event_type LEFT JOIN platform_categories pc ON pc.code = c.category_code
        LEFT JOIN event_websites w ON w.contest_id = c.id WHERE c.id = $1`, [id])).rows[0];
   res.json({ contest: publicContest(c), myRole: role });
@@ -191,9 +209,13 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
   const role = await needRole(req, id, ['owner', 'manager']);
   const b = contestPatch.parse(req.body) as Record<string, any>;
   const current = (await q(`SELECT slug, visibility, access_password_hash, starts_at, ends_at, vote_type, event_type,
-      vote_price_xaf, max_choices_per_vote, free_votes_per_period, free_vote_period_hours, results_display, listed_in_discovery
+      vote_price_xaf, max_choices_per_vote, free_votes_per_period, free_vote_period_hours, results_display, listed_in_discovery, event_mode
     FROM contests WHERE id = $1`, [id])).rows[0];
   if (!current) throw new HttpError(404, 'Concours introuvable', 'not_found');
+  if (current.event_mode === 'ticketing_only' && ['voteType', 'votePriceXaf', 'maxChoicesPerVote', 'freeVotesPerPeriod', 'freeVotePeriodHours', 'resultsDisplay']
+    .some((k) => b[k] !== undefined)) {
+    throw new HttpError(422, 'Événement en billetterie seule : il n’a pas de réglages de vote.', 'ticketing_only');
+  }
   if (role !== 'owner') {
     const sameDate = (a: unknown, b: unknown) => a == null && b == null ||
       a != null && b != null && new Date(a as any).getTime() === new Date(b as any).getTime();

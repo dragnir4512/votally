@@ -133,3 +133,9 @@
 .create-stepper > div.done > span { border-color: var(--vt-black) !important; }
 @media (max-width: 640px) { .create-stepper { grid-template-columns: 1fr 12px 1fr 12px 1fr !important; } .create-stepper small { display: none !important; } }
 .create-flow-actions .btn-primary:disabled { opacity: 1; background: var(--vt-bg-sunken); color: var(--vt-subtle); }
+.format-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-bottom: 1.4rem; }
+.create-flow-subheading { margin-top: .6rem; padding-top: 1.4rem; border-top: 1px solid var(--vt-line); }
+.offers-quick { display: grid; gap: 1rem; }
+.offers-quick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.offers-quick-list li { display: flex; justify-content: space-between; gap: 1rem; padding: .8rem 1rem; border: 1px solid var(--vt-line); border-radius: var(--vt-radius); background: #fff; }
+.offers-quick-list small { color: var(--vt-muted); }

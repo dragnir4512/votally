@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ContestView, { type PublicSection } from '../ContestView';
+import TicketingView from '../TicketingView';
 import PrivateNotice from '../PrivateNotice';
 import SiteRenderer, { type SitePage } from './SiteRenderer';
 import { linkBase, loadContest, loadSite, siteOrigin } from '../../lib/server-api';
@@ -19,7 +20,8 @@ export async function siteMetadata(slug: string, section: PublicSection = 'home'
   const sc = (contest.siteContent ?? {}) as Record<string, string | undefined>;
   const name = site?.seo.title || site?.identity.siteName || contest.name;
   const title = section === 'home' ? name : `${PAGE_TITLE[section]} — ${name}`;
-  const description = (site?.seo.description || sc.tagline || contest.description || `${contest.name} : votez en ligne sur VOTALLY.`).slice(0, 170);
+  const fallback = contest.eventMode === 'ticketing_only' ? `${contest.name} : billets en vente sur VOTALLY.` : `${contest.name} : votez en ligne sur VOTALLY.`;
+  const description = (site?.seo.description || sc.tagline || contest.description || fallback).slice(0, 170);
   const origin = await siteOrigin();
   const base = await linkBase(slug);
   const imageKey = site?.seo.imageKey ?? site?.identity.bannerKey ?? contest.bannerKey;
@@ -38,16 +40,21 @@ export default async function PublicSite({ slug, section = 'home' }: { slug: str
   const r = await loadContest(slug);
   if (r.kind === 'notfound') notFound();
   if (r.kind === 'private') return <PrivateNotice />;
+  const ticketingOnly = r.data.contest.eventMode === 'ticketing_only';
+  // Billetterie seule : ni participants ni classement (aucune page morte).
+  if (ticketingOnly && (section === 'candidates' || section === 'ranking')) notFound();
   const base = await linkBase(slug);
   const extra = await loadSite(slug);
-  if (!extra.site) return <ContestView {...r.data} base={base} section={section} />;
+  if (!extra.site) return ticketingOnly ? <TicketingView {...r.data} base={base} section={section} /> : <ContestView {...r.data} base={base} section={section} />;
   const { contest } = r.data;
+  const info = r.data.eventInfo;
+  const day = ticketingOnly && info?.date ? `${info.date}${info.startTime ? `T${info.startTime}:00` : ''}` : null;
   const origin = await siteOrigin();
   const sc = (contest.siteContent ?? {}) as Record<string, string | undefined>;
   // Données structurées (schema.org/Event) pour les moteurs de recherche
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'Event', name: contest.name, description: contest.description ?? sc.tagline ?? undefined,
-    startDate: contest.startsAt ?? undefined, endDate: contest.endsAt ?? undefined, url: `${origin}${base || '/'}`,
+    startDate: day ?? contest.startsAt ?? undefined, endDate: ticketingOnly ? undefined : contest.endsAt ?? undefined, url: `${origin}${base || '/'}`,
     eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: sc.location ? 'https://schema.org/MixedEventAttendanceMode' : 'https://schema.org/OnlineEventAttendanceMode',
     location: sc.location ? { '@type': 'Place', name: sc.location, address: sc.location } : { '@type': 'VirtualLocation', url: `${origin}${base || '/'}` },
     organizer: contest.organizerName ? { '@type': 'Organization', name: contest.organizerName } : undefined,

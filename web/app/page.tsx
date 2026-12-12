@@ -114,7 +114,8 @@ export default async function Home() {
               <article className="vh-feature vh-reveal">
                 <div className="vh-feature-art vh-art-ticket" aria-hidden="true"><div><b>Soirée de gala</b><span>Billet Standard · N° 0142</span></div><i /></div>
                 <h3>Billetterie</h3>
-                <p>Plusieurs catégories de billets, quotas, ventes en ligne et contrôle à l’entrée. Les recettes nettes apparaissent dans votre tableau de bord.</p>
+                <p>Avec un vote ou en billetterie seule (concerts, soirées, conférences) : plusieurs catégories de billets, quotas, ventes en ligne et contrôle à l’entrée.</p>
+                <Link href="/evenements?format=billetterie" className="vt-link-arrow">Billets en vente <span aria-hidden="true">→</span></Link>
               </article>
             </div>
           </div>

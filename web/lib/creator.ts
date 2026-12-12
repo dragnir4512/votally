@@ -17,6 +17,21 @@ export interface MyContest {
   categoryCode?: string | null; categoryLabel?: string | null; ticketingEnabled?: boolean; ticketsSold?: number;
   leader?: { name: string; number: number; validVotes: number } | null; sitePublished?: boolean; sitePublishedAt?: string | null;
   voteRevenueXaf?: number | null; ticketRevenueXaf?: number | null; moderationHiddenAt?: string | null; moderationReason?: string | null;
+  /** Format choisi à la création : avec vote (défaut) ou billetterie seule. */
+  eventMode?: 'voting' | 'ticketing_only';
+  /** Détail : nombre d'offres de billets actives (conditions de publication). */
+  activeTicketTypes?: number;
+  /** Détail : date, heures et lieu (réglages des billets). Liste : `ticketSettings.event`. */
+  eventInfo?: EventInfoInput | null; ticketSettings?: { event?: EventInfoInput } | null;
+}
+export interface EventInfoInput { date?: string | null; startTime?: string | null; doorsTime?: string | null; venue?: string | null; city?: string | null; practicalInfo?: string | null; instructions?: string | null }
+export const isTicketingOnly = (c: Pick<MyContest, 'eventMode'>) => c.eventMode === 'ticketing_only';
+export const eventInfoOf = (c: Pick<MyContest, 'eventInfo' | 'ticketSettings'>): EventInfoInput => c.eventInfo ?? c.ticketSettings?.event ?? {};
+/** « 9 janv. 2027 · 20h00 » (date de l'événement sans décalage de fuseau). */
+export function eventDateText(e: EventInfoInput): string | null {
+  if (!e.date || !/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return null;
+  const d = new Date(`${e.date}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  return e.startTime ? `${d} · ${e.startTime.replace(':', 'h')}` : d;
 }
 export type Module = 'participants' | 'categories' | 'voting' | 'results' | 'ticketing';
 export interface Vocabulary { participant?: { fr: string; fr_pl: string } }
@@ -24,7 +39,8 @@ export interface EventTypeOption { code: string; label: { fr: string; en?: strin
 export interface CategoryOption { code: string; label: string }
 
 /** Modules pertinents pour l'événement : ceux de son type (par défaut et proposés). Sans type connu : tous (comportement historique). */
-export function eventModules(c: Pick<MyContest, 'eventTypeDefaultModules' | 'eventTypeAllowedModules'>): Set<Module> {
+export function eventModules(c: Pick<MyContest, 'eventTypeDefaultModules' | 'eventTypeAllowedModules' | 'eventMode'>): Set<Module> {
+  if (c.eventMode === 'ticketing_only') return new Set<Module>(['ticketing']);   // billetterie seule : aucun module de vote
   if (!c.eventTypeDefaultModules && !c.eventTypeAllowedModules) return new Set<Module>(['participants', 'categories', 'voting', 'results', 'ticketing']);
   return new Set<Module>([...(c.eventTypeDefaultModules ?? []), ...(c.eventTypeAllowedModules ?? [])]);
 }
@@ -131,9 +147,24 @@ export function buildPayload(v: FormValues, opts: { locked: boolean; existingThe
 
 /** Points à vérifier avant publication (les mêmes règles sont appliquées par la base). */
 export function publishChecklist(c: MyContest, activeCandidates: number) {
+  if (isTicketingOnly(c)) {
+    const n = c.activeTicketTypes ?? 0;
+    return [
+      { ok: n >= 1, label: `Au moins une offre de billet active (${n} actuellement)` },
+      { ok: !!c.ticketingEnabled, label: 'Billetterie ouverte' },
+    ];
+  }
   return [
     { ok: !!c.rules && c.rules.trim() !== '', label: 'Règlement rédigé' },
     { ok: activeCandidates >= 2, label: `Au moins 2 candidats (${activeCandidates} actuellement)` },
     { ok: !c.endsAt || new Date(c.endsAt).getTime() > Date.now(), label: 'Date de fin non dépassée' },
   ];
+}
+
+/** Types proposés à la création selon le format : avec vote, ceux qui ont le vote ; billetterie seule, ceux qui proposent
+ *  la billetterie (ceux où elle est incluse d'abord). Même règle que la base (event_type_has_ticketing, 035). */
+export function typesForFormat(types: EventTypeOption[], format: 'voting' | 'ticketing_only'): EventTypeOption[] {
+  const mod: Module = format === 'ticketing_only' ? 'ticketing' : 'voting';
+  return types.filter((t) => t.defaultModules.includes(mod) || t.allowedModules.includes(mod))
+    .sort((a, b) => Number(b.defaultModules.includes(mod)) - Number(a.defaultModules.includes(mod)));
 }

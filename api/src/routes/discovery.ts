@@ -19,17 +19,31 @@ const listQuery = z.object({
   category: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/).optional(),
   type: z.string().regex(/^[a-z][a-z0-9_]{2,39}$/).optional(),
   status: z.enum(['live', 'upcoming', 'ended']).optional(),
+  /** « votes » : événements avec vote ; « billetterie » : événements qui vendent des billets (billetterie seule ou ouverte). */
+  format: z.enum(['votes', 'billetterie']).optional(),
   sort: z.enum(['popular', 'recent', 'ending']).default('popular'),
   page: z.coerce.number().int().min(1).max(500).default(1),
   limit: z.coerce.number().int().min(1).max(48).default(12),
 });
 
-/** État de vote public d'un événement, calculé à partir de son statut et de sa session principale. */
+/**
+ * État public d'un événement. Avec vote : statut et session principale. Billetterie seule : statut et date de
+ * l'événement (réglages des billets) — « live » = billets en vente, « ended » = événement passé ou clos.
+ */
+const EVENT_DAY = `(CASE WHEN c.ticket_settings #>> '{event,date}' ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN (c.ticket_settings #>> '{event,date}')::date END)`;
 const PHASE = `CASE
+    WHEN c.event_mode = 'ticketing_only' THEN CASE
+      WHEN c.status = 'closed' OR ${EVENT_DAY} < (now() AT TIME ZONE 'Africa/Douala')::date THEN 'ended'
+      WHEN c.status = 'paused' OR NOT c.ticketing_enabled THEN 'paused'
+      ELSE 'live' END
     WHEN c.status = 'closed' OR s.status = 'closed' OR (s.ends_at IS NOT NULL AND s.ends_at <= now()) THEN 'ended'
     WHEN s.id IS NULL OR s.status = 'scheduled' OR (s.starts_at IS NOT NULL AND s.starts_at > now()) THEN 'upcoming'
     WHEN c.status = 'paused' OR s.status = 'paused' THEN 'paused'
     ELSE 'live' END`;
+
+/** Popularité : votes valides (événements avec vote) et billets vendus (billetterie seule ou ouverte). */
+const VOTES = `(SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id)::bigint`;
+const SOLD = `(SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE o.contest_id = c.id AND o.status = 'confirmed')::bigint`;
 
 const escapeLike = (v: string) => v.replace(/[\\%_]/g, (m) => `\\${m}`);
 
@@ -44,9 +58,11 @@ discoveryRouter.get('/events', ah(async (req, res) => {
   if (f.category) { vals.push(f.category); where.push(`c.category_code = $${vals.length}`); }
   if (f.type) { vals.push(f.type); where.push(`c.event_type = $${vals.length}`); }
   if (f.status) { vals.push(f.status); where.push(`(${PHASE}) = $${vals.length}`); }
+  if (f.format === 'votes') where.push(`c.event_mode = 'voting'`);
+  if (f.format === 'billetterie') where.push(`(c.event_mode = 'ticketing_only' OR c.ticketing_enabled)`);
   const order = f.sort === 'recent' ? 'c.created_at DESC'
-    : f.sort === 'ending' ? `(${PHASE}) = 'live' DESC, s.ends_at ASC NULLS LAST, c.created_at DESC`
-      : `(${PHASE}) = 'live' DESC, total_votes DESC, c.created_at DESC`;
+    : f.sort === 'ending' ? `(${PHASE}) = 'live' DESC, CASE WHEN c.event_mode = 'ticketing_only' THEN ${EVENT_DAY}::timestamptz ELSE s.ends_at END ASC NULLS LAST, c.created_at DESC`
+      : `(${PHASE}) = 'live' DESC, ${VOTES} + ${SOLD} DESC, c.created_at DESC`;
   const from = `FROM contests c
       JOIN event_types et ON et.code = c.event_type
       LEFT JOIN platform_categories pc ON pc.code = c.category_code
@@ -57,10 +73,11 @@ discoveryRouter.get('/events', ah(async (req, res) => {
   const rows = (await q(
     `SELECT c.slug, c.name, c.organizer_name, c.event_type, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary,
             c.category_code, pc.label AS category_label, c.status, c.banner_key, c.theme, c.site_content, c.ticketing_enabled,
+            c.event_mode, c.ticket_settings -> 'event' AS event_info,
             s.vote_type, s.vote_price_xaf, s.starts_at, s.ends_at, s.results_display, s.show_vote_counts, s.results_published_at,
             s.status AS session_status, ${PHASE} AS phase,
             (SELECT count(*) FROM candidates WHERE contest_id = c.id AND is_active)::int AS participants_count,
-            (SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id)::bigint AS total_votes,
+            ${VOTES} AS total_votes,
             (SELECT min(price_xaf) FROM ticket_types tt WHERE tt.contest_id = c.id AND tt.is_active AND tt.visibility = 'public')::int AS ticket_from_xaf
        ${from}
       ORDER BY ${order}
@@ -73,19 +90,25 @@ function card(r: any) {
     || (r.results_display === 'on_close' && (r.session_status === 'closed' || r.status === 'closed')));
   const site = r.site_content ?? {};
   const voc = r.event_type_vocabulary?.participant ?? {};
+  const ticketingOnly = r.event_mode === 'ticketing_only';
+  const ev = r.event_info ?? {};
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
   return {
+    mode: ticketingOnly ? 'ticketing_only' : 'voting',
     slug: r.slug, name: r.name, organizerName: r.organizer_name,
     eventType: { code: r.event_type, label: r.event_type_label?.fr ?? r.event_type, participantLabel: voc.fr ?? 'Participant', participantLabelPlural: voc.fr_pl ?? 'Participants' },
     category: r.category_code ? { code: r.category_code, label: r.category_label ?? r.category_code } : null,
     status: r.status, phase: r.phase,
     tagline: typeof site.tagline === 'string' ? site.tagline : null,
-    location: typeof site.location === 'string' ? site.location : null,
+    location: str(ev.venue) ?? str(site.location),
+    /** Billetterie seule : date et heure de l'événement, ville (null si non renseignées). */
+    eventDate: ticketingOnly ? { date: str(ev.date), startTime: str(ev.startTime), city: str(ev.city) } : null,
     bannerKey: r.banner_key ?? null,
     primaryColor: typeof r.theme?.primaryColor === 'string' ? r.theme.primaryColor : null,
-    voting: r.session_status == null ? null : { voteType: r.vote_type, votePriceXaf: Number(r.vote_price_xaf), startsAt: r.starts_at, endsAt: r.ends_at },
+    voting: r.session_status == null || ticketingOnly ? null : { voteType: r.vote_type, votePriceXaf: Number(r.vote_price_xaf), startsAt: r.starts_at, endsAt: r.ends_at },
     participantsCount: r.participants_count,
-    totalVotes: resultsPublic ? Number(r.total_votes) : null,
-    ticketing: r.ticketing_enabled === true ? { fromXaf: r.ticket_from_xaf ?? null } : null,
+    totalVotes: resultsPublic && !ticketingOnly ? Number(r.total_votes) : null,
+    ticketing: r.ticketing_enabled === true || ticketingOnly ? { open: r.ticketing_enabled === true, fromXaf: r.ticket_from_xaf ?? null } : null,
   };
 }
 
