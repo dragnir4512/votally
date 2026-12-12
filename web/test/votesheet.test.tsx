@@ -85,7 +85,14 @@ describe('VoteSheet — vote payant', () => {
     routes = {
       '/quote': (b) => ({ json: { votes: b.choices.reduce((s: number, c: any) => s + c.quantity, 0), subtotalXaf: 100, feeXaf: 3, totalXaf: 103 } }),
       '/orders': () => ({ status: 201, json: { reference: 'VT-PAY', status: 'pending', totalXaf: 103, expiresAt: new Date(Date.now() + 600_000).toISOString() } }),
-      '/orders/VT-PAY': () => ({ json: { order: { status: ++polls >= 2 ? 'confirmed' : 'pending' } } }),
+      // 1er suivi : en attente ; 2e : payé mais votes pas encore comptés ; 3e : payé ET comptés.
+      '/orders/VT-PAY': () => {
+        polls++;
+        if (polls < 2) return { json: { order: { status: 'pending' }, confirmation: null } };
+        return { json: { order: { status: 'confirmed' }, confirmation: polls < 3 ? { counted: false, votesAdded: 1, showCounts: false, resultsVisible: true, items: [] }
+          : { counted: true, votesAdded: 10, showCounts: true, resultsVisible: true,
+            items: [{ candidateId: 'a', number: 1, name: "Amba'a Emmanuelle Jirisse", kind: 'candidate', votesAdded: 10, before: 1556, after: 1566 }] } } };
+      },
     };
     vi.useFakeTimers({ shouldAdvanceTime: true });
     sheet(contest());
@@ -101,9 +108,22 @@ describe('VoteSheet — vote payant', () => {
     expect(String((order.headers as any)['Idempotency-Key']).length).toBeGreaterThan(20);
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });                  // 1er suivi : encore en attente
     expect(screen.queryByText(/Merci, ton vote/)).toBeNull();
-    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });                  // 2e suivi : confirmé
-    await screen.findByText(/Merci, ton vote est enregistré/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });                  // 2e suivi : payé, comptage en cours
+    await screen.findByText('Paiement confirmé');
+    expect(screen.queryByText('Vote enregistré')).toBeNull();                              // jamais avant le comptage des votes
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });                  // 3e suivi : votes comptés
+    await screen.findByText('Vote enregistré');
+    expect(screen.getByRole('heading', { name: "Merci pour Amba'a !" })).toBeTruthy();
+    expect(screen.getByText(/ajoutés à Amba'a Emmanuelle Jirisse/)).toBeTruthy();
+    expect(screen.getByText('+10 votes')).toBeTruthy();
+    expect(screen.getByText('Avant')).toBeTruthy();
+    expect(screen.getByText(/^1\D?556$/)).toBeTruthy();
+    expect(screen.getByText(/^1\D?566$/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Voir le classement/ }).getAttribute('href')).toBe('/x/classement');
     expect(screen.getByText(/VT-PAY/)).toBeTruthy();
+    // « Partager » : sans partage natif, ouvre les liens de partage (aucun bouton mort).
+    fireEvent.click(screen.getByRole('button', { name: /Partager/ }));
+    expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toContain(encodeURIComponent('https://x.votally.com'));
   });
 
   it('détecte Orange depuis le numéro et met à jour le canal de paiement', async () => {

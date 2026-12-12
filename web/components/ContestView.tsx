@@ -238,7 +238,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
           </div>
         </div>
       )}
-      {sheet && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={pageUrl || ''} onClose={() => setSheet(false)} />}
+      {sheet && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={pageUrl || ''} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
     </div>
   );
 }

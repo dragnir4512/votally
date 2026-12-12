@@ -78,7 +78,7 @@ export function SiteProvider({ data, base, preview = false, closed = false, chil
           </div>
         </div>
       )}
-      {sheet && !preview && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={origin ? `${origin}${base}` : ''} onClose={() => setSheet(false)} />}
+      {sheet && !preview && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={origin ? `${origin}${base}` : ''} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
     </SiteCtx.Provider>
   );
 }

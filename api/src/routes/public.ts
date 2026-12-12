@@ -12,6 +12,7 @@ import {
   assertChoiceRules, assertEligible, assertKindAllowed, assertSessionOpen, assertVoterLimit, listSessions, priceFor,
   publicSession, resolveSession, resultsVisible, sessionResults,
 } from '../voting/engine.js';
+import { voteConfirmation } from '../voting/confirmation.js';
 
 export const publicRouter = Router();
 
@@ -295,7 +296,8 @@ publicRouter.get('/orders/:reference', ah(async (req, res) => {
     `SELECT o.reference, o.status, o.kind, o.votes_count, o.total_xaf, o.confirmed_at, c.name AS contest_name, c.slug
        FROM vote_orders o JOIN contests c ON c.id = o.contest_id WHERE o.reference = $1`, [req.params.reference])).rows[0];
   if (!r) throw new HttpError(404, 'Commande introuvable', 'not_found');
-  res.json({ order: toCamel(r) });
+  // Écran « Vote enregistré » : seulement si le paiement est confirmé ET les votes comptés (voir voting/confirmation.ts)
+  res.json({ order: toCamel(r), confirmation: await voteConfirmation(r.reference) });
 }));
 
 
@@ -347,5 +349,6 @@ publicRouter.post('/orders/:reference/verify', ah(async (req, res) => {
   res.json({
     verification,
     order: toCamel(order),
+    confirmation: await voteConfirmation(order.reference),
   });
 }));
