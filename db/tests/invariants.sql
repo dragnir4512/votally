@@ -129,12 +129,15 @@ BEGIN
   INSERT INTO creator_kyc (user_id, type, legal_name, id_document_type, id_document_key, payout_method, payout_phone, payout_account_name, status)
     VALUES (u_owner, 'individual', 'Créateur Test', 'cni', 'kyc/cni-001', 'mtn_momo', '+237691000009', 'Créateur Test', 'approved') RETURNING id INTO kyc;
   PERFORM pg_temp.eq('statut KYC synchronisé', (SELECT count(*) FROM users WHERE id = u_owner AND kyc_status = 'approved'), 1);
-  PERFORM pg_temp.eq('rien de retirable avant la clôture', creator_withdrawable_xaf(u_owner), 0);
+  -- Depuis 034 : retirable à tout moment (plus de délai après la clôture), sauf fonds gelés par l'administration.
+  PERFORM pg_temp.eq('920 retirables pendant l''événement', creator_withdrawable_xaf(u_owner), 920);
+  UPDATE contests SET payout_frozen_at = now() WHERE id = c_paid;
+  PERFORM pg_temp.eq('rien de retirable sur un événement gelé', creator_withdrawable_xaf(u_owner), 0);
+  UPDATE contests SET payout_frozen_at = NULL WHERE id = c_paid;
 
   UPDATE contests SET status = 'closed' WHERE id = c_paid;
-  PERFORM pg_temp.eq('rien de retirable pendant le délai de sécurité', creator_withdrawable_xaf(u_owner), 0);
   UPDATE contests SET closed_at = now() - interval '80 hours' WHERE id = c_paid;
-  PERFORM pg_temp.eq('920 retirables après le délai', creator_withdrawable_xaf(u_owner), 920);
+  PERFORM pg_temp.eq('920 retirables après la clôture', creator_withdrawable_xaf(u_owner), 920);
 
   PERFORM pg_temp.expect_fail(format($f$INSERT INTO payouts (user_id,kyc_id,amount_xaf,fee_xaf,net_xaf,method,destination_phone_masked,twofa_verified_at) VALUES (%L,%L,900,15,885,'mtn_momo','+237 6** *** *09',now())$f$, u_owner, kyc), 'seuil minimum');
   UPDATE platform_settings SET value = '500' WHERE key = 'min_payout_xaf';
