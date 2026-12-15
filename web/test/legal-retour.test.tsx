@@ -55,7 +55,43 @@ describe('Retour de paiement', () => {
       await screen.findByText('Paiement confirmé');
     });
     expect(screen.getByText('Payé')).toBeTruthy();
-    expect(screen.getByText(/Tes votes ont été enregistrés/)).toBeTruthy();
+    // Payé chez le prestataire mais votes pas encore comptés : pas encore d'écran « Vote enregistré ».
+    expect(screen.getByText(/Nous comptabilisons tes votes/)).toBeTruthy();
+    expect(screen.queryByText('Vote enregistré')).toBeNull();
+  });
+
+  it('carte : écran « Vote enregistré » une fois le paiement confirmé ET les votes comptés', async () => {
+    search = new URLSearchParams('order=VT-ABC');
+    routes = {
+      'GET /public/orders/VT-ABC': () => ({ json: { ...voteOrder('confirmed'), confirmation: {
+        counted: true, votesAdded: 7, showCounts: true, resultsVisible: true, items: [
+          { candidateId: 'a', number: 3, name: 'Bella Ngo', kind: 'candidate', votesAdded: 5, before: 40, after: 45 },
+          { candidateId: 'b', number: 1, name: 'Les Lions', kind: 'team', votesAdded: 2, before: 0, after: 2 }] } } }),
+    };
+    render(<RetourPaiementClient />);
+    await screen.findByText('Vote enregistré');
+    expect(screen.getByRole('heading', { name: 'Merci pour tes votes !' })).toBeTruthy();
+    expect(screen.getByText('+7 votes')).toBeTruthy();
+    expect(screen.getByText(/#3 Bella Ngo/)).toBeTruthy();
+    expect(screen.getByText('45')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Voir le classement/ }).getAttribute('href')).toBe('/caravane/classement');
+    expect(screen.getByRole('link', { name: /Retourner à l’événement/ }).getAttribute('href')).toBe('/caravane');
+  });
+
+  it('résultats masqués : pas de chiffres ni de bouton classement', async () => {
+    search = new URLSearchParams('order=VT-ABC');
+    routes = {
+      'GET /public/orders/VT-ABC': () => ({ json: { ...voteOrder('confirmed'), confirmation: {
+        counted: true, votesAdded: 1, showCounts: false, resultsVisible: false,
+        items: [{ candidateId: 'a', number: 2, name: 'Les Lions FC', kind: 'team', votesAdded: 1 }] } } }),
+    };
+    render(<RetourPaiementClient />);
+    await screen.findByText('Vote enregistré');
+    expect(screen.getByRole('heading', { name: 'Merci pour Les Lions FC !' })).toBeTruthy();   // une équipe : nom complet
+    expect(screen.getByText('+1 vote')).toBeTruthy();
+    expect(screen.queryByText('Avant')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Voir le classement/ })).toBeNull();
+    expect(screen.getByText(/publié par l’organisateur/)).toBeTruthy();
   });
 
   it('billet : la référence TK- interroge la billetterie et propose les billets', async () => {

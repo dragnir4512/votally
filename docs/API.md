@@ -62,8 +62,8 @@ les documents de phase : [VOTING_ENGINE](VOTING_ENGINE.md), [MINI_SITES](MINI_SI
 | POST | `/public/contests/:slug/votes/free` | Vote gratuit : `{ phone, choices: [{ candidateId, quantity }] }`. Quota par numéro et par période, vérifié en base. |
 | POST | `/public/contests/:slug/quote` | Devis d'un vote payant (prix, frais) calculé par le serveur. |
 | POST | `/public/contests/:slug/orders` | Commande de votes payants : `{ method: mtn_momo|orange_money, phone, email?, choices | packId }` → `reference` `VT-…`, paiement initié chez l'agrégateur. |
-| GET | `/public/orders/:reference` | Statut d'une commande de votes (sans donnée personnelle). |
-| POST | `/public/orders/:reference/verify` | Re-vérifie le paiement auprès de l'agrégateur (serveur à serveur). |
+| GET | `/public/orders/:reference` | Statut d'une commande de votes (sans donnée personnelle) et `confirmation` : écran « Vote enregistré », `null` tant que le paiement n'est pas confirmé (voir docs/VOTING_ENGINE.md §6). |
+| POST | `/public/orders/:reference/verify` | Re-vérifie le paiement auprès de l'agrégateur (serveur à serveur). Renvoie aussi `confirmation`. |
 | GET | `/public/contests/:slug/ticket-types` | Offres en vente (`404 ticketing_disabled` si désactivée). Offres « sur code » via `?code=`. |
 | POST | `/public/contests/:slug/ticket-quote` | Devis billets. |
 | POST | `/public/contests/:slug/ticket-orders` | Achat : `{ buyerName, phone, email?, method, items: [{ ticketTypeId, quantity }], accessCode? }` → `reference` `TK-` + 128 bits aléatoires. Capacité et limites vérifiées en base (pas de survente, testé à 40 achats simultanés). |

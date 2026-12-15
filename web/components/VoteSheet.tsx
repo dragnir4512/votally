@@ -6,6 +6,7 @@ import { CARD_MIN_XAF, distribute, formatXaf, inferCameroonPaymentMethod, uuid, 
 import type { T } from '../lib/i18n';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
 import ShareBar from './ShareBar';
+import VoteConfirmation, { type VoteConfirmationData } from './VoteConfirmation';
 
 type Step = 'form' | 'pending' | 'done' | 'failed';
 interface Quote { votes: number; subtotalXaf: number; feeXaf: number; totalXaf: number }
@@ -17,8 +18,10 @@ interface Order {
   instructions?: string;
 }
 
-export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, onClose }:
-  { contest: ContestPublic; packs: Pack[]; selected: Candidate[]; lang: Lang; tt: T; shareUrl: string; onClose: () => void }) {
+export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, rankingHref, onClose }:
+  { contest: ContestPublic; packs: Pack[]; selected: Candidate[]; lang: Lang; tt: T; shareUrl: string;
+    /** Adresse du classement de l'événement (bouton « Voir le classement » de l'écran de confirmation). */
+    rankingHref?: string; onClose: () => void }) {
   const { t, err } = tt;
   const slug = contest.slug;
   const canFree = contest.voteType !== 'paid';
@@ -32,6 +35,10 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   const [quote, setQuote] = useState<Quote | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [receipt, setReceipt] = useState('');
+  // Écran « Vote enregistré » : paiement confirmé par le prestataire ET votes comptés chez VOTALLY.
+  const [confirmation, setConfirmation] = useState<VoteConfirmationData | null>(null);
+  // Paiement confirmé, comptage des votes pas encore visible : on attend sans parler d'échec.
+  const [counting, setCounting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const idem = useRef(uuid());
@@ -84,8 +91,12 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
       try {
         // Toutes les 15 s, vérification serveur à serveur auprès du prestataire (si un webhook s'est perdu).
         if (ticks++ % 5 === 4) await api(`/public/orders/${order.reference}/verify`, { method: 'POST' }).catch(() => undefined);
-        const r = await api<{ order: { status: string } }>(`/public/orders/${order.reference}`);
-        if (r.order.status === 'confirmed') { setReceipt(order.reference); setStep('done'); }
+        const r = await api<{ order: { status: string }; confirmation?: VoteConfirmationData | null }>(`/public/orders/${order.reference}`);
+        if (r.order.status === 'confirmed') {
+          setReceipt(order.reference);
+          if (r.confirmation?.counted) { setConfirmation(r.confirmation); setCounting(false); setStep('done'); }
+          else setCounting(true);   // votes pas encore comptés : l'écran de confirmation attend
+        }
         else if (['failed', 'expired', 'cancelled'].includes(r.order.status)) setStep('failed');
         else if (Date.now() > new Date(order.expiresAt).getTime() + 10_000) setStep('failed');
       } catch { /* réseau instable : on réessaie au prochain tour */ }
@@ -128,14 +139,19 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
   return (
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="sheet payment-sheet" role="dialog" aria-modal="true" aria-label={t('vote')}>
-        <div className="payment-sheet-head">
+        {!(step === 'done' && confirmation) && <div className="payment-sheet-head">
           <span className="payment-kicker">VOTALLY · {lang === 'fr' ? 'VOTE SÉCURISÉ' : 'SECURE VOTING'}</span>
           <h2>{t('vote')}</h2>
           <p>{lang === 'fr' ? 'Finalise ton vote en quelques étapes.' : 'Complete your vote in a few steps.'}</p>
-        </div>
+        </div>}
         <button className="x" type="button" onClick={onClose} aria-label={t('close')}>×</button>
 
-        {step === 'done' && (
+        {step === 'done' && confirmation && (
+          <VoteConfirmation data={confirmation} lang={lang} reference={receipt} rankingHref={rankingHref ?? `/${encodeURIComponent(slug)}/classement`}
+            shareUrl={shareUrl} t={t} shareText={t('shareText', { name: confirmation.items.map((c) => c.name).join(', '), contest: contest.name })} />
+        )}
+
+        {step === 'done' && !confirmation && (
           <div className="center">
             <div className="ok">✓</div>
             <h2>{t('doneTitle')}</h2>
@@ -158,8 +174,10 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
         {step === 'pending' && order && (
           <div className="center">
             <div className="spinner" aria-hidden />
-            <h2>{t('pendingTitle')}</h2>
-            <p className="muted">{t('pendingBody', { amount: formatXaf(order.totalXaf, lang) })}</p>
+            <h2>{counting ? (lang === 'fr' ? 'Paiement confirmé' : 'Payment confirmed') : t('pendingTitle')}</h2>
+            <p className="muted">{counting
+              ? (lang === 'fr' ? 'Nous comptabilisons tes votes. Cela ne prend que quelques secondes.' : 'We are counting your votes. This only takes a few seconds.')
+              : t('pendingBody', { amount: formatXaf(order.totalXaf, lang) })}</p>
             {process.env.NEXT_PUBLIC_DEV_MOCK === '1' && (
               <button className="btn btn-outline block" type="button" disabled={busy} onClick={simulate}>{t('simulate')}</button>
             )}
