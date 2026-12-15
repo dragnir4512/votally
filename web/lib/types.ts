@@ -11,12 +11,16 @@ export interface ContestPublic {
   defaultLocale: Lang; theme: Record<string, unknown>; bannerKey: string | null; siteContent: Record<string, unknown>;
   /** Billetterie activée par l'organisateur (phase 4). Absent = ancienne API : considéré désactivé. */
   ticketingEnabled?: boolean;
+  /** Format de l'événement : avec vote (historique, valeur par défaut) ou billetterie seule. */
+  eventMode?: 'voting' | 'ticketing_only';
 }
+/** Date, heures et lieu de l'événement (réglages des billets). */
+export interface EventInfo { date: string | null; startTime: string | null; doorsTime: string | null; venue: string | null; city: string | null; practicalInfo: string | null; instructions: string | null }
 export interface Candidate { id: string; number: number; name: string; description: string | null; imageKey: string | null; kind?: string; kindLabel?: string | null; categoryId?: string | null }
 export interface Pack { id: string; label: string | null; votesCount: number; priceXaf: number }
 export interface EventTypeInfo { code: string; label: string; participantLabel: string; participantLabelPlural: string }
 export interface ContestPage { contest: ContestPublic; candidates: Candidate[]; packs: Pack[]; categories?: { id: string; name: string; description: string | null }[];
   /** Phase 7 : type d'événement (vocabulaire) et catégorie de la plateforme. Absents = ancienne API. */
-  eventType?: EventTypeInfo | null; platformCategory?: { code: string; label: string } | null }
+  eventType?: EventTypeInfo | null; platformCategory?: { code: string; label: string } | null; eventInfo?: EventInfo | null }
 
 export type PayMethod = 'mtn_momo' | 'orange_money' | 'card';

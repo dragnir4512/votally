@@ -7,6 +7,7 @@ import { hashTarget, maskPhone, normalizePhone } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { publicSitePayload } from '../website/service.js';
+import { readTicketSettings, resolveEventInfo } from '../ticketing/look.js';
 import { assertCardPayment, initiateProviderPayment, minOrderMinutes, paymentReturnUrl } from '../payments/payment.service.js';
 import {
   assertChoiceRules, assertEligible, assertKindAllowed, assertSessionOpen, assertVoterLimit, listSessions, priceFor,
@@ -25,6 +26,13 @@ async function loadPublicContest(req: Request, slug: string) {
     if (!given || !(await bcrypt.compare(given, c.access_password_hash))) throw new HttpError(401, 'Mot de passe du concours requis', 'password_required');
   }
   return c;
+}
+
+/** Événement en billetterie seule : aucune route de vote ni de classement n'y répond (la base le refuse aussi). */
+function assertVotingEvent(c: { event_mode?: string }) {
+  if (c.event_mode === 'ticketing_only') {
+    throw new HttpError(409, 'Cet événement vend uniquement des billets : il n’y a pas de vote.', 'ticketing_only');
+  }
 }
 
 // ---------- Page du concours ----------
@@ -49,7 +57,9 @@ export async function publicContestPayload(c: any) {
       status: c.status, vote_type: rules.vote_type, vote_price_xaf: rules.vote_price_xaf, currency: c.currency, starts_at: rules.starts_at, ends_at: rules.ends_at,
       max_choices_per_vote: rules.max_choices_per_vote, free_votes_per_period: rules.free_votes_per_period, free_vote_period_hours: rules.free_vote_period_hours,
       results_display: rules.results_display, default_locale: c.default_locale, theme: c.theme, banner_key: c.banner_key, site_content: c.site_content,
-      ticketing_enabled: c.ticketing_enabled === true }),
+      ticketing_enabled: c.ticketing_enabled === true, event_mode: c.event_mode ?? 'voting' }),
+    /** Date, heures et lieu de l'événement (réglages des billets, lieu de création par défaut). */
+    eventInfo: resolveEventInfo(c.site_content, readTicketSettings(c.ticket_settings)),
     candidates: cands.rows.map((x) => toCamel(x)),
     // Packs de la session principale sous la clé historique ; tous les packs restent rattachés à leur session.
     packs: packs.rows.filter((x) => !primary || x.voting_session_id === primary.id).map((x) => toCamel(x)),
@@ -84,6 +94,7 @@ publicRouter.get('/domains/:host', ah(async (req, res) => {
 // Classement global + répartition par catégorie, selon les réglages de la session (?session=<id>, principale par défaut)
 publicRouter.get('/contests/:slug/results', ah(async (req, res) => {
   const c = await loadPublicContest(req, req.params.slug as string);
+  if (c.event_mode === 'ticketing_only') throw new HttpError(404, 'Pas de classement : cet événement vend uniquement des billets', 'ticketing_only');
   const sessionId = typeof req.query.session === 'string' ? z.string().uuid().parse(req.query.session) : null;
   const s = await resolveSession(c.id, sessionId);
   if (!resultsVisible(c, s)) throw new HttpError(403, 'Les résultats ne sont pas publics pour le moment', 'results_hidden');
@@ -101,6 +112,7 @@ publicRouter.post('/contests/:slug/votes/free', ah(async (req, res) => {
     votingSessionId: z.string().uuid().optional() }).parse(req.body);
   const phone = normalizePhone(body.phone);
   const c = await loadPublicContest(req, req.params.slug as string);
+  assertVotingEvent(c);
   const s = await resolveSession(c.id, body.votingSessionId);
   assertSessionOpen(c, s);
   assertKindAllowed(s, 'free');
@@ -138,6 +150,7 @@ const orderSchema = z.object({
 publicRouter.post('/contests/:slug/quote', ah(async (req, res) => {
   const body = orderSchema.parse(req.body);
   const c = await loadPublicContest(req, req.params.slug as string);
+  assertVotingEvent(c);
   const s = await resolveSession(c.id, body.votingSessionId);
   assertSessionOpen(c, s);
   assertKindAllowed(s, 'paid');
@@ -151,6 +164,7 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
   const body = orderSchema.parse(req.body);
   const idem = req.header('idempotency-key')?.slice(0, 100) || null;
   const c = await loadPublicContest(req, req.params.slug as string);
+  assertVotingEvent(c);
   const s = await resolveSession(c.id, body.votingSessionId);
   assertSessionOpen(c, s);
   assertKindAllowed(s, 'paid');

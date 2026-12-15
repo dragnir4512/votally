@@ -75,8 +75,12 @@ function payloadOf(f: Form) {
   };
 }
 
-export default function TicketsTab({ contestId, canEdit, isOwner }: {
+export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly = false, onChange }: {
   contestId: string; canEdit: boolean; isOwner: boolean;
+  /** Événement en billetterie seule : textes sans référence au vote. */
+  ticketingOnly?: boolean;
+  /** Offres ou ouverture modifiées : l'espace recharge l'événement (conditions de publication). */
+  onChange?: () => void;
 }) {
   const [ticketing, setTicketing] = useState<Ticketing | null>(null);
   const [types, setTypes] = useState<TicketType[]>([]);
@@ -131,7 +135,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner }: {
 
   const run = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true); setError(''); setNotice('');
-    try { await fn(); setNotice(ok); await refreshAll(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Opération impossible.'); } finally { setBusy(false); }
+    try { await fn(); setNotice(ok); await refreshAll(); onChange?.(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Opération impossible.'); } finally { setBusy(false); }
   };
 
   const toggleTicketing = () => {
@@ -162,7 +166,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner }: {
   return (
     <section className="creator-tickets">
       <div className="ticket-admin-intro">
-        <div><span className="contest-kicker">BILLETTERIE</span><h3>Billetterie de l’événement</h3><p>Facultative et indépendante du vote : tu choisis de l’ouvrir ou non, à tout moment.</p></div>
+        <div><span className="contest-kicker">BILLETTERIE</span><h3>Billetterie de l’événement</h3><p>{ticketingOnly ? 'Le cœur de ton événement : offres, ventes, acheteurs et contrôle des entrées.' : 'Facultative et indépendante du vote : tu choisis de l’ouvrir ou non, à tout moment.'}</p></div>
         <button type="button" className="btn btn-ghost sm" onClick={() => { setLoading(true); refreshAll(); }}>Actualiser</button>
       </div>
 
@@ -171,8 +175,9 @@ export default function TicketsTab({ contestId, canEdit, isOwner }: {
           <span className="contest-kicker">ÉTAT</span>
           <h3>{enabled ? 'Billetterie activée' : 'Billetterie désactivée'}</h3>
           <p>{enabled
-            ? `Les offres publiques et le bouton d’achat apparaissent sur le mini-site${ticketing?.ticketingEnabledAt ? ` (ouverte le ${when(ticketing.ticketingEnabledAt)})` : ''}. Le vote n’est pas affecté.`
-            : 'Aucune page ni bouton d’achat n’est présenté au public. Tu peux préparer tes offres puis activer la billetterie. Le vote fonctionne normalement.'}</p>
+            ? `Les offres publiques et le bouton d’achat apparaissent sur le mini-site${ticketing?.ticketingEnabledAt ? ` (ouverte le ${when(ticketing.ticketingEnabledAt)})` : ''}.${ticketingOnly ? '' : ' Le vote n’est pas affecté.'}`
+            : ticketingOnly ? 'Aucun bouton d’achat n’est présenté au public. Prépare tes offres puis ouvre la billetterie : c’est nécessaire pour publier l’événement.'
+              : 'Aucune page ni bouton d’achat n’est présenté au public. Tu peux préparer tes offres puis activer la billetterie. Le vote fonctionne normalement.'}</p>
           {!enabled && activeTypes === 0 && <p className="muted small">Crée au moins une offre active pour pouvoir activer la billetterie.</p>}
         </div>
         {canEdit && (

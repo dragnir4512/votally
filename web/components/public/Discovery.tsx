@@ -7,7 +7,8 @@ import { getCatalog, listEvents, type Catalog, type EventList, type Filters } fr
 import { plural } from '../../lib/events-ui';
 
 
-const STATUS = [{ v: '', l: 'Tous' }, { v: 'live', l: 'Votes ouverts' }, { v: 'upcoming', l: 'Bientôt' }, { v: 'ended', l: 'Terminés' }];
+const STATUS = [{ v: '', l: 'Tous' }, { v: 'live', l: 'En cours' }, { v: 'upcoming', l: 'Bientôt' }, { v: 'ended', l: 'Terminés' }];
+const FORMATS = [{ v: '', l: 'Tous les formats' }, { v: 'votes', l: 'Avec vote' }, { v: 'billetterie', l: 'Billetterie' }];
 const SORTS = [{ v: 'popular', l: 'Les plus suivis' }, { v: 'recent', l: 'Les plus récents' }, { v: 'ending', l: 'Bientôt clôturés' }];
 
 export function hrefWith(base: string, f: Filters, patch: Partial<Filters>): string {
@@ -23,7 +24,7 @@ export default async function Discovery({ filters: f, base, lockedCategory, titl
   const filters = lockedCategory ? { ...f, category: lockedCategory } : f;
   let list: EventList | null = null; let catalog: Catalog | null = null;
   try { [list, catalog] = await Promise.all([listEvents({ ...filters, limit: 12 }), getCatalog()]); } catch { /* message ci-dessous */ }
-  const filtered = Boolean(filters.q || (!lockedCategory && filters.category) || filters.type || filters.status);
+  const filtered = Boolean(filters.q || (!lockedCategory && filters.category) || filters.type || filters.status || filters.format);
   const types = catalog?.eventTypes.filter((t) => t.eventsCount > 0) ?? [];
   const cats = catalog?.categories.filter((c) => c.eventsCount > 0) ?? [];
 
@@ -36,7 +37,7 @@ export default async function Discovery({ filters: f, base, lockedCategory, titl
             {lockedCategory && <p className="vt-crumbs"><Link href="/categories">Catégories</Link> <span aria-hidden="true">/</span> {title}</p>}
             <p className="vt-kicker">{lockedCategory ? 'Catégorie' : 'Découvrir'}</p>
             <h1>{title ?? 'Tous les événements'}</h1>
-            <p className="vt-lead">{intro ?? 'Concours, élections, cérémonies et festivals publiés sur VOTALLY. Votez pour vos favoris et réservez vos places.'}</p>
+            <p className="vt-lead">{intro ?? 'Concours, élections, concerts, soirées et festivals publiés sur VOTALLY. Votez pour vos favoris et réservez vos places.'}</p>
           </div>
         </section>
 
@@ -54,10 +55,15 @@ export default async function Discovery({ filters: f, base, lockedCategory, titl
             <label className="vt-select"><span className="vt-sr">Trier</span>
               <select name="sort" defaultValue={filters.sort ?? 'popular'}>{SORTS.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}</select></label>
             {filters.status && <input type="hidden" name="status" value={filters.status} />}
+            {filters.format && <input type="hidden" name="format" value={filters.format} />}
             <button className="vt-btn vt-btn-dark" type="submit">Rechercher</button>
           </form>
 
-          <nav className="vt-chips" aria-label="État des votes">
+          <nav className="vt-chips" aria-label="Format de l’événement">
+            {FORMATS.map((s) => <Link key={s.v} href={hrefWith(base, { ...filters, category: lockedCategory ? undefined : filters.category }, { format: s.v || undefined, page: undefined })}
+              className="vt-chip" aria-current={(filters.format ?? '') === s.v ? 'true' : undefined}>{s.l}</Link>)}
+          </nav>
+          <nav className="vt-chips" aria-label="État de l’événement">
             {STATUS.map((s) => <Link key={s.v} href={hrefWith(base, { ...filters, category: lockedCategory ? undefined : filters.category }, { status: s.v || undefined, page: undefined })}
               className="vt-chip" aria-current={(filters.status ?? '') === s.v ? 'true' : undefined}>{s.l}</Link>)}
           </nav>

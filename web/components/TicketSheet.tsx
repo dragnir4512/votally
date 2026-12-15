@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { api, ApiError } from '../lib/client';
 import { CARD_MIN_XAF, formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
 
-type TicketType = {
+export type TicketType = {
   id: string;
   name: string;
   description: string | null;
@@ -25,8 +25,12 @@ type Quote = { subtotalXaf: number; feeXaf: number; totalXaf: number };
 type Ticket = { ticketCode: string; ticketType: string; qrPayload: string; status: string };
 type Order = { reference: string; status: string; authorizationUrl?: string | null; totalXaf: number; needsRefund?: boolean };
 
-export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'experience-secondary-action ticket-open-button', label }:
-  { slug: string; lang?: 'fr' | 'en'; buttonClassName?: string; label?: string }) {
+export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'experience-secondary-action ticket-open-button', label, preselectTypeId, disabled = false, preloaded }:
+  { slug: string; lang?: 'fr' | 'en'; buttonClassName?: string; label?: string;
+    /** Offre choisie depuis la page (billetterie seule) : ajoutée au panier à l'ouverture, au minimum de commande. */
+    preselectTypeId?: string; disabled?: boolean;
+    /** Offres déjà chargées par la page (billetterie seule) : évite un second appel tant qu'aucun code n'est saisi. */
+    preloaded?: TicketType[] }) {
   const [types, setTypes] = useState<TicketType[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
@@ -67,6 +71,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
   }, []);
 
   useEffect(() => {
+    if (preloaded && !accessCode) { setTypes(preloaded); setLoaded(true); return; }
     let active = true;
     const query = accessCode ? `?code=${encodeURIComponent(accessCode)}` : '';
     api<{ ticketTypes: TicketType[]; codeAccepted: boolean | null }>(`/public/contests/${encodeURIComponent(slug)}/ticket-types${query}`)
@@ -78,7 +83,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
       })
       .catch(() => { if (active) setLoaded(true); });
     return () => { active = false; };
-  }, [slug, accessCode]);
+  }, [slug, accessCode, preloaded]);
 
   useEffect(() => {
     if (!open || items.length === 0) {
@@ -180,7 +185,11 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
 
   return (
     <>
-      <button type="button" className={buttonClassName} onClick={() => setOpen(true)}>
+      <button type="button" className={buttonClassName} disabled={disabled} onClick={() => {
+        const pre = preselectTypeId ? types.find((t) => t.id === preselectTypeId && (t.salesState ?? 'on_sale') === 'on_sale') : undefined;
+        if (pre && !order) setQuantities((cur) => (cur[pre.id] ? cur : { ...cur, [pre.id]: pre.minPerOrder ?? 1 }));
+        setOpen(true);
+      }}>
         {label ?? (isFrench ? 'Acheter un billet' : 'Buy a ticket')} <span aria-hidden>↗</span>
       </button>
 

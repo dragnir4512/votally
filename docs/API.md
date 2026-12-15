@@ -52,7 +52,7 @@ les documents de phase : [VOTING_ENGINE](VOTING_ENGINE.md), [MINI_SITES](MINI_SI
 | Méthode | Route | Rôle |
 |---|---|---|
 | GET | `/health` | Disponibilité de l'API. |
-| GET | `/public/events` | Découverte : recherche `q`, `category`, `type`, `status` (`live`, `upcoming`, `ended`), `sort`, `page`, `limit` ≤ 48. Événements publics, publiés, non masqués, listés par l'organisateur. |
+| GET | `/public/events` | Découverte : recherche `q`, `category`, `type`, `status` (`live`, `upcoming`, `ended`), `format` (`votes` = avec vote, `billetterie` = billetterie seule ou ouverte), `sort`, `page`, `limit` ≤ 48. Chaque carte porte `mode` (`voting` / `ticketing_only`) et, en billetterie seule, `eventDate` (date, heure, ville). Événements publics, publiés, non masqués, listés par l'organisateur. |
 | GET | `/public/catalog` | Types d'événements et catégories avec nombre d'événements. |
 | GET | `/public/categories/:code` | Une catégorie et ses événements. |
 | GET | `/public/contests/:slug` | Événement, participants, catégories, sessions de vote, packs, type. Jamais de donnée personnelle ni de hash. |

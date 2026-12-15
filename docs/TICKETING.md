@@ -146,3 +146,51 @@ premier passage), annulé, impayé, expiré ou pas encore valable. Liste des 50 
 - Pas de rôle « contrôleur » dédié : le scan est ouvert au propriétaire et aux gestionnaires.
 - Pas de remboursement effectif (dépend du décaissement de l'agrégateur, phase 5).
 - Billets gratuits non pris en charge (prix minimal 1 FCFA, le parcours passe toujours par un paiement).
+
+---
+
+# Événements « billetterie seule » (sans vote)
+
+Pour les organisateurs qui veulent **uniquement vendre des billets** (concert, soirée, spectacle, conférence, salon…).
+Tout repose sur la billetterie existante (offres, paiement Mercy Pay, billets numériques avec QR, contrôle d'entrée,
+commissions de 5 %, retraits) : seul le module de vote est fermé.
+
+## Base de données — migration 035 (additive, retour arrière `db/migrations/down/035_ticketing_only_events.down.sql`)
+
+| Élément | Rôle |
+|---|---|
+| `contests.event_mode` | `voting` (défaut, tous les événements existants) ou `ticketing_only`. Choisi à la création, **jamais modifiable** ensuite. |
+| Types `show` (« Spectacle, concert ou soirée ») et `conference` (« Conférence, salon ou formation ») | Types dédiés, billetterie incluse. Un événement billetterie seule ne peut prendre qu'un type qui propose la billetterie (`event_type_has_ticketing`) : « Élection » est refusée. |
+| Publication (`contests_guard_update`) | Billetterie seule : au moins une offre active **et** billetterie ouverte. Règlement et candidats ne sont pas exigés. Événements avec vote : règles inchangées. |
+| Vote fermé par la base | Insertion refusée dans `candidates`, `event_categories`, `vote_packs`, `vote_orders`, et aucune session de vote supplémentaire ni ouverture de session. La session principale créée automatiquement reste « programmée » et se ferme avec l'événement. |
+| Date et lieu | Enregistrés dans `contests.ticket_settings.event` (migration 033) : date, début, ouverture des portes, lieu, ville, infos pratiques, consignes. Ils s'impriment sur les billets et s'affichent sur la page publique. |
+
+Le retour arrière **refuse** de s'exécuter s'il existe un événement billetterie seule ou un événement des types `show` / `conference` (aucune perte silencieuse).
+
+## API
+
+- `POST /contests` : `eventMode: "ticketing_only"` (type par défaut `show`), `eventInfo` facultatif (`date` AAAA-MM-JJ, `startTime`, `doorsTime`, `venue`, `city`, `practicalInfo`, `instructions`). Aucun réglage de vote accepté.
+- `PATCH /contests/:id` : réglages de vote refusés (`422 ticketing_only`) ; date et lieu se modifient par `PUT /contests/:id/ticket-settings`.
+- `GET /contests/:id` : `eventMode`, `activeTicketTypes`, `eventInfo`.
+- `GET /public/contests/:slug` : `contest.eventMode` et `eventInfo` (tous les événements).
+- Votes (`/votes/free`, `/quote`, `/orders`) : `409 ticketing_only` ; classement (`/results`) : `404 ticketing_only`.
+- `GET /public/events?format=billetterie|votes` : filtre de la découverte ; état « en cours » = billets en vente, « terminé » = événement clos ou date passée.
+- Mini-site : premier brouillon avec la section Billets juste après l'accueil, sans participants ni classement ; bouton principal « Réserver mes billets ».
+
+## Interface
+
+- **Création** (`/espace/nouveau`) : 1) format « Événement avec vote » ou « Billetterie seule » puis type ; 2) date, horaires, lieu, présentation, contacts, accès ; 3) offres (nom, prix, quantité), puis « Ouvrir la billetterie et terminer ».
+- **Gestion** : rubriques Vue d'ensemble (billets vendus, places restantes, entrées, recettes nettes), Billetterie, Informations générales, Mini-site, Paiements, Statistiques, Paramètres. Aucune rubrique de vote.
+- **Page publique** (sans mini-site publié) : date, heures et lieu en tête, offres avec prix et disponibilité, achat en un clic (l'offre choisie est déjà dans le panier). `/candidats` et `/classement` répondent 404.
+- **Découverte** : filtres « Tous les formats / Avec vote / Billetterie » ; cartes avec date, lieu et prix « Dès … ». Lien « Billets en vente » depuis l'accueil.
+
+## Tests
+
+- `api/test/ticketing-only.test.ts` (7 tests) : création, refus des réglages de vote et des types sans billetterie, vote fermé par la base, conditions de publication, page publique, achat simulé, entrée, commission, découverte, non-régression des événements avec vote.
+- `web/test/billetterie-seule.test.tsx` (8 tests) : rubriques, conditions de publication, types selon le format, cartes, filtre, page publique.
+- Parcours navigateur : `node scripts/e2e/billetterie-seule.mjs [dossier]` (18 contrôles, de l'inscription au contrôle d'entrée).
+
+## Limites
+
+- Le format ne se change pas après la création (un événement avec vote peut déjà vendre des billets ; l'inverse demande un nouvel événement).
+- Pas de billets gratuits (prix minimum 1 FCFA), comme pour toute la billetterie.

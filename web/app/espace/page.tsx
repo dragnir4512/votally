@@ -4,7 +4,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/client';
 import { onboardingProgress, onboardingSteps } from '../../lib/onboarding';
 import { MeContext } from '../../lib/session';
-import { eventModules, eventTypeName, participantsLabel, ROLE_LABEL, STATUS_LABEL, xaf, type MyContest, type Status } from '../../lib/creator';
+import { eventDateText, eventInfoOf, eventModules, eventTypeName, isTicketingOnly, participantsLabel, ROLE_LABEL, STATUS_LABEL, xaf, type MyContest, type Status } from '../../lib/creator';
 
 const dateRange = (c: MyContest) => {
   const f = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { timeZone: 'Africa/Douala', day: 'numeric', month: 'short', year: 'numeric' });
@@ -106,15 +106,15 @@ export default function MesEvenements() {
                 <article key={c.id} className="organizer-contest-card event-card" aria-label={c.name}>
                   <div className="organizer-contest-top">
                     <span className={`organizer-status status-${c.status}`}><i />{STATUS_LABEL[c.status]}</span>
-                    <span className="event-type-chip">{eventTypeName(c)}</span>
+                    <span className="event-type-chip">{isTicketingOnly(c) ? `Billetterie · ${eventTypeName(c)}` : eventTypeName(c)}</span>
                   </div>
                   <h3><Link href={`/espace/${c.id}`}>{c.name}</Link></h3>
-                  <p className="event-card-dates">{dateRange(c)}{c.categoryLabel ? ` · ${c.categoryLabel}` : ''}</p>
+                  <p className="event-card-dates">{isTicketingOnly(c) ? (eventDateText(eventInfoOf(c)) ?? 'Date à définir') : dateRange(c)}{c.categoryLabel ? ` · ${c.categoryLabel}` : ''}</p>
                   {c.moderationHiddenAt && <p className="error small">Masqué par la modération VOTALLY : {c.moderationReason}</p>}
                   <dl className="event-card-facts">
                     {mods.has('participants') && <div><dt>{participantsLabel(c)}</dt><dd>{num(c.candidatesCount)}</dd></div>}
                     {mods.has('voting') && <div><dt>Votes</dt><dd>{num(c.totalVotes)}</dd></div>}
-                    <div className="wide"><dt>Résultats</dt><dd><ResultCell c={c} /></dd></div>
+                    {mods.has('voting') && <div className="wide"><dt>Résultats</dt><dd><ResultCell c={c} /></dd></div>}
                     {mods.has('ticketing') && <div><dt>Billetterie</dt><dd>{c.ticketingEnabled ? 'Activée' : 'Désactivée'}</dd></div>}
                     {mods.has('ticketing') && <div><dt>Billets vendus</dt><dd>{num(c.ticketsSold)}</dd></div>}
                     {c.voteRevenueXaf != null && <div><dt>Recettes votes</dt><dd>{xaf(c.voteRevenueXaf)}</dd></div>}

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { mediaUrl } from '../../lib/format';
 import type { ContestPublic, Lang } from '../../lib/types';
 
-export type EventNavKey = 'home' | 'candidates' | 'ranking' | 'rules' | 'about' | 'profile';
+export type EventNavKey = 'home' | 'candidates' | 'ranking' | 'rules' | 'about' | 'profile' | 'tickets';
 
 /** Phase 7 — en-tête commun des pages d'un événement (accueil, participants, classement, règlement, profil). */
 export function EventHeader({ contest, base, current, participantsLabel, lang, setLang, shareHref }:
@@ -12,7 +12,13 @@ export function EventHeader({ contest, base, current, participantsLabel, lang, s
   const route = (path: string) => `${base}${path}` || '/';
   const logoKey = typeof contest.theme?.logoKey === 'string' ? contest.theme.logoKey : null;
   const logoUrl = logoKey ? mediaUrl(logoKey) : null;
-  const links: [EventNavKey, string, string][] = [
+  // Billetterie seule : ni participants ni classement ; un accès direct aux billets.
+  const links: [EventNavKey, string, string][] = contest.eventMode === 'ticketing_only' ? [
+    ['home', '', lang === 'fr' ? 'Accueil' : 'Home'],
+    ['tickets', '/#billets', lang === 'fr' ? 'Billets' : 'Tickets'],
+    ['about', '/a-propos', lang === 'fr' ? 'Infos pratiques' : 'Practical info'],
+    ['rules', '/reglement', lang === 'fr' ? 'Conditions' : 'Terms'],
+  ] : [
     ['home', '', lang === 'fr' ? 'Accueil' : 'Home'],
     ['candidates', '/candidats', participantsLabel],
     ['ranking', '/classement', lang === 'fr' ? 'Classement' : 'Ranking'],

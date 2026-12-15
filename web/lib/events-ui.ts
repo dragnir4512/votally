@@ -2,6 +2,20 @@
 export type Phase = 'live' | 'upcoming' | 'paused' | 'ended';
 
 export const PHASE_LABEL: Record<Phase, string> = { live: 'Votes ouverts', upcoming: 'Bientôt', paused: 'En pause', ended: 'Terminé' };
+/** Événements en billetterie seule : l'état décrit la vente des billets, pas le vote. */
+export const TICKET_PHASE_LABEL: Record<Phase, string> = { live: 'Billets en vente', upcoming: 'Bientôt', paused: 'Ventes en pause', ended: 'Terminé' };
+
+/** « sam. 9 janv. 2027 · 20h00 · Yaoundé » à partir de la date (AAAA-MM-JJ), de l'heure (HH:MM) et de la ville. */
+export function eventDateLabel(e: { date?: string | null; startTime?: string | null; city?: string | null } | null | undefined): string | null {
+  if (!e) return null;
+  const parts: string[] = [];
+  if (e.date && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) {
+    parts.push(new Date(`${e.date}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+  }
+  if (e.startTime && /^\d{2}:\d{2}$/.test(e.startTime)) parts.push(e.startTime.replace(':', 'h'));
+  if (e.city) parts.push(e.city);
+  return parts.length ? parts.join(' · ') : null;
+}
 
 const nf = new Intl.NumberFormat('fr-FR');
 export const fcfa = (n: number) => `${nf.format(n)} FCFA`;

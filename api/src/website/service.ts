@@ -52,19 +52,24 @@ async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: stri
   ]);
   const site = c.site_content ?? {};
   const sections: SectionInput[] = [sec('header', {}, 'en-tete'), sec('hero', {}, 'accueil')];
-  if (c.starts_at && new Date(c.starts_at).getTime() > Date.now()) sections.push(sec('countdown', {}, 'compte-a-rebours'));
+  // Billetterie seule : ni participants, ni classement ; la billetterie est la section principale.
+  const ticketingOnly = c.event_mode === 'ticketing_only';
+  if (!ticketingOnly && c.starts_at && new Date(c.starts_at).getTime() > Date.now()) sections.push(sec('countdown', {}, 'compte-a-rebours'));
+  if (ticketingOnly) sections.push(sec('tickets', {}, 'billetterie'));
   sections.push(sec('about', {}, 'presentation'));
-  if (cats.rows[0].n > 0) sections.push(sec('categories', {}, 'categories'));
-  sections.push(sec('participants', {}, 'participants'));
-  if (c.results_display === 'realtime') sections.push(sec('ranking', {}, 'classement'));
-  if (tickets.rows[0].n > 0) sections.push(sec('tickets', {}, 'billetterie'));
+  if (!ticketingOnly) {
+    if (cats.rows[0].n > 0) sections.push(sec('categories', {}, 'categories'));
+    sections.push(sec('participants', {}, 'participants'));
+    if (c.results_display === 'realtime') sections.push(sec('ranking', {}, 'classement'));
+    if (tickets.rows[0].n > 0) sections.push(sec('tickets', {}, 'billetterie'));
+  }
   if (media.rows[0].photos > 0) sections.push(sec('gallery', {}, 'galerie'));
   if (media.rows[0].videos > 0) sections.push(sec('videos', {}, 'videos'));
   sections.push(sec('cta', {}, 'partager'));
   if (site.contactEmail || site.contactPhone || site.instagramUrl || site.facebookUrl || site.websiteUrl) sections.push(sec('contact', {}, 'contact'));
   sections.push(sec('footer', {}, 'pied-de-page'));
   const primary = typeof c.theme?.primaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(c.theme.primaryColor) ? c.theme.primaryColor : null;
-  return { themeCode: suggestedTheme(c), settings: { design: primary ? { colors: { primary } } : {}, identity: {}, seo: {}, nav: {} }, sections };
+  return { themeCode: suggestedTheme(c), settings: { design: primary ? { colors: { primary } } : {}, identity: {}, seo: {}, nav: ticketingOnly ? { ctaTarget: 'tickets' } : {} }, sections };
 }
 
 /** Crée le site (et son premier brouillon) à la première ouverture de l'éditeur. Idempotent. */
