@@ -62,6 +62,8 @@ jobs:
         run: |
           schema() { docker exec "$(docker ps -q --filter ancestor=postgres:16)" pg_dump --schema-only -U votally votally_test | grep -Ev '^.(un)?restrict'; }
           schema > /tmp/schema-up.sql
+          node scripts/migrate.js down 034
+          node scripts/migrate.js down 033
           node scripts/migrate.js down 032
           node scripts/migrate.js down 031
           node scripts/migrate.js down 030
@@ -109,9 +111,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            api/package-lock.json
       - name: Install web dependencies
         run: npm ci --prefix web --no-audit --no-fund
+      # Les tests web comparent les thématiques de billets avec leur copie serveur (api/src/ticketing/look.ts),
+      # qui importe zod : les dépendances de l'API doivent être présentes pour la vérification de types.
+      - name: Install API dependencies (shared ticket look)
+        run: npm ci --prefix api --no-audit --no-fund
       - name: Web TypeScript check
         run: npm --prefix web run typecheck
       - name: Web test suite

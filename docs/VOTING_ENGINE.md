@@ -156,3 +156,46 @@ suivants.
   réduites à une copie.
 - Packs : l'unicité `(événement, nombre de votes)` est conservée pour l'instant ; deux sessions ne peuvent pas
   avoir un pack de même taille. À assouplir lors de l'interface multi-sessions.
+
+## 6. Écran « Vote enregistré » (confirmation au votant)
+
+Après un vote payant, le votant voit : une coche, « VOTE ENREGISTRÉ », « Merci pour [prénom] ! »,
+« +N votes ajoutés à [nom complet] », le bloc **Avant → Maintenant**, puis « Voir le classement » et « Partager ».
+
+**Quand il s'affiche** — uniquement si les deux conditions sont réunies :
+
+1. la commande est `confirmed`, ce qui n'arrive qu'après un paiement réussi chez Mercy Pay (webhook signé, ou
+   vérification serveur à serveur `POST /public/orders/:reference/verify`, ou revérification automatique) ;
+2. les votes de la commande existent, sont valides et totalisent `votes_count` : ils sont comptés au classement
+   (`confirmation.counted = true`).
+
+Entre les deux, le votant lit « Paiement confirmé — nous comptabilisons tes votes ». Si le paiement échoue ou
+expire, l'écran d'échec habituel s'affiche ; aucun « Vote enregistré » n'est jamais montré avant le comptage.
+
+**Données** — `GET /public/orders/:reference` renvoie `confirmation` (calcul : `api/src/voting/confirmation.ts`) :
+
+```json
+{ "counted": true, "votesAdded": 10, "showCounts": true, "resultsVisible": true,
+  "items": [{ "candidateId": "…", "number": 4, "name": "Amba'a Emmanuelle Jirisse", "kind": "candidate",
+              "votesAdded": 10, "before": 1556, "after": 1566 }] }
+```
+
+- `before` / `after` sont un instantané au moment où les votes ont été comptés (somme des votes valides de
+  l'élément dans la session jusqu'à ce vote) : toujours cohérents (+N), stables au rechargement, même si d'autres
+  votes arrivent ensuite.
+- Ils ne sont fournis que si l'organisateur a rendu publics les résultats ET le nombre de votes de la session
+  (`resultsVisible` et `show_vote_counts`). Sinon l'écran remercie sans chiffre et sans bouton « Voir le
+  classement ».
+- Prénom : premier mot du nom pour une personne (candidat, participant, artiste) ; nom complet pour une équipe,
+  un projet, une œuvre…
+- Plusieurs éléments dans la même commande : « Merci pour tes votes ! » et une ligne Avant → Maintenant par élément.
+
+**Où** — dans la fenêtre de vote (Mobile Money, sur la page de l'événement, d'un candidat ou du mini-site) et sur
+la page de retour `/paiement/retour` (paiement par carte). Composant : `web/components/VoteConfirmation.tsx`.
+« Partager » ouvre le partage natif du téléphone, sinon les liens WhatsApp, Facebook, X et « Copier le lien ».
+
+**Tests** — `api/test/vote-confirmation.test.ts` (webhook en attente puis confirmé, instantané figé, plusieurs
+éléments, résultats masqués, votes invalidés, vérification manuelle) ; `web/test/votesheet.test.tsx` et
+`web/test/legal-retour.test.tsx` (aucun écran avant le comptage, chiffres, liens, partage).
+
+Le vote gratuit garde son écran de remerciement actuel.

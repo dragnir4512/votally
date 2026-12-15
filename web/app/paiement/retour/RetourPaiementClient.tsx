@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '../../../lib/client';
 import { Brand } from '../../../components/ui/States';
+import VoteConfirmation, { type VoteConfirmationData } from '../../../components/VoteConfirmation';
+import { makeT } from '../../../lib/i18n';
 import './retour.css';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -23,7 +25,11 @@ type Order = {
   buyerName?: string;
   needsRefund?: boolean;
 };
-type PaymentState = { kind: 'vote' | 'ticket'; order: Order; tickets: Ticket[] };
+type PaymentState = { kind: 'vote' | 'ticket'; order: Order; tickets: Ticket[]; confirmation?: VoteConfirmationData | null };
+
+// Vote payé mais votes pas encore visibles dans le comptage : on relit encore un moment (au plus ~1 min).
+const MAX_COUNTING_POLLS = 20;
+const tt = makeT('fr');
 
 export default function RetourPaiementClient() {
   const params = useSearchParams();
@@ -37,6 +43,7 @@ export default function RetourPaiementClient() {
   const [providerSlow, setProviderSlow] = useState(false);
   const busy = useRef(false);
   const lastProviderCheck = useRef(0);
+  const countingPolls = useRef(0);
 
   // Le type de commande se lit dans la référence (VT- vote, TK- billet) : pas d'essai « à l'aveugle » d'une route
   // puis de l'autre, qui transformait une simple lenteur du prestataire en erreur affichée.
@@ -50,8 +57,8 @@ export default function RetourPaiementClient() {
       const r = await api<{ order: Order; tickets: Ticket[] }>(`${base}${ref}`);
       return { kind, order: r.order, tickets: r.tickets ?? [] };
     }
-    const r = await api<{ order: Order }>(`${base}${ref}`);
-    return { kind, order: r.order, tickets: [] };
+    const r = await api<{ order: Order; confirmation?: VoteConfirmationData | null }>(`${base}${ref}`);
+    return { kind, order: r.order, tickets: [], confirmation: r.confirmation ?? null };
   };
   /** Vérification auprès du prestataire : peut être lente ; un échec n'est pas une erreur du paiement. */
   const askProvider = async (): Promise<string | undefined> => {
@@ -89,7 +96,10 @@ export default function RetourPaiementClient() {
         if (active) {
           setPayment(next);
           setError(false);
-          if (['confirmed', 'failed', 'cancelled', 'refunded', 'expired'].includes(next.order.status) || next.order.needsRefund) {
+          // Un vote confirmé n'est « terminé » qu'une fois ses votes comptés (écran « Vote enregistré »).
+          const voteCounting = next.kind === 'vote' && next.order.status === 'confirmed' && !next.confirmation?.counted
+            && ++countingPolls.current < MAX_COUNTING_POLLS;
+          if ((['confirmed', 'failed', 'cancelled', 'refunded', 'expired'].includes(next.order.status) && !voteCounting) || next.order.needsRefund) {
             clearInterval(timer);
           }
         }
@@ -131,6 +141,8 @@ export default function RetourPaiementClient() {
   // Une commande expirée n'a pas été payée à temps : c'est un échec, pour un vote comme pour un billet.
   const failed = ['failed', 'cancelled', 'refunded', 'needs_refund', 'expired'].includes(order?.status ?? '') || order?.needsRefund === true;
   const isTicket = payment?.kind === 'ticket';
+  const voteDone = confirmed && !isTicket && payment?.confirmation?.counted ? payment.confirmation : null;
+  const voteCounting = confirmed && !isTicket && !voteDone;
 
   const title = confirmed
     ? 'Paiement confirmé'
@@ -141,7 +153,7 @@ export default function RetourPaiementClient() {
   const message = confirmed
     ? (isTicket
       ? 'Ton paiement est confirmé. Tes billets sont disponibles au téléchargement.'
-      : 'Ton paiement a été confirmé. Tes votes ont été enregistrés.')
+      : (voteCounting ? 'Ton paiement est confirmé. Nous comptabilisons tes votes, cela ne prend que quelques secondes.' : 'Ton paiement a été confirmé. Tes votes ont été enregistrés.'))
     : order?.status === 'needs_refund' || order?.needsRefund
       ? 'Le paiement est arrivé après la libération du stock. Aucun billet n’a été émis ; le montant est inscrit au remboursement.'
       : failed
@@ -157,6 +169,15 @@ export default function RetourPaiementClient() {
     <div className="pr-page">
       <header className="pr-top"><Link href="/" aria-label="Accueil VOTALLY"><Brand /></Link></header>
       <main className="pr-main">
+        {voteDone && order ? (
+          <section className="pr-card is-ok">
+            <VoteConfirmation data={voteDone} lang="fr" reference={order.reference}
+              rankingHref={order.slug ? `/${encodeURIComponent(order.slug)}/classement` : null}
+              shareUrl={order.slug && typeof window !== 'undefined' ? `${window.location.origin}/${encodeURIComponent(order.slug)}` : undefined}
+              shareText={tt.t('shareText', { name: voteDone.items.map((i) => i.name).join(', '), contest: order.contestName })} t={tt.t}
+              extra={order.slug ? <a href={`/${encodeURIComponent(order.slug)}`} className="pr-link">Retourner à l’événement</a> : null} />
+          </section>
+        ) : (
         <section className={`pr-card is-${state}`} aria-live="polite">
           <div className="pr-icon" aria-hidden="true">
             {state === 'ok' ? <svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
@@ -200,6 +221,7 @@ export default function RetourPaiementClient() {
           </div>
           {state !== 'ok' && order && <p className="pr-foot">Un souci ? Garde la référence <strong>{order.reference}</strong> : elle permet de retrouver ton paiement. <Link href="/legal/conditions#remboursements">Remboursements et litiges</Link></p>}
         </section>
+        )}
       </main>
     </div>
   );
