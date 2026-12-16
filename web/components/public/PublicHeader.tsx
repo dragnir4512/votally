@@ -4,6 +4,7 @@ import { Brand } from '../ui/States';
 /** En-tête des pages publiques de VOTALLY. Le menu mobile fonctionne sans JavaScript (<details>). */
 const LINKS = [
   { href: '/evenements', label: 'Découvrir' },
+  { href: '/evenements?format=billetterie', label: 'Billetterie' },
   { href: '/categories', label: 'Catégories' },
   { href: '/presentation', label: 'Organisateurs' },
 ];

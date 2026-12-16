@@ -33,9 +33,10 @@ export function tabsFor(contest: MyContest, role: Role): TabDef[] {
     { key: 'votes', label: 'Votes', hint: 'Commandes et packs', icon: '↗', show: voting },
     { key: 'results', label: 'Résultats', hint: 'Classement', icon: '★', show: voting },
     { key: 'tickets', label: 'Billetterie', hint: 'Offres, ventes et accès', icon: '▣', show: ticketing },
-    { key: 'site', label: 'Mini-site', hint: 'Design et publication', icon: '✦', show: true },
     { key: 'payments', label: 'Paiements', hint: 'Revenus, commissions, solde', icon: '₣', show: role === 'owner' && money },
     { key: 'stats', label: 'Statistiques', hint: 'Évolution et répartition', icon: '◔', show: voting || ticketing },
+    // Facultatif : la page standard de l'événement est prête sans rien concevoir ; le mini-site est une option.
+    { key: 'site', label: 'Mini-site (option)', hint: 'Page personnalisée, facultative', icon: '✦', show: true },
     { key: 'settings', label: 'Paramètres', hint: 'Type, équipe et accès', icon: '⚙', show: true },
   ];
   if (isTicketingOnly(contest)) {
@@ -216,7 +217,7 @@ export default function ContestAdmin({ id }: { id: string }) {
           {contest.status !== 'draft' && contest.status !== 'archived'
             ? <a className="vt-btn vt-btn-primary vt-btn-sm" href={`/${contest.slug}`} target="_blank" rel="noreferrer">Voir la page publique ↗</a>
             : <span className="contest-hero-hint">{contest.status === 'draft' ? 'Page publique visible après publication' : 'Événement archivé'}</span>}
-          <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Éditer le mini-site</a>
+          {contest.sitePublished && <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Éditer le mini-site</a>}
         </div>
       </header>
 

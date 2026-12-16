@@ -194,3 +194,41 @@ Le retour arrière **refuse** de s'exécuter s'il existe un événement billette
 
 - Le format ne se change pas après la création (un événement avec vote peut déjà vendre des billets ; l'inverse demande un nouvel événement).
 - Pas de billets gratuits (prix minimum 1 FCFA), comme pour toute la billetterie.
+
+# Billetterie simplifiée (décembre 2026)
+
+Objectif : qu'un visiteur de VOTALLY voie tout de suite les événements qui l'intéressent et achète ses billets en
+2 ou 3 gestes, et qu'un organisateur publie sa billetterie en quelques minutes **sans concevoir de site**.
+Aucune migration ni changement d'API : uniquement l'interface (`web/`).
+
+## Principe
+- **Page standard par défaut** : chaque événement publié a sa page prête à l'emploi (image, date, lieu, billets),
+  rendue par `TicketingView`. Le **mini-site devient une option** pour les grands événements ; s'il est publié, il
+  remplace la page standard comme avant (aucun site existant ne change).
+- **Achat sans compte** : nom, téléphone Mobile Money (e-mail facultatif), paiement, billets avec QR code.
+
+## Visiteurs
+- **Accueil** : nouveau message (« Vos sorties et vos votes, en quelques clics »), champ de recherche, et section
+  **« Billets en vente »** juste après l'en-tête : événements qui vendent des billets, en cours, **les plus proches en
+  date d'abord** (`format=billetterie&status=live&sort=ending`). Section masquée s'il n'y en a aucun. La section
+  « Votes en cours » ne liste plus que les événements avec vote. Le mini-site est présenté plus bas, comme une option.
+- **En-tête public** : lien **« Billetterie »** (`/evenements?format=billetterie`).
+- **Découvrir, filtre Billetterie** : titre « Billets en vente » et tri par défaut « Date la plus proche ».
+- **Page de l'événement (téléphone)** : barre **« Réserver · Dès X FCFA »** fixée en bas d'écran (masquée sur
+  ordinateur, où le bouton du haut suffit).
+
+## Organisateurs
+- **Création** : nouvelle rubrique **« Image de l'événement »** (affiche ou photo, facultative, aperçu immédiat). Elle
+  est envoyée juste après l'enregistrement (`POST /contests/:id/banner`, recadrée en bandeau 1600 × 600). Si l'envoi
+  échoue, l'événement n'est pas recréé : l'organisateur peut réessayer ou « Continuer sans image ». Même champ dans
+  « Informations générales » pour la modifier ensuite.
+- **Dernière étape** : **« Publier et vendre les billets »** ouvre la billetterie et publie l'événement en un clic ;
+  il apparaît aussitôt sur VOTALLY. « Garder en brouillon » conserve l'ancien parcours (publication plus tard).
+- **Gestion** : la rubrique devient **« Mini-site (option) »**, placée avant « Paramètres » ; elle explique que la
+  page standard suffit. Le bouton « Éditer le mini-site » de l'en-tête n'apparaît plus que si un mini-site est publié.
+
+## Tests
+- `npm run web:test` : ordre des rubriques mis à jour (mini-site en fin de liste).
+- `node scripts/e2e/billetterie-simple.mjs [captures]` : 17 contrôles dans un vrai navigateur (création avec image,
+  publication directe, présence sur l'accueil et dans « Billetterie », page standard, achat mobile via la barre
+  « Réserver », mini-site en option). `scripts/e2e/billetterie-seule.mjs` reste valide (18/18) avec « Garder en brouillon ».

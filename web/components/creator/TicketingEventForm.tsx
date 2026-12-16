@@ -1,6 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
+import { uploadFile } from '../../lib/upload';
+import { mediaUrl } from '../../lib/format';
 import { useCatalog } from '../../lib/catalog';
 import { eventInfoOf, type MyContest } from '../../lib/creator';
 
@@ -46,6 +48,24 @@ export default function TicketingEventForm({ contest, eventType, isOwner = true,
   const [saved, setSaved] = useState(false);
   const set = <K extends keyof V>(k: K, val: V[K]) => { setV((x) => ({ ...x, [k]: val })); setSaved(false); };
   const editing = !!contest;
+  // Affiche de l'événement : envoyée juste après l'enregistrement (l'événement doit exister pour la recevoir).
+  const [image, setImage] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!image) { setPreview(null); return; }
+    const url = URL.createObjectURL(image); setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+  const currentImage = preview ?? mediaUrl(contest?.bannerKey ?? null);
+  const sendImage = async (id: string) => {
+    if (!image) return true;
+    try { await uploadFile(`/contests/${id}/banner`, image); setImage(null); return true; }
+    catch (err) {
+      setError(`${editing ? 'Les informations sont enregistrées' : 'L’événement est enregistré'}, mais l’image n’a pas pu être envoyée : ${err instanceof ApiError ? err.message : 'erreur réseau'}. Choisis une autre image ou continue sans image.`);
+      return false;
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,13 +90,17 @@ export default function TicketingEventForm({ contest, eventType, isOwner = true,
     setBusy(true);
     try {
       if (!editing) {
-        const r = await api<{ contest: { id: string } }>('/contests', { body: { ...body, eventMode: 'ticketing_only', eventType, eventInfo: event } });
-        await onSaved(r.contest.id);
+        // Déjà créé (l'envoi de l'image avait échoué) : on ne recrée pas l'événement, on retente seulement l'image.
+        const id = createdId ?? (await api<{ contest: { id: string } }>('/contests', { body: { ...body, eventMode: 'ticketing_only', eventType, eventInfo: event } })).contest.id;
+        setCreatedId(id);
+        if (!(await sendImage(id))) return;
+        await onSaved(id);
       } else {
         await api(`/contests/${contest!.id}`, { method: 'PATCH', body });
         // Réglages des billets : seules les informations de l'événement changent (apparence et logo conservés).
         const current = await api<{ settings: Record<string, unknown> }>(`/contests/${contest!.id}/ticket-settings`);
         await api(`/contests/${contest!.id}/ticket-settings`, { method: 'PUT', body: { ...current.settings, event } });
+        if (!(await sendImage(contest!.id))) return;
         await onSaved(contest!.id);
       }
       setSaved(true);
@@ -96,6 +120,22 @@ export default function TicketingEventForm({ contest, eventType, isOwner = true,
           </select>
         </L>
       </div>
+
+      <section className="form-section" aria-labelledby="tk-image-heading">
+        <div className="form-section-heading"><h2 id="tk-image-heading">Image de l’événement</h2><p>Votre affiche ou une photo : elle rend l’événement reconnaissable sur VOTALLY et en tête de sa page.</p></div>
+        <div className="tk-image-field">
+          {currentImage
+            ? <img className="tk-image-preview" src={currentImage} alt="Aperçu de l’image de l’événement" />
+            : <div className="tk-image-preview is-empty" aria-hidden="true">Aucune image</div>}
+          <div>
+            <label className="btn btn-outline sm filebtn">{currentImage ? 'Changer l’image' : 'Ajouter une image'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setImage(f); setError(null); setSaved(false); } }} /></label>
+            {image && <button type="button" className="btn btn-ghost sm" disabled={busy} onClick={() => setImage(null)}>Retirer</button>}
+            <small className="muted">Facultatif. JPEG, PNG ou WebP, 8 Mo maximum. Format paysage conseillé : l’image est recadrée en bandeau (1600 × 600).</small>
+          </div>
+        </div>
+      </section>
 
       <section className="form-section" aria-labelledby="tk-when-heading">
         <div className="form-section-heading"><h2 id="tk-when-heading">Date et lieu</h2><p>Affichés sur la page publique et imprimés sur les billets.</p></div>
@@ -150,7 +190,8 @@ export default function TicketingEventForm({ contest, eventType, isOwner = true,
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Enregistrement…' : submitLabel}</button>
+        <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Enregistrement…' : createdId && image ? 'Réessayer l’envoi de l’image' : submitLabel}</button>
+        {createdId && !editing && error && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => { setImage(null); setError(null); void onSaved(createdId); }}>Continuer sans image</button>}
         {saved && editing && <span className="ok-text" role="status">✓ Enregistré</span>}
       </div>
     </form>

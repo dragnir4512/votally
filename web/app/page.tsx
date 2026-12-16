@@ -15,17 +15,21 @@ export const revalidate = 30;
 const FALLBACK_TYPES = ['Concours de beauté', 'Élection', 'Awards', 'Festival', 'Compétition sportive', 'Concours de talents', 'Vie étudiante', 'Association'];
 
 const STEPS = [
-  { n: '01', title: 'Choisissez votre type d’événement', text: 'Concours de beauté, awards, musique, campus, élection, sport… La création s’adapte : catégories proposées, fiches des candidats, règlement pré-rempli.' },
-  { n: '02', title: 'Ajoutez vos candidats', text: 'Un nom, une photo, quelques détails. Miss, Mister ou les deux : vous choisissez. Chaque candidat reçoit sa page, son lien et son affiche avec QR code.' },
-  { n: '03', title: 'Publiez et suivez en direct', text: 'Votre page publique est prête tout de suite, à vos couleurs. Votes, classement, billets et recettes se suivent en temps réel. Le mini-site complet reste en option.' },
+  { n: '01', title: 'Choisissez votre type d’événement', text: 'Concours de beauté, awards, musique, campus, élection, sport, spectacle… La création s’adapte : catégories proposées, fiches des candidats, règlement pré-rempli.' },
+  { n: '02', title: 'Ajoutez vos candidats ou vos billets', text: 'Un nom et une photo par candidat (Miss, Mister ou les deux : vous choisissez), chacun avec son affiche à QR code. Ou une date, un lieu, une affiche et vos offres de billets (Standard, VIP…).' },
+  { n: '03', title: 'Publiez et suivez en direct', text: 'Votre page est prête automatiquement et apparaît sur VOTALLY. Votes, ventes de billets, contrôle à l’entrée et recettes se suivent en temps réel. Le mini-site complet reste en option.' },
 ];
 
-const SHOWCASE: UniverseId[] = ['beaute', 'musique', 'sport', 'academique', 'culture', 'evenement'];
+// Mini-site : présenté comme une option pour les grands événements (la page standard suffit à vendre et à voter).
+const SHOWCASE: UniverseId[] = ['musique', 'beaute', 'evenement'];
 
 export default async function Home() {
-  let live: EventList | null = null; let recent: EventList | null = null; let catalog: Catalog | null = null;
+  let tickets: EventList | null = null; let live: EventList | null = null; let recent: EventList | null = null; let catalog: Catalog | null = null;
   try {
-    [live, recent, catalog] = await Promise.all([listEvents({ status: 'live', limit: 6 }), listEvents({ sort: 'recent', limit: 3 }), getCatalog()]);
+    // Billets en vente d'abord (les plus proches en date), puis les votes en cours.
+    [tickets, live, recent, catalog] = await Promise.all([
+      listEvents({ format: 'billetterie', status: 'live', sort: 'ending', limit: 6 }),
+      listEvents({ format: 'votes', status: 'live', limit: 6 }), listEvents({ sort: 'recent', limit: 3 }), getCatalog()]);
   } catch { /* API injoignable : les blocs dynamiques affichent un message, le reste de la page reste utilisable */ }
   const showcase = live && live.events.length ? live : recent;
   const cats = catalog?.categories.filter((c) => c.eventsCount > 0) ?? [];
@@ -41,14 +45,21 @@ export default async function Home() {
         <section className="vh-hero">
           <div className="vt-container vh-hero-grid">
             <div className="vh-hero-copy">
-              <p className="vh-pill"><span aria-hidden="true" />Vote en ligne · Mini-sites · Billetterie</p>
-              <h1>Le public a le <em>dernier mot.</em></h1>
-              <p className="vh-lead">VOTALLY réunit le vote du public, les résultats en direct, la billetterie et un mini-site à votre image pour vos concours, élections, cérémonies et festivals. Paiement par Mobile Money.</p>
+              <p className="vh-pill"><span aria-hidden="true" />Billets · Votes · Mobile Money</p>
+              <h1>Vos sorties et vos votes, <em>en quelques clics.</em></h1>
+              <p className="vh-lead">Concerts, soirées, spectacles, conférences, concours… Trouvez un événement, réservez vos billets par Mobile Money et recevez-les avec leur QR code. Aucun compte à créer.</p>
+              <form className="vh-search" action="/evenements" method="get" role="search" aria-label="Rechercher un événement">
+                <label className="vt-search"><span className="vt-sr">Rechercher un événement</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="m20 20-3.5-3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                  <input name="q" placeholder="Un concert, un artiste, une ville…" maxLength={80} />
+                </label>
+                <button className="vt-btn vt-btn-dark" type="submit">Rechercher</button>
+              </form>
               <div className="vh-actions">
-                <Link href="/inscription" className="vt-btn vt-btn-primary vt-btn-lg">Créer mon événement</Link>
-                <Link href="/evenements" className="vt-btn vt-btn-outline vt-btn-lg">Découvrir les événements</Link>
+                <Link href={tickets && tickets.events.length ? '#billets' : '/evenements?format=billetterie'} className="vt-btn vt-btn-primary vt-btn-lg">Voir les billets en vente</Link>
+                <Link href="/evenements" className="vt-btn vt-btn-outline vt-btn-lg">Tous les événements</Link>
               </div>
-              <p className="vh-login">Déjà organisateur ? <Link href="/connexion">Se connecter</Link></p>
+              <p className="vh-login">Vous organisez un événement ? <Link href="/inscription">Créez-le en 5 minutes</Link> · <Link href="/connexion">Se connecter</Link></p>
               {catalog && catalog.totals.events > 0 && (
                 <dl className="vh-stats">
                   <div><dt>Événements publiés</dt><dd>{count(catalog.totals.events)}</dd></div>
@@ -63,7 +74,7 @@ export default async function Home() {
                 <ThematiqueThumb th={glamour} />
               </div>
               <div className="vh-device vh-device-phone"><ThematiqueThumb th={festival} /></div>
-              <div className="vh-float vh-float-vote"><b>Vote confirmé</b><span>5 votes · Mobile Money</span></div>
+              <div className="vh-float vh-float-vote"><b>Billets confirmés</b><span>2 billets · QR code · Mobile Money</span></div>
               <div className="vh-float vh-float-rank">
                 <b>Classement en direct</b>
                 <ol><li><span>1</span>Awa M.<i style={{ width: '82%' }} /></li><li><span>2</span>Brenda T.<i style={{ width: '58%' }} /></li><li><span>3</span>Chantal N.<i style={{ width: '41%' }} /></li></ol>
@@ -79,26 +90,18 @@ export default async function Home() {
             : types.map((t) => <li key={t}>{t}</li>)}</ul></div>
         </section>
 
-        {/* ---------- Mini-sites ---------- */}
-        <section className="vt-section vh-sites">
-          <div className="vt-container">
-            <div className="vh-head">
-              <p className="vt-kicker">Mini-sites</p>
-              <h2>Un site unique pour chaque événement.</h2>
-              <p className="vt-lead">Chaque univers propose trois thématiques vraiment différentes : mise en page, typographie, cartes des participants, podium et navigation. Vos couleurs, votre logo et vos images font le reste.</p>
+        {/* ---------- Billets en vente : ce que le visiteur vient chercher ---------- */}
+        {tickets && tickets.events.length > 0 && (
+          <section className="vt-section vh-tickets" id="billets">
+            <div className="vt-container">
+              <div className="vt-section-head">
+                <div><p className="vt-kicker">Billetterie</p><h2>Billets en vente</h2><p className="vt-lead">Choisissez votre événement, payez par Mobile Money ou par carte et recevez vos billets tout de suite.</p></div>
+                <Link href="/evenements?format=billetterie&sort=ending" className="vt-link-arrow">Toute la billetterie <span aria-hidden="true">→</span></Link>
+              </div>
+              <EventGrid events={tickets.events} />
             </div>
-            <ul className="vh-universes">
-              {SHOWCASE.map((u) => (
-                <li key={u} className="vh-reveal">
-                  <div className="vh-universe-head"><h3>{UNIVERSES[u].label}</h3><span>{UNIVERSES[u].hint}</span></div>
-                  <ul className="vh-thumbs">
-                    {thematiquesOf(u).map((th) => <li key={th.id}><ThematiqueThumb th={th} /><span>{th.name}</span></li>)}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* ---------- Vote, résultats, billetterie ---------- */}
         <section className="vt-section vt-section-soft">
@@ -148,13 +151,34 @@ export default async function Home() {
           <div className="vt-container vh-split">
             <div>
               <p className="vt-kicker">Pour les organisateurs</p>
-              <h2>Du lancement au résultat, sans friction.</h2>
-              <p className="vt-lead">Un espace unique pour créer l’événement, composer son mini-site, accueillir les votes payants et gratuits, vendre des billets et suivre vos recettes.</p>
+              <h2>Votre billetterie en ligne en 5 minutes.</h2>
+              <p className="vt-lead">Créez l’événement, ajoutez vos billets et publiez : votre page est prête, visible par tous les visiteurs de VOTALLY et facile à partager sur WhatsApp. Votes du public, contrôle des billets à l’entrée et suivi des recettes sont inclus.</p>
               <div className="vt-inline-actions"><Link href="/presentation" className="vt-btn vt-btn-outline">Découvrir VOTALLY</Link><Link href="/inscription" className="vt-btn vt-btn-primary">Créer un compte</Link></div>
             </div>
             <ol className="vh-steps">
               {STEPS.map((s) => <li key={s.n} className="vh-reveal"><span>{s.n}</span><div><h3>{s.title}</h3><p>{s.text}</p></div></li>)}
             </ol>
+          </div>
+        </section>
+
+        {/* ---------- Mini-sites ---------- */}
+        <section className="vt-section vh-sites">
+          <div className="vt-container">
+            <div className="vh-head">
+              <p className="vt-kicker">En option · Mini-site</p>
+              <h2>Pour les grands événements, un site à votre image.</h2>
+              <p className="vt-lead">Inutile pour vendre des billets : chaque événement a déjà sa page prête à l’emploi. Si vous voulez aller plus loin, le mini-site ajoute vos couleurs, votre logo, vos images et des thématiques au choix.</p>
+            </div>
+            <ul className="vh-universes">
+              {SHOWCASE.map((u) => (
+                <li key={u} className="vh-reveal">
+                  <div className="vh-universe-head"><h3>{UNIVERSES[u].label}</h3><span>{UNIVERSES[u].hint}</span></div>
+                  <ul className="vh-thumbs">
+                    {thematiquesOf(u).map((th) => <li key={th.id}><ThematiqueThumb th={th} /><span>{th.name}</span></li>)}
+                  </ul>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
