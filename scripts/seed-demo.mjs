@@ -4,6 +4,11 @@
 // Affiche l'adresse du concours à ouvrir dans le navigateur.
 const API = process.env.API_URL ?? 'http://localhost:3000';
 const WEB = process.env.WEB_URL ?? 'http://localhost:3001';
+// Données FICTIVES : uniquement contre une API locale, jamais contre une base de production.
+if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(API)) {
+  console.error(`Refusé : ce script crée des données fictives et ne s'exécute que contre une API locale (API_URL=${API}).`);
+  process.exit(1);
+}
 
 async function call(path, { method = 'POST', body, cookie } = {}) {
   const res = await fetch(API + path, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });

@@ -6,6 +6,11 @@
 // Aucune donnée n'est inventée côté interface : tout passe par les mêmes routes que l'application.
 const API = process.env.API_URL ?? 'http://localhost:3000';
 const WEB = process.env.WEB_URL ?? 'http://localhost:3001';
+// Données FICTIVES : uniquement contre une API locale, jamais contre une base de production.
+if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(API)) {
+  console.error(`Refusé : ce script crée des données fictives et ne s'exécute que contre une API locale (API_URL=${API}).`);
+  process.exit(1);
+}
 
 let ipSeq = 10;
 const nextIp = () => `10.77.${Math.floor(ipSeq / 250) % 250}.${(ipSeq++ % 250) + 1}`;   // limites par IP : une IP par appel public
