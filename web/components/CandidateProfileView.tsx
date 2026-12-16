@@ -7,8 +7,10 @@ import ShareBar from './ShareBar';
 import VoteSheet from './VoteSheet';
 import { useLang } from './useLang';
 import { EventFooter, EventHeader } from './event/EventChrome';
+import { mediaLink, profileFacts } from '../lib/setup';
+import PosterButton from './CampaignPoster';
 
-export default function CandidateProfileView({ contest, candidates, packs, base, candidateNumber, eventType }:
+export default function CandidateProfileView({ contest, candidates, packs, base, candidateNumber, eventType, categories = [] }:
   ContestPage & { base: string; candidateNumber: number }) {
   const { lang, setLang, t, err } = useLang(contest.defaultLocale);
   const candidate = candidates.find((c) => c.number === candidateNumber) as Candidate;
@@ -37,7 +39,11 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
   const selected = useMemo(() => [candidate], [candidate]);
 
   const pLabel = lang === 'fr' ? (eventType?.participantLabelPlural ?? 'Participants') : 'Participants';
-  const others = candidates.filter((c) => c.id !== candidate.id).slice(0, 4);
+  const category = categories.find((k) => k.id === candidate.categoryId)?.name ?? null;
+  // Autres participants : de la même catégorie d'abord (Miss avec les Miss…).
+  const others = [...candidates.filter((c) => c.id !== candidate.id && c.categoryId === candidate.categoryId), ...candidates.filter((c) => c.id !== candidate.id && c.categoryId !== candidate.categoryId)].slice(0, 4);
+  const facts = profileFacts(eventType?.fields, candidate.profile);
+  const media = mediaLink(candidate.profile);
 
   return (
     <div className="ev-page ev-profile-page" style={style}>
@@ -52,21 +58,28 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
           <div className="ev-profile-info">
             <p className="ev-meta-line"><span className={`ev-pill ev-pill-${canVote ? 'live' : over ? 'ended' : notStarted ? 'upcoming' : 'paused'}`}><i aria-hidden="true" />{status}</span><span>{contest.name}</span></p>
             <h1>{candidate.name}</h1>
-            {candidate.kindLabel && <p className="ev-muted">{candidate.kindLabel}</p>}
+            {(category || candidate.kindLabel) && <p className="ev-profile-cat">{category ?? candidate.kindLabel}</p>}
             {candidate.description
               ? <p className="ev-prose">{candidate.description}</p>
               : <p className="ev-prose ev-muted">{lang === 'fr' ? 'Aucune présentation n’a encore été publiée.' : 'No biography has been published yet.'}</p>}
             <dl className="ev-profile-facts">
               <div><dt>{lang === 'fr' ? 'Numéro' : 'Number'}</dt><dd>#{candidate.number}</dd></div>
-              <div><dt>{pLabel}</dt><dd>{candidates.length}</dd></div>
+              {facts.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
+              {facts.length === 0 && <div><dt>{pLabel}</dt><dd>{candidates.length}</dd></div>}
               {contest.voteType !== 'free' && <div><dt>{lang === 'fr' ? 'Prix par vote' : 'Price per vote'}</dt><dd>{formatXaf(contest.votePriceXaf, lang)}</dd></div>}
             </dl>
             {canVote ? <button type="button" className="vt-btn vt-btn-primary vt-btn-lg ev-profile-vote" onClick={() => setSheet(true)}>
               {lang === 'fr' ? `Voter pour ${candidate.name}` : `Vote for ${candidate.name}`}</button>
               : <p className="vt-notice"><span className="vt-notice-icon" aria-hidden="true">i</span><span className="vt-notice-body">{lang === 'fr' ? 'Le vote n’est pas disponible actuellement.' : 'Voting is not currently available.'}</span></p>}
+            {media && <a className="vt-btn vt-btn-outline ev-profile-media" href={media} target="_blank" rel="noreferrer">▶ {lang === 'fr' ? (eventType?.code === 'music' ? 'Écouter' : 'Voir la vidéo') : 'Watch / listen'}</a>}
             <div id="profil-partager" className="ev-profile-share">
               <p className="vt-kicker">{lang === 'fr' ? 'Partager ce profil' : 'Share this profile'}</p>
               {shareUrl && <ShareBar url={shareUrl} text={shareText} t={t} />}
+              {shareUrl && <div className="ev-profile-poster">
+                <PosterButton className="vt-btn vt-btn-outline" label={lang === 'fr' ? 'Télécharger l’affiche avec QR code' : 'Download poster with QR code'}
+                  input={{ eventName: contest.name, candidateName: candidate.name, number: candidate.number, category, imageKey: candidate.imageKey, bannerKey: contest.bannerKey, url: shareUrl, color }} />
+                <small className="ev-muted">{lang === 'fr' ? 'À publier en statut WhatsApp : on scanne, on vote.' : 'Post it on WhatsApp status: scan and vote.'}</small>
+              </div>}
             </div>
           </div>
         </section>

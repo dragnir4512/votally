@@ -8,7 +8,7 @@ export const catalogRouter = Router();
 catalogRouter.use(requireAuth);
 
 catalogRouter.get('/event-types', ah(async (_req, res) => {
-  const r = await q(`SELECT code, label, description, vocabulary, default_modules, allowed_modules
+  const r = await q(`SELECT code, label, description, vocabulary, default_modules, allowed_modules, setup
                        FROM event_types WHERE is_active ORDER BY sort_order, code`);
   res.json({ eventTypes: r.rows.map((x) => toCamel(x)) });
 }));

@@ -9,6 +9,7 @@ import VoteSheet from './VoteSheet';
 import TicketSheet from './TicketSheet';
 import { useLang } from './useLang';
 import { EventFooter, EventHeader } from './event/EventChrome';
+import { mediaLink, profileFacts } from '../lib/setup';
 
 export type PublicSection = 'home' | 'candidates' | 'ranking' | 'rules' | 'about';
 
@@ -16,7 +17,7 @@ export type PublicSection = 'home' | 'candidates' | 'ranking' | 'rules' | 'about
  * Page publique d'un événement sans mini-site publié (phase 7 : refonte complète).
  * Même comportement qu'avant : sélection des participants, feuille de vote, billetterie, classement, partage, FR/EN.
  */
-export default function ContestView({ contest, candidates, packs, base, focusNumber, section = 'home', eventType, platformCategory }:
+export default function ContestView({ contest, candidates, packs, base, focusNumber, section = 'home', eventType, platformCategory, categories = [] }:
   ContestPage & { base: string; focusNumber?: number; section?: PublicSection }) {
   const { lang, setLang, t, err } = useLang(contest.defaultLocale);
   const fr = lang === 'fr';
@@ -24,12 +25,15 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
   const [now, setNow] = useState<number | null>(null);
   const [origin, setOrigin] = useState('');
   const [search, setSearch] = useState('');
+  const [catTab, setCatTab] = useState<string>('all');
   const route = (path: string) => `${base}${path}` || '/';
   const focus = candidates.find((c) => c.number === focusNumber);
   const [selected, setSelected] = useState<string[]>(focus ? [focus.id] : []);
 
   useEffect(() => {
     setNow(Date.now()); setOrigin(window.location.origin);
+    const wanted = new URLSearchParams(window.location.search).get('categorie');
+    if (wanted) setCatTab(wanted);
     if (focus) document.getElementById(`c${focus.number}`)?.scrollIntoView({ block: 'center' });
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -60,27 +64,43 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
     return cur.length >= contest.maxChoicesPerVote ? cur : [...cur, id];
   });
   const chosen = useMemo(() => selected.map((id) => candidates.find((c) => c.id === id)!).filter(Boolean), [selected, candidates]);
+  // 036 : présentation selon le type (portraits, catégories d'awards, écoute pour la musique…) et onglets par catégorie.
+  const layout = eventType?.layout ?? 'grid';
+  const cats = categories.filter((k) => candidates.some((c) => c.categoryId === k.id));
+  const catName = (id: string | null | undefined) => cats.find((k) => k.id === id)?.name ?? null;
+  const activeCat = cats.some((k) => k.id === catTab) ? catTab : 'all';
+  const inTab = useMemo(() => (activeCat === 'all' ? candidates : candidates.filter((c) => c.categoryId === activeCat)), [candidates, activeCat]);
   const filtered = useMemo(() => {
     const q = search.trim().toLocaleLowerCase(fr ? 'fr' : 'en');
-    return q ? candidates.filter((c) => c.name.toLocaleLowerCase(fr ? 'fr' : 'en').includes(q) || String(c.number).includes(q)) : candidates;
-  }, [candidates, search, fr]);
+    return q ? inTab.filter((c) => c.name.toLocaleLowerCase(fr ? 'fr' : 'en').includes(q) || String(c.number).includes(q)) : inTab;
+  }, [inTab, search, fr]);
   const pageUrl = origin ? `${origin}${base}` : '';
   const shareText = t('shareText', { name: focus?.name ?? contest.name, contest: contest.name });
   const votePrice = contest.voteType === 'free' ? (fr ? 'Gratuit' : 'Free')
     : contest.voteType === 'mixed' ? `${fr ? 'Gratuit ou' : 'Free or'} ${formatXaf(contest.votePriceXaf, lang)}` : formatXaf(contest.votePriceXaf, lang);
   const style = { '--primary': color, '--ev-accent': color } as CSSProperties;
-  const preview = candidates.slice(0, 8);
+  const preview = inTab.slice(0, 8);
   const contact = site.contactEmail || site.contactPhone || site.websiteUrl || site.instagramUrl || site.facebookUrl;
 
-  const participantsGrid = (list: typeof candidates) => (
+  const participantsGrid = (list: typeof candidates, showCat = true) => (
     <div className="ev-grid">
       {list.map((c) => <CandidateCard key={c.id} c={c} t={t} canVote={canVote} selected={selected.includes(c.id)} highlight={c.number === focusNumber}
-        onToggle={() => toggle(c.id)} href={`${base}/c/${c.number}`} />)}
+        onToggle={() => toggle(c.id)} href={`${base}/c/${c.number}`} category={showCat && cats.length > 1 && activeCat === 'all' ? catName(c.categoryId) : null}
+        facts={profileFacts(eventType?.fields, c.profile).slice(0, 2).map((f) => f.value).join(' · ')}
+        media={mediaLink(c.profile)} mediaLabel={layout === 'media' && eventType?.code === 'music' ? (fr ? 'Écouter' : 'Listen') : (fr ? 'Voir la vidéo' : 'Watch')} />)}
+    </div>
+  );
+  const catTabs = cats.length > 1 && (
+    <div className="ev-cat-tabs" role="tablist" aria-label={fr ? 'Catégories' : 'Categories'}>
+      <button type="button" role="tab" aria-selected={activeCat === 'all'} className={activeCat === 'all' ? 'on' : ''} onClick={() => setCatTab('all')}>
+        {fr ? 'Tous' : 'All'} <small>{candidates.length}</small></button>
+      {cats.map((k) => <button key={k.id} type="button" role="tab" aria-selected={activeCat === k.id} className={activeCat === k.id ? 'on' : ''} onClick={() => setCatTab(k.id)}>
+        {k.name} <small>{candidates.filter((c) => c.categoryId === k.id).length}</small></button>)}
     </div>
   );
 
   return (
-    <div className={`ev-page ev-phase-${phase}`} style={style}>
+    <div className={`ev-page ev-phase-${phase} ev-layout-${layout}`} style={style}>
       <a className="ev-skip" href="#ev-main">{fr ? 'Aller au contenu' : 'Skip to content'}</a>
       <EventHeader contest={contest} base={base} current={section} participantsLabel={pLabel} lang={lang} setLang={setLang} shareHref={route('/#partager')} />
 
@@ -137,13 +157,31 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
 
         {section === 'home' && (
           <>
+            <section className="ev-howto" aria-label={fr ? 'Comment voter' : 'How to vote'}>
+              <ol className="ev-wrap">
+                <li><b>1</b><span><strong>{fr ? `Choisis ton ${pOne.toLowerCase()}` : 'Pick a participant'}</strong><small>{fr ? 'Ouvre sa fiche ou sélectionne-le dans la liste.' : 'Open a profile or select from the list.'}</small></span></li>
+                <li><b>2</b><span><strong>{contest.voteType === 'free' ? (fr ? 'Vote avec ton numéro' : 'Vote with your phone') : (fr ? 'Paie ton vote' : 'Pay for your vote')}</strong><small>{contest.voteType === 'free' ? (fr ? 'Gratuit, sans inscription.' : 'Free, no sign-up.') : (fr ? `${votePrice} le vote · Mobile Money ou carte.` : `${votePrice} per vote · Mobile Money or card.`)}</small></span></li>
+                <li><b>3</b><span><strong>{fr ? 'Suis le classement' : 'Follow the ranking'}</strong><small>{contest.resultsDisplay === 'realtime' ? (fr ? 'Mis à jour en direct.' : 'Updated live.') : (fr ? 'Dévoilé à la clôture.' : 'Revealed at closing.')}</small></span></li>
+              </ol>
+            </section>
             <section className="ev-section">
               <div className="ev-wrap">
                 <div className="ev-section-head">
-                  <div><p className="vt-kicker">{fr ? 'En compétition' : 'Competing'}</p><h2>{pLabel}</h2></div>
-                  {candidates.length > preview.length && <a className="vt-link-arrow" href={route('/candidats')}>{fr ? `Voir les ${candidates.length}` : `See all ${candidates.length}`} <span aria-hidden="true">→</span></a>}
+                  <div><p className="vt-kicker">{layout === 'categories' ? (fr ? 'Les nommés' : 'Nominees') : (fr ? 'En compétition' : 'Competing')}</p><h2>{layout === 'categories' && cats.length > 1 ? (fr ? 'Les catégories' : 'Categories') : pLabel}</h2></div>
+                  {candidates.length > 8 && <a className="vt-link-arrow" href={route('/candidats')}>{fr ? `Voir les ${candidates.length}` : `See all ${candidates.length}`} <span aria-hidden="true">→</span></a>}
                 </div>
-                {candidates.length ? participantsGrid(preview)
+                {layout === 'categories' && cats.length > 1 ? (
+                  <div className="ev-cat-blocks">
+                    {cats.map((k) => {
+                      const list = candidates.filter((c) => c.categoryId === k.id);
+                      return <section key={k.id} className="ev-cat-block" aria-labelledby={`cat-${k.id}`}>
+                        <header><h3 id={`cat-${k.id}`}>{k.name}</h3><span>{list.length} {fr ? (list.length > 1 ? 'nommés' : 'nommé') : 'nominees'}</span></header>
+                        {participantsGrid(list.slice(0, 4), false)}
+                        {list.length > 4 && <a className="vt-link-arrow" href={`${route('/candidats')}?categorie=${k.id}`}>{fr ? `Les ${list.length} nommés` : `All ${list.length}`} <span aria-hidden="true">→</span></a>}
+                      </section>;
+                    })}
+                  </div>
+                ) : candidates.length ? <>{catTabs}{participantsGrid(preview)}</>
                   : <div className="vt-empty"><span className="vt-empty-mark" aria-hidden="true">?</span><h3>{fr ? 'Aucun participant publié' : 'No participants yet'}</h3></div>}
               </div>
             </section>
@@ -197,6 +235,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={fr ? 'Nom ou numéro' : 'Name or number'} />
                 {search && <button type="button" className="ev-search-clear" onClick={() => setSearch('')} aria-label={fr ? 'Effacer la recherche' : 'Clear search'}>×</button>}
               </label>
+              {catTabs}
               <p className="vt-result-count" role="status">{filtered.length} / {candidates.length}</p>
               {filtered.length ? participantsGrid(filtered)
                 : <div className="vt-empty"><span className="vt-empty-mark" aria-hidden="true">?</span><h3>{fr ? 'Aucun résultat' : 'No match'}</h3><p className="vt-empty-text">{fr ? 'Essayez un autre nom ou numéro.' : 'Try another name or number.'}</p></div>}

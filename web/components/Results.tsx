@@ -4,7 +4,8 @@ import { api, ApiError } from '../lib/client';
 import { initials, mediaUrl } from '../lib/format';
 import type { T } from '../lib/i18n';
 
-interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes: number; rank: number; percent: number }
+interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes: number; rank: number; percent: number; categoryRank?: number }
+interface Group { categoryId: string | null; categoryName: string | null; totalVotes: number; results: Row[] }
 
 export default function Results({ slug, realtime, t, err }: { slug: string; realtime: boolean; t: T['t']; err: T['err'] }) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -13,14 +14,17 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
   const [contestStatus, setContestStatus] = useState<'active' | 'paused' | 'closed'>('active');
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [loadError, setLoadError] = useState(false);
+  // Classement par catégorie (Miss / Mister, une catégorie d'awards…) : un onglet par catégorie, « Général » sinon.
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [tab, setTab] = useState<string>('all');
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const r = await api<{ results: Row[]; totalVotes: number; status: 'active' | 'paused' | 'closed' }>(`/public/contests/${slug}/results`);
+        const r = await api<{ results: Row[]; totalVotes: number; status: 'active' | 'paused' | 'closed'; byCategory?: Group[] }>(`/public/contests/${slug}/results`);
         if (alive) {
-          setRows(r.results); setTotal(r.totalVotes); setContestStatus(r.status);
+          setRows(r.results); setTotal(r.totalVotes); setContestStatus(r.status); setGroups((r.byCategory ?? []).filter((g) => g.categoryId));
           setHidden(false); setLoadError(false); setUpdatedAt(Date.now());
         }
       } catch (e) {
@@ -38,6 +42,18 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
 
   if (hidden) return <p className="muted center pad">{t('resultsHidden')}</p>;
   if (!rows) return <p className="muted center pad">{loadError ? 'Impossible de charger le classement. Réessayez dans quelques instants.' : t('loading')}</p>;
+  const group = tab === 'all' ? null : groups.find((g) => g.categoryId === tab) ?? null;
+  const tabs = groups.length >= 2 && (
+    <div className="results-tabs" role="tablist" aria-label="Classement par catégorie">
+      <button type="button" role="tab" aria-selected={!group} className={!group ? 'on' : ''} onClick={() => setTab('all')}>Général</button>
+      {groups.map((g) => <button key={g.categoryId} type="button" role="tab" aria-selected={group?.categoryId === g.categoryId} className={group?.categoryId === g.categoryId ? 'on' : ''} onClick={() => setTab(g.categoryId!)}>{g.categoryName}</button>)}
+    </div>
+  );
+  if (group) { return <>{tabs}<Board rows={group.results.map((x) => ({ ...x, rank: x.categoryRank ?? x.rank }))} total={group.totalVotes} contestStatus={contestStatus} updatedAt={updatedAt} t={t} /></>; }
+  return <>{tabs}<Board rows={rows} total={total} contestStatus={contestStatus} updatedAt={updatedAt} t={t} /></>;
+}
+
+function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; total: number; contestStatus: 'active' | 'paused' | 'closed'; updatedAt: number | null; t: T['t'] }) {
   if (!total || !rows.length) return <div className="results-empty"><span className="results-empty-mark">—</span><strong>{t('noResults')}</strong><p>Le classement apparaîtra dès l'enregistrement des premiers votes validés.</p></div>;
 
   const podium = rows.filter((r) => r.rank <= 3).sort((a, b) => a.rank - b.rank);

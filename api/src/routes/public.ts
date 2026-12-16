@@ -17,6 +17,20 @@ import { voteConfirmation } from '../voting/confirmation.js';
 
 export const publicRouter = Router();
 
+/**
+ * Type d'événement vu par le public (036) : vocabulaire (adapté au choix Miss / Mister d'un concours de beauté),
+ * présentation de la page et champs publics de la fiche candidat. Aucune donnée interne.
+ */
+export function publicEventType(et: any, siteContent: any) {
+  const setup = et.setup ?? {};
+  const audience = siteContent?.audience;
+  const voc = (audience && setup.audiences?.[audience]?.participant) || et.vocabulary?.participant || {};
+  const fields = Array.isArray(setup.fields) ? setup.fields.filter((f: any) => f && typeof f.key === 'string' && f.public !== false)
+    .map((f: any) => ({ key: f.key, label: String(f.label ?? f.key), type: f.type ?? 'text' })) : [];
+  return { code: et.code, label: et.label?.fr ?? et.code, participantLabel: voc.fr ?? 'Participant', participantLabelPlural: voc.fr_pl ?? 'Participants',
+    layout: typeof setup.layout === 'string' ? setup.layout : 'grid', fields };
+}
+
 /** Concours visible publiquement (jamais les brouillons ; mot de passe vérifié pour les concours privés). */
 async function loadPublicContest(req: Request, slug: string) {
   const c = (await q(`SELECT * FROM contests WHERE slug = $1 AND status IN ('active','paused','closed') AND moderation_hidden_at IS NULL`, [slug.toLowerCase()])).rows[0];
@@ -44,7 +58,7 @@ export async function publicContestPayload(c: any) {
     listSessions(c.id),
     q('SELECT id, name, description, sort_order FROM event_categories WHERE contest_id = $1 AND is_active ORDER BY sort_order, name', [c.id]),
     // Phase 7 : type d'événement (vocabulaire des participants) et catégorie de la plateforme, pour l'interface publique.
-    q(`SELECT et.code, et.label, et.vocabulary, pc.code AS category_code, pc.label AS category_label
+    q(`SELECT et.code, et.label, et.vocabulary, et.setup, pc.code AS category_code, pc.label AS category_label
          FROM event_types et LEFT JOIN platform_categories pc ON pc.code = $2 WHERE et.code = $1`, [c.event_type ?? 'contest', c.category_code ?? null]),
   ]);
   const et = catalog.rows[0];
@@ -65,8 +79,7 @@ export async function publicContestPayload(c: any) {
     packs: packs.rows.filter((x) => !primary || x.voting_session_id === primary.id).map((x) => toCamel(x)),
     votingSessions: sessions.map((x) => ({ ...publicSession(c, x), packs: packs.rows.filter((p) => p.voting_session_id === x.id).map((p) => toCamel(p)) })),
     categories: categories.rows.map((x) => toCamel(x)),
-    eventType: et ? { code: et.code, label: et.label?.fr ?? et.code, participantLabel: et.vocabulary?.participant?.fr ?? 'Participant',
-      participantLabelPlural: et.vocabulary?.participant?.fr_pl ?? 'Participants' } : null,
+    eventType: et ? publicEventType(et, c.site_content) : null,
     platformCategory: et?.category_code ? { code: et.category_code, label: et.category_label } : null,
   };
 }
