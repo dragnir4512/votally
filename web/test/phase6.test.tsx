@@ -35,9 +35,9 @@ describe('rubriques selon le type et les options', () => {
   it('élection : pas de billetterie ; festival sans vote : ni votes ni résultats', () => {
     const election = contest({ eventType: 'election', eventTypeDefaultModules: ['participants', 'voting', 'results'], eventTypeAllowedModules: ['categories'] });
     const keys = tabsFor(election, 'owner').map((t) => t.key);
-    expect(keys).toEqual(['overview', 'info', 'participants', 'votes', 'results', 'site', 'payments', 'stats', 'settings']);
+    expect(keys).toEqual(['overview', 'info', 'participants', 'votes', 'results', 'payments', 'stats', 'site', 'settings']);   // mini-site : rubrique facultative, en fin de liste
     const festival = contest({ voteType: 'free', eventTypeDefaultModules: ['ticketing'], eventTypeAllowedModules: [] });
-    expect(tabsFor(festival, 'owner').map((t) => t.key)).toEqual(['overview', 'info', 'tickets', 'site', 'payments', 'stats', 'settings']);
+    expect(tabsFor(festival, 'owner').map((t) => t.key)).toEqual(['overview', 'info', 'tickets', 'payments', 'stats', 'site', 'settings']);
   });
 
   it('paiements réservés au propriétaire et absents d\'un événement gratuit sans billetterie', () => {

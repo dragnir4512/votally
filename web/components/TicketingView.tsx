@@ -208,6 +208,16 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
         )}
       </main>
 
+      {/* Mobile : le bouton d'achat reste toujours à portée de pouce (achat en 2-3 gestes, sans compte). */}
+      {section === 'home' && selling && onSale.length > 0 && (
+        <div className="ev-votebar tk-buybar" role="region" aria-label={fr ? 'Réserver' : 'Book'}>
+          <div className="ev-votebar-inner">
+            <div><strong>{from !== null ? `${fr ? 'Dès' : 'From'} ${formatXaf(from, lang)}` : contest.name}</strong><small>{dayLong ?? contest.name}{venue ? ` · ${venue}` : ''}</small></div>
+            <TicketSheet slug={contest.slug} lang={lang} preloaded={offers ?? undefined} buttonClassName="vt-btn vt-btn-primary" label={fr ? 'Réserver' : 'Book'} />
+          </div>
+        </div>
+      )}
+
       <EventFooter contest={contest} lang={lang} />
     </div>
   );

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 // Miniature d'une thématique : sa composition (hero, cartes, podium) dessinée avec ses propres couleurs.
 // Partagée par l'éditeur (choix de la thématique) et la page d'accueil de VOTALLY. Aucun état : rendu serveur possible.
 import type { Thematique } from '../../lib/site/thematiques';
@@ -14,7 +15,7 @@ export function ThematiqueThumb({ th, colors }: { th: Thematique; colors?: { pri
       case 'masthead': return <>{line(10, 18, 140, 1, tx, .5)}<rect x="10" y="23" width="140" height="14" fill={tx} opacity=".9" />{line(10, 40, 140, 1, tx, .5)}<rect x="10" y="45" width="80" height="34" fill={sf} stroke={tx} strokeOpacity=".15" />{line(96, 48, 54, 2.5, tx, .5)}{line(96, 54, 46, 2.5, tx, .5)}<rect x="96" y="62" width="30" height="7" fill={p} /></>;
       case 'poster': return <><path d="M95 12h65v62H78z" fill={p} />{line(10, 24, 74, 9, tx)}{line(10, 36, 56, 9, p)}{line(10, 50, 40, 2.5, tx, .5)}<rect x="108" y="26" width="34" height="34" fill={sf} stroke={bg} strokeWidth="2" /></>;
       case 'mosaic': return <>{line(10, 22, 62, 7, tx)}{line(10, 33, 48, 7, tx)}<rect x="10" y="46" width="30" height="7" rx="3.5" fill={p} />{[0, 1, 2].map((i) => <rect key={i} x={92 + i * 21} y={i % 2 ? 26 : 18} width="18" height="26" rx="3" fill={i === 1 ? a : sf} stroke={tx} strokeOpacity=".15" />)}<rect x="0" y="64" width="160" height="8" fill={p} opacity=".9" /></>;
-      case 'stage': return <><rect x="0" y="12" width="160" height="62" fill={tx} opacity=".9" />{line(10, 26, 84, 9, '#fff')}{line(10, 39, 60, 9, '#fff')}{[0, 1, 2, 3].map((i) => line(110, 26 + i * 9, 40, 1.5, p))}</>;
+      case 'stage': return <><rect x="0" y="12" width="160" height="62" fill={tx} opacity=".9" />{line(10, 26, 84, 9, '#fff')}{line(10, 39, 60, 9, '#fff')}{[0, 1, 2, 3].map((i) => <Fragment key={i}>{line(110, 26 + i * 9, 40, 1.5, p)}</Fragment>)}</>;
       case 'seal': return <><circle cx="80" cy="28" r="9" fill={sf} stroke={p} strokeWidth="1.5" />{line(48, 42, 64, 5, p)}{line(58, 51, 44, 2.5, tx, .5)}<rect x="68" y="58" width="24" height="7" rx="2" fill={p} />{line(20, 72, 120, 1, p, .5)}</>;
       case 'split': default: return <>{line(10, 24, 70, 6, tx)}{line(10, 34, 52, 6, tx)}{line(10, 46, 60, 2.5, tx, .5)}<rect x="10" y="54" width="26" height="8" rx={th.button === 'pill' ? 4 : 1} fill={p} /><rect x="100" y="18" width="48" height="56" rx="4" fill={sf} stroke={tx} strokeOpacity=".15" /></>;
     }
@@ -33,7 +34,7 @@ export function ThematiqueThumb({ th, colors }: { th: Thematique; colors?: { pri
   return (
     <svg className="se-th-thumb" viewBox="0 0 160 110" role="img" aria-label={`Miniature de la thématique ${th.name}`}>
       <rect width="160" height="110" fill={bg} />
-      {th.nav === 'overlay' ? <>{line(8, 6, 8, 1.2)}{line(8, 8.5, 8, 1.2)}<circle cx="80" cy="7" r="3" fill={p} /></> : <><circle cx="12" cy="7" r="3" fill={p} />{th.nav === 'bar' && [0, 1, 2].map((i) => line(60 + i * 16, 6, 12, 1.5, tx, .5))}<rect x="132" y="4" width="20" height="6" rx="3" fill={p} /></>}
+      {th.nav === 'overlay' ? <>{line(8, 6, 8, 1.2)}{line(8, 8.5, 8, 1.2)}<circle cx="80" cy="7" r="3" fill={p} /></> : <><circle cx="12" cy="7" r="3" fill={p} />{th.nav === 'bar' && [0, 1, 2].map((i) => <Fragment key={i}>{line(60 + i * 16, 6, 12, 1.5, tx, .5)}</Fragment>)}<rect x="132" y="4" width="20" height="6" rx="3" fill={p} /></>}
       {hero}
       {th.deco === 'pattern' && <rect x="0" y="75" width="160" height="3" fill={p} />}
       {cards}
