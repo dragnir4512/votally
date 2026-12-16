@@ -119,3 +119,10 @@
   .vh-float, .vh-reveal { animation: none !important; }
   .vh-thumbs li:hover svg { transform: none; }
 }
+
+/* ---------- Recherche dans le hero et billets en vente (simplification de la billetterie) ---------- */
+.vh-search { display: grid; grid-template-columns: 1fr auto; gap: .5rem; margin-top: 1.8rem; max-width: 560px; background: #fff; padding: .45rem; border-radius: 16px; border: 1px solid var(--vt-line); box-shadow: 0 10px 28px rgba(23,23,27,.06); }
+.vh-search .vt-btn { min-height: 48px; border-radius: 12px; }
+.vh-search + .vh-actions { margin-top: 1.2rem; }
+.vh-tickets { padding-top: clamp(2.5rem, 5vw, 3.5rem); }
+.vh-tickets .vt-lead { margin: .4rem 0 0; }

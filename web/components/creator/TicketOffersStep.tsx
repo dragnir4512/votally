@@ -7,8 +7,8 @@ type Offer = { id: string; name: string; priceXaf: number; capacity: number | nu
 
 /**
  * Création d'un événement en billetterie seule, dernière étape : offres de billets (nom, prix, quantité),
- * puis ouverture de la billetterie. Tout est enregistré immédiatement (brouillon) ; rien n'est public avant
- * la publication de l'événement, depuis sa page de gestion.
+ * puis publication directe (billetterie ouverte + événement publié : il apparaît aussitôt sur VOTALLY avec sa
+ * page standard, sans mini-site à concevoir) ou mise en attente en brouillon.
  */
 export default function TicketOffersStep({ contestId, onDone }: { contestId: string; onDone: () => void }) {
   const [offers, setOffers] = useState<Offer[] | null>(null);
@@ -40,10 +40,16 @@ export default function TicketOffersStep({ contestId, onDone }: { contestId: str
     finally { setBusy(false); }
   };
 
-  const finish = async () => {
+  const finish = async (publish: boolean) => {
     setBusy(true); setError(null);
-    try { await api(`/contests/${contestId}/ticketing`, { method: 'PATCH', body: { enabled: true } }); onDone(); }
-    catch (err) { setError(err instanceof ApiError ? err.message : 'Impossible d’ouvrir la billetterie.'); setBusy(false); }
+    try {
+      if (offers?.length) await api(`/contests/${contestId}/ticketing`, { method: 'PATCH', body: { enabled: true } });
+      if (publish) await api(`/contests/${contestId}/actions/activate`, { method: 'POST', body: {} });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : publish ? 'Impossible de publier l’événement. Il reste enregistré en brouillon.' : 'Impossible d’ouvrir la billetterie.');
+      setBusy(false);
+    }
   };
 
   return (
@@ -67,10 +73,10 @@ export default function TicketOffersStep({ contestId, onDone }: { contestId: str
       </form>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions create-flow-actions">
-        <button type="button" className="btn btn-primary" disabled={busy || !offers?.length} onClick={finish}>Ouvrir la billetterie et terminer</button>
-        <button type="button" className="btn btn-outline" disabled={busy} onClick={onDone}>Terminer plus tard</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !offers?.length} onClick={() => finish(true)}>{busy ? 'Un instant…' : 'Publier et vendre les billets'}</button>
+        <button type="button" className="btn btn-outline" disabled={busy} onClick={() => finish(false)}>Garder en brouillon</button>
       </div>
-      <p className="muted small create-flow-footnote">Ton brouillon est sauvegardé. L’événement ne sera visible du public qu’après sa publication depuis sa page de gestion.</p>
+      <p className="muted small create-flow-footnote">Une fois publié, ton événement apparaît tout de suite sur VOTALLY (accueil et rubrique Billetterie) avec sa page prête à partager. Rien à concevoir : le mini-site reste une option. En brouillon, tu pourras publier plus tard depuis la page de gestion.</p>
     </div>
   );
 }

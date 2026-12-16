@@ -22,22 +22,27 @@ export function hrefWith(base: string, f: Filters, patch: Partial<Filters>): str
 /** Liste filtrable, partagée avec les pages de catégories (`lockedCategory`). */
 export default async function Discovery({ filters: f, base, lockedCategory, title, intro }: { filters: Filters; base: string; lockedCategory?: string; title?: string; intro?: string }) {
   const filters = lockedCategory ? { ...f, category: lockedCategory } : f;
+  // Billetterie : par défaut, les événements les plus proches en date d'abord (ce que cherche un acheteur).
+  const tickets = filters.format === 'billetterie';
+  const sorts = tickets ? SORTS.map((s) => (s.v === 'ending' ? { ...s, l: 'Date la plus proche' } : s)) : SORTS;
+  const sort = filters.sort ?? (tickets ? 'ending' : 'popular');
   let list: EventList | null = null; let catalog: Catalog | null = null;
-  try { [list, catalog] = await Promise.all([listEvents({ ...filters, limit: 12 }), getCatalog()]); } catch { /* message ci-dessous */ }
+  try { [list, catalog] = await Promise.all([listEvents({ ...filters, sort, limit: 12 }), getCatalog()]); } catch { /* message ci-dessous */ }
   const filtered = Boolean(filters.q || (!lockedCategory && filters.category) || filters.type || filters.status || filters.format);
   const types = catalog?.eventTypes.filter((t) => t.eventsCount > 0) ?? [];
   const cats = catalog?.categories.filter((c) => c.eventsCount > 0) ?? [];
 
   return (
     <div className="vt-page">
-      <PublicHeader current={lockedCategory ? '/categories' : '/evenements'} />
+      <PublicHeader current={lockedCategory ? '/categories' : tickets ? '/evenements?format=billetterie' : '/evenements'} />
       <main id="contenu">
         <section className="vt-page-hero">
           <div className="vt-container">
             {lockedCategory && <p className="vt-crumbs"><Link href="/categories">Catégories</Link> <span aria-hidden="true">/</span> {title}</p>}
             <p className="vt-kicker">{lockedCategory ? 'Catégorie' : 'Découvrir'}</p>
-            <h1>{title ?? 'Tous les événements'}</h1>
-            <p className="vt-lead">{intro ?? 'Concours, élections, concerts, soirées et festivals publiés sur VOTALLY. Votez pour vos favoris et réservez vos places.'}</p>
+            <h1>{title ?? (tickets ? 'Billets en vente' : 'Tous les événements')}</h1>
+            <p className="vt-lead">{intro ?? (tickets ? 'Concerts, soirées, spectacles et conférences : réservez vos places en quelques clics, payez par Mobile Money ou par carte et recevez vos billets avec QR code.'
+              : 'Concours, élections, concerts, soirées et festivals publiés sur VOTALLY. Votez pour vos favoris et réservez vos places.')}</p>
           </div>
         </section>
 
@@ -53,7 +58,7 @@ export default async function Discovery({ filters: f, base, lockedCategory, titl
             <label className="vt-select"><span className="vt-sr">Type d’événement</span>
               <select name="type" defaultValue={filters.type ?? ''}><option value="">Tous les types</option>{types.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}</select></label>
             <label className="vt-select"><span className="vt-sr">Trier</span>
-              <select name="sort" defaultValue={filters.sort ?? 'popular'}>{SORTS.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}</select></label>
+              <select name="sort" defaultValue={sort}>{sorts.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}</select></label>
             {filters.status && <input type="hidden" name="status" value={filters.status} />}
             {filters.format && <input type="hidden" name="format" value={filters.format} />}
             <button className="vt-btn vt-btn-dark" type="submit">Rechercher</button>

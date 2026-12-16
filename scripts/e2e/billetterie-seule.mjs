@@ -97,7 +97,7 @@ await step('Création : offres de billets', p, async () => {
   await add('Standard', 5000, 300);
   await add('VIP', 15000, 40);
   await shot(p, 'creation-billets');
-  await p.getByRole('button', { name: 'Ouvrir la billetterie et terminer' }).click();
+  await p.getByRole('button', { name: 'Garder en brouillon' }).click();
   await p.waitForURL(/\/espace\/[0-9a-f-]{36}$/, { timeout: 10000 });
   contestId = p.url().split('/').pop();
   check('Création · billetterie ouverte, arrivée sur la gestion de l’événement', !!contestId);

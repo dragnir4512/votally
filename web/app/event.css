@@ -241,3 +241,6 @@
 .tk-steps li { display: flex; gap: .8rem; align-items: flex-start; padding: 1rem; border-radius: var(--vt-radius-lg); background: var(--vt-bg-soft); }
 .tk-steps b { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--vt-black); color: #fff; font-size: .9rem; }
 .tk-steps span { color: var(--vt-ink-2); font-weight: 600; font-size: .95rem; }
+
+/* Billetterie seule : barre « Réserver » fixe, sur téléphone uniquement (sur ordinateur, le bouton du haut suffit). */
+@media (min-width: 760px) { .tk-buybar { display: none; } .ev-page:has(.tk-buybar) .ev-footer { padding-bottom: 0; } }
