@@ -2,16 +2,14 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, ApiError } from '../../../lib/client';
-import { parseBulk } from '../../../lib/creator';
-import ContestForm from '../../../components/creator/ContestForm';
 import { MODULE_LABEL, useCatalog } from '../../../lib/catalog';
 import { Notice, Skeleton } from '../../../components/ui/States';
 import TicketingEventForm from '../../../components/creator/TicketingEventForm';
 import TicketOffersStep from '../../../components/creator/TicketOffersStep';
 import { typesForFormat } from '../../../lib/creator';
+import VotingCreateFlow from '../../../components/creator/VotingCreateFlow';
 
-type Stage = 'type' | 'setup' | 'candidates';
+type Stage = 'type' | 'setup' | 'candidates' | 'voting';
 type Format = 'voting' | 'ticketing_only';
 
 export default function NouveauConcours() {
@@ -25,32 +23,6 @@ export default function NouveauConcours() {
   const chosenType = eventTypes?.find((t) => t.code === typeCode) ?? null;
   const pPlural = ticketing ? 'Billets' : chosenType?.vocabulary?.participant?.fr_pl ?? 'Participants';
   const [contestId, setContestId] = useState<string | null>(null);
-  const [candidateText, setCandidateText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const candidates = parseBulk(candidateText);
-
-  const addCandidates = async () => {
-    if (!contestId || busy) return;
-    if (candidates.length < 2) {
-      setError('Ajoute au moins deux candidats pour pouvoir publier le concours.');
-      return;
-    }
-    setBusy(true); setError(null);
-    try {
-      // Évite de dupliquer l'import si le serveur a accepté la requête mais que la réponse réseau a été perdue.
-      const existing = await api<{ candidates: { id: string }[] }>(`/contests/${contestId}/candidates`);
-      if (existing.candidates.length === 0) {
-        await api(`/contests/${contestId}/candidates`, { body: candidates });
-      }
-      router.push(`/espace/${contestId}`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible d’ajouter les candidats. Le brouillon est conservé.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="create-flow">
       <p className="small"><Link href="/espace">← Mes événements</Link></p>
@@ -58,16 +30,18 @@ export default function NouveauConcours() {
         <span className="create-flow-kicker">ESPACE ORGANISATEUR</span>
         <h1>Créer un événement</h1>
         <p>{ticketing ? 'Choisis le type d’événement, renseigne la date et le lieu, crée tes billets et prépare la publication.'
-          : 'Choisis le type d’événement, configure-le, ajoute les participants et prépare sa publication.'}</p>
+          : 'Choisis le type d’événement : la création s’adapte (catégories, fiches, page publique). Trois étapes courtes, et c’est en ligne.'}</p>
       </header>
 
-      <nav className="create-stepper" aria-label="Étapes de création">
+      {stage === 'voting' && chosenType && <VotingCreateFlow eventType={chosenType} onChangeType={() => setStage('type')} />}
+
+      {stage !== 'voting' && <nav className="create-stepper" aria-label="Étapes de création">
         <div className={stage === 'type' ? 'active' : 'done'} aria-current={stage === 'type' ? 'step' : undefined}><span>1</span><div><strong>Type</strong><small>Nature de l’événement</small></div></div>
         <i aria-hidden="true" />
         <div className={stage === 'setup' ? 'active' : stage === 'candidates' ? 'done' : ''} aria-current={stage === 'setup' ? 'step' : undefined}><span>2</span><div><strong>Configuration</strong><small>{ticketing ? 'Date, lieu et présentation' : 'Identité, votes et règles'}</small></div></div>
         <i aria-hidden="true" />
         <div className={stage === 'candidates' ? 'active' : ''} aria-current={stage === 'candidates' ? 'step' : undefined}><span>3</span><div><strong>{pPlural}</strong><small>{ticketing ? 'Offres, prix et quantités' : 'Import et préparation'}</small></div></div>
-      </nav>
+      </nav>}
 
       {stage === 'type' && (
         <section className="create-flow-card">
@@ -110,7 +84,7 @@ export default function NouveauConcours() {
             {!ticketing && <p className="type-legend"><span><b>Rubrique</b> : incluse</span><span><b>+ Rubrique</b> : disponible en option</span></p>}
           </>}
           <div className="actions create-flow-actions">
-            <button type="button" className="btn btn-primary" disabled={!format || !typeCode} onClick={() => setStage('setup')}>Continuer</button>
+            <button type="button" className="btn btn-primary" disabled={!format || !typeCode} onClick={() => setStage(ticketing ? 'setup' : 'voting')}>Continuer</button>
           </div>
         </section>
       )}
@@ -124,17 +98,8 @@ export default function NouveauConcours() {
           </div>
           {chosenType && <div className="type-chosen"><div><small className="muted">Type d’événement</small><strong>{chosenType.label.fr}</strong></div>
             <button type="button" className="btn btn-outline sm" onClick={() => setStage('type')}>Changer</button></div>}
-          {ticketing ? (
-            <TicketingEventForm eventType={typeCode ?? undefined} submitLabel="Enregistrer en brouillon et créer les billets"
-              onSaved={(id) => { setContestId(id); setStage('candidates'); }} />
-          ) : (
-          <ContestForm locked={false} presetEventType={typeCode ?? undefined} submitLabel="Enregistrer en brouillon et continuer"
-            onSubmit={async (body) => {
-              const r = await api<{ contest: { id: string } }>('/contests', { body });
-              setContestId(r.contest.id);
-              setStage('candidates');
-            }} />
-          )}
+          <TicketingEventForm eventType={typeCode ?? undefined} submitLabel="Enregistrer en brouillon et créer les billets"
+            onSaved={(id) => { setContestId(id); setStage('candidates'); }} />
         </section>
       )}
 
@@ -149,35 +114,6 @@ export default function NouveauConcours() {
         </section>
       )}
 
-      {stage === 'candidates' && !ticketing && (
-        <section className="create-flow-card">
-          <div className="create-flow-card-heading">
-            <span className="create-flow-kicker">ÉTAPE 3 / 3</span>
-            <h2>Ajoutez les {pPlural.toLowerCase()}</h2>
-            <p>Tu peux les saisir maintenant ou passer cette étape et les ajouter plus tard depuis l’onglet « Candidats ».</p>
-          </div>
-          <label className="field create-candidate-field">
-            <span>Liste des {pPlural.toLowerCase()}</span>
-            <textarea className="input" rows={10} value={candidateText} onChange={(e) => { setCandidateText(e.target.value); setError(null); }}
-              placeholder={'Exemple :\nAlice ; Présentation de la candidate\nBella ; Présentation de la candidate\nChantal ; Présentation de la candidate'} />
-            <small className="muted">Une personne par ligne. Format : Nom ; description facultative. Maximum 500 candidats.</small>
-          </label>
-          <div className="create-candidate-preview">
-            <strong>{candidates.length} détecté(s)</strong>
-            <span>{candidates.length >= 2 ? 'Minimum requis pour publier atteint' : 'Deux candidats actifs minimum sont nécessaires pour publier'}</span>
-          </div>
-          {error && <p className="error" role="alert">{error}</p>}
-          <div className="actions create-flow-actions">
-            <button type="button" className="btn btn-primary" disabled={busy || candidates.length < 2} onClick={addCandidates}>
-              {busy ? 'Ajout en cours…' : 'Ajouter les candidats et terminer'}
-            </button>
-            <button type="button" className="btn btn-outline" disabled={busy || !contestId} onClick={() => contestId && router.push(`/espace/${contestId}`)}>
-              Ajouter plus tard
-            </button>
-          </div>
-          <p className="muted small create-flow-footnote">Ton brouillon est déjà sauvegardé. Les candidats pourront aussi être ajoutés individuellement et recevoir leurs photos depuis l’espace de gestion.</p>
-        </section>
-      )}
     </div>
   );
 }

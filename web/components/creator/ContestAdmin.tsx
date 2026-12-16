@@ -181,6 +181,13 @@ export default function ContestAdmin({ id }: { id: string }) {
     } catch (e) { if (e instanceof ApiError && e.status === 404) setMissing(true); }
   }, [id]);
   useEffect(() => { reload(); }, [reload]);
+  // Arrivée depuis la création : « ?onglet=billetterie » ouvre la billetterie, « ?publie=1 » affiche un message de succès.
+  const [justPublished, setJustPublished] = useState(false);
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get('onglet') === 'billetterie') setTab('tickets');
+    if (qs.get('publie') === '1') setJustPublished(true);
+  }, []);
 
   if (missing) return <div className="panel center"><h2>Événement introuvable</h2><Link href="/espace" className="btn btn-primary">Retour à mes événements</Link></div>;
   if (!contest || !role) return <div className="contest-loading"><span className="organizer-spinner" /><p>Chargement de l’espace de l’événement…</p></div>;
@@ -192,6 +199,12 @@ export default function ContestAdmin({ id }: { id: string }) {
   return (
     <div className="contest-admin">
       <Link href="/espace" className="contest-back">← <span>Retour à mes événements</span></Link>
+      {justPublished && contest.status === 'active' && <div className="published-banner" role="status">
+        <strong>Ton événement est en ligne.</strong>
+        <span>Partage le lien de la page, puis l’affiche de chaque {participantsLabel(contest, false).toLowerCase()} depuis la rubrique « {participantsLabel(contest)} » : chacun peut faire campagne avec son QR code.</span>
+        <a className="btn btn-primary sm" href={publicUrls(contest.slug).best} target="_blank" rel="noreferrer">Voir la page</a>
+        <button type="button" className="btn btn-ghost sm" onClick={() => setTab('participants')}>Affiches des {participantsLabel(contest).toLowerCase()}</button>
+      </div>}
       <header className="contest-hero">
         <div className="contest-hero-copy">
           <span className="contest-kicker">ESPACE ORGANISATEUR / {eventTypeName(contest).toUpperCase()}</span>

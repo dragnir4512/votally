@@ -114,10 +114,10 @@ describe('CandidatesTab / ContestForm', () => {
     let reloaded = 0;
     routes = { 'POST /contests/c1/candidates': () => ({ status: 201, json: { candidates: [] } }) };
     render(<CandidatesTab contest={contest()} candidates={[]} canEdit reload={async () => { reloaded++; }} />);
-    fireEvent.change(screen.getByLabelText('Liste de candidats'), { target: { value: 'Aïcha ; Étudiante\nBrenda' } });
-    fireEvent.click(screen.getByRole('button', { name: /Importer 2 candidat/ }));
+    fireEvent.change(screen.getByLabelText('Liste à importer'), { target: { value: 'Aïcha ; Étudiante\nBrenda' } });
+    fireEvent.click(screen.getByRole('button', { name: /Importer 2 / }));
     await waitFor(() => expect(reloaded).toBe(1));
-    expect(calls.at(-1)!.body).toEqual([{ name: 'Aïcha', description: 'Étudiante' }, { name: 'Brenda' }]);
+    expect(calls.filter((c) => c.key === 'POST /contests/c1/candidates').at(-1)!.body).toEqual([{ name: 'Aïcha', description: 'Étudiante', categoryId: null }, { name: 'Brenda', categoryId: null }]);
   });
 
   it('après publication : suppression impossible (désactivation seulement) et observateur sans boutons', () => {

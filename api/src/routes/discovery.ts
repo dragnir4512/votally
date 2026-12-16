@@ -71,7 +71,7 @@ discoveryRouter.get('/events', ah(async (req, res) => {
   const total = Number((await q(`SELECT count(*) AS n ${from}`, vals)).rows[0].n);
   const offset = (f.page - 1) * f.limit;
   const rows = (await q(
-    `SELECT c.slug, c.name, c.organizer_name, c.event_type, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary,
+    `SELECT c.slug, c.name, c.organizer_name, c.event_type, et.label AS event_type_label, jsonb_build_object('participant', COALESCE(et.setup #> ARRAY['audiences', c.site_content->>'audience', 'participant'], et.vocabulary->'participant')) AS event_type_vocabulary,
             c.category_code, pc.label AS category_label, c.status, c.banner_key, c.theme, c.site_content, c.ticketing_enabled,
             c.event_mode, c.ticket_settings -> 'event' AS event_info,
             s.vote_type, s.vote_price_xaf, s.starts_at, s.ends_at, s.results_display, s.show_vote_counts, s.results_published_at,
