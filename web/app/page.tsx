@@ -2,6 +2,7 @@ import Link from 'next/link';
 import PublicHeader from '../components/public/PublicHeader';
 import PublicFooter from '../components/public/PublicFooter';
 import { EventGrid } from '../components/public/EventCard';
+import HomeMotion from '../components/public/HomeMotion';
 import { EmptyState, Notice } from '../components/ui/States';
 import { ThematiqueThumb } from '../components/site/ThematiqueThumb';
 import { getCatalog, listEvents, type Catalog, type EventList } from '../lib/discovery';
@@ -14,9 +15,9 @@ export const revalidate = 30;
 const FALLBACK_TYPES = ['Concours de beauté', 'Élection', 'Awards', 'Festival', 'Compétition sportive', 'Concours de talents', 'Vie étudiante', 'Association'];
 
 const STEPS = [
-  { n: '01', title: 'Choisissez votre type d’événement', text: 'Concours, élection, awards, festival, compétition sportive… VOTALLY adapte les rubriques et le vocabulaire.' },
-  { n: '02', title: 'Composez votre mini-site', text: 'Trois thématiques par univers, vos couleurs, votre logo et vos images. Tout se prépare en brouillon, avec un aperçu ordinateur, tablette et mobile.' },
-  { n: '03', title: 'Publiez et suivez en direct', text: 'Votes, classement, ventes de billets et recettes nettes sont visibles en temps réel dans votre tableau de bord.' },
+  { n: '01', title: 'Choisissez votre type d’événement', text: 'Concours de beauté, awards, musique, campus, élection, sport… La création s’adapte : catégories proposées, fiches des candidats, règlement pré-rempli.' },
+  { n: '02', title: 'Ajoutez vos candidats', text: 'Un nom, une photo, quelques détails. Miss, Mister ou les deux : vous choisissez. Chaque candidat reçoit sa page, son lien et son affiche avec QR code.' },
+  { n: '03', title: 'Publiez et suivez en direct', text: 'Votre page publique est prête tout de suite, à vos couleurs. Votes, classement, billets et recettes se suivent en temps réel. Le mini-site complet reste en option.' },
 ];
 
 const SHOWCASE: UniverseId[] = ['beaute', 'musique', 'sport', 'academique', 'culture', 'evenement'];
@@ -33,6 +34,7 @@ export default async function Home() {
 
   return (
     <div className="vt-page vh">
+      <HomeMotion />
       <PublicHeader />
       <main id="contenu">
         {/* ---------- Proposition de valeur ---------- */}
@@ -72,7 +74,9 @@ export default async function Home() {
 
         {/* ---------- Types d'événements ---------- */}
         <section className="vh-types" aria-label="Types d’événements">
-          <div className="vt-container"><p>Pensé pour</p><ul>{types.map((t) => <li key={t}>{t}</li>)}</ul></div>
+          <div className="vt-container"><p>Pensé pour</p><ul>{catalog?.eventTypes.length
+            ? catalog.eventTypes.map((t) => <li key={t.code}><Link href={`/evenements?type=${t.code}`}>{t.label}{t.eventsCount > 0 && <small>{t.eventsCount}</small>}</Link></li>)
+            : types.map((t) => <li key={t}>{t}</li>)}</ul></div>
         </section>
 
         {/* ---------- Mini-sites ---------- */}

@@ -16,9 +16,11 @@ export interface ContestPublic {
 }
 /** Date, heures et lieu de l'événement (réglages des billets). */
 export interface EventInfo { date: string | null; startTime: string | null; doorsTime: string | null; venue: string | null; city: string | null; practicalInfo: string | null; instructions: string | null }
-export interface Candidate { id: string; number: number; name: string; description: string | null; imageKey: string | null; kind?: string; kindLabel?: string | null; categoryId?: string | null }
+export interface Candidate { id: string; number: number; name: string; description: string | null; imageKey: string | null; kind?: string; kindLabel?: string | null; categoryId?: string | null; profile?: Record<string, unknown> | null }
 export interface Pack { id: string; label: string | null; votesCount: number; priceXaf: number }
-export interface EventTypeInfo { code: string; label: string; participantLabel: string; participantLabelPlural: string }
+export interface EventTypeInfo { code: string; label: string; participantLabel: string; participantLabelPlural: string;
+  /** 036 : présentation de la page publique et champs publics de la fiche candidat. */
+  layout?: 'portraits' | 'categories' | 'media' | 'list' | 'teams' | 'grid'; fields?: { key: string; label: string; type?: string }[] }
 export interface ContestPage { contest: ContestPublic; candidates: Candidate[]; packs: Pack[]; categories?: { id: string; name: string; description: string | null }[];
   /** Phase 7 : type d'événement (vocabulaire) et catégorie de la plateforme. Absents = ancienne API. */
   eventType?: EventTypeInfo | null; platformCategory?: { code: string; label: string } | null; eventInfo?: EventInfo | null }

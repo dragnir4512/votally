@@ -1,4 +1,5 @@
 // Types et utilitaires de l'espace organisateur (interface en français ; l'anglais viendra plus tard).
+import type { EventSetup } from './setup';
 export type Status = 'draft' | 'active' | 'paused' | 'closed' | 'archived';
 export type Role = 'owner' | 'manager' | 'viewer';
 export type VoteType = 'free' | 'paid' | 'mixed';
@@ -35,7 +36,9 @@ export function eventDateText(e: EventInfoInput): string | null {
 }
 export type Module = 'participants' | 'categories' | 'voting' | 'results' | 'ticketing';
 export interface Vocabulary { participant?: { fr: string; fr_pl: string } }
-export interface EventTypeOption { code: string; label: { fr: string; en?: string }; description?: { fr?: string }; vocabulary: Vocabulary; defaultModules: Module[]; allowedModules: Module[] }
+export interface EventTypeOption { code: string; label: { fr: string; en?: string }; description?: { fr?: string }; vocabulary: Vocabulary; defaultModules: Module[]; allowedModules: Module[];
+  /** 036 : assistant de création (catégories, champs candidat, présentation, règlement). */
+  setup?: EventSetup }
 export interface CategoryOption { code: string; label: string }
 
 /** Modules pertinents pour l'événement : ceux de son type (par défaut et proposés). Sans type connu : tous (comportement historique). */
@@ -48,7 +51,7 @@ export function eventModules(c: Pick<MyContest, 'eventTypeDefaultModules' | 'eve
 export const participantsLabel = (c: Pick<MyContest, 'eventTypeVocabulary'>, plural = true) =>
   (plural ? c.eventTypeVocabulary?.participant?.fr_pl : c.eventTypeVocabulary?.participant?.fr) ?? (plural ? 'Participants' : 'Participant');
 export const eventTypeName = (c: Pick<MyContest, 'eventTypeLabel'>) => c.eventTypeLabel?.fr ?? 'Concours';
-export interface MyCandidate { id: string; number: number; name: string; description: string | null; imageKey: string | null; isActive: boolean }
+export interface MyCandidate { id: string; number: number; name: string; description: string | null; imageKey: string | null; isActive: boolean; categoryId?: string | null; profile?: Record<string, unknown> }
 export interface Dashboard {
   validVotes: number; paidVotes: number; freeVotes: number; pendingOrders: number; openFraudFlags: number;
   grossXaf?: number; commissionXaf?: number; netXaf?: number; balanceXaf?: number;

@@ -62,7 +62,9 @@ const contestShape = {
     websiteUrl: z.string().max(500).url().refine((v) => /^https?:\/\//i.test(v), 'URL HTTP(S) requise').nullish(),
     instagramUrl: z.string().url().refine((v) => /^https?:\/\//i.test(v), 'URL HTTP(S) requise').max(500).nullish(),
     facebookUrl: z.string().url().refine((v) => /^https?:\/\//i.test(v), 'URL HTTP(S) requise').max(500).nullish(),
-  }).default({}),
+    /** 036 : concours de beauté, public du concours (Miss seulement, Mister seulement ou les deux) : adapte le vocabulaire. */
+    audience: z.enum(['miss', 'mister', 'both']).nullish(),
+  }),
 };
 // Création : les valeurs par défaut s'appliquent ici seulement.
 const contestFields = z.object({
@@ -164,7 +166,7 @@ contestsRouter.post('/', ah(async (req, res) => {
 // renvoyées que pour les événements dont je suis propriétaire.
 contestsRouter.get('/', ah(async (req, res) => {
   const r = await q(
-    `SELECT c.*, m.role AS my_role, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary,
+    `SELECT c.*, m.role AS my_role, et.label AS event_type_label, jsonb_build_object('participant', COALESCE(et.setup #> ARRAY['audiences', c.site_content->>'audience', 'participant'], et.vocabulary->'participant')) AS event_type_vocabulary,
             et.default_modules AS event_type_default_modules, et.allowed_modules AS event_type_allowed_modules,
             pc.label AS category_label,
             (SELECT count(*) FROM candidates WHERE contest_id = c.id AND is_active) AS candidates_count,
@@ -194,7 +196,7 @@ contestsRouter.get('/:id', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   const role = await needRole(req, id, ['owner', 'manager', 'viewer']);
   const c = (await q(
-    `SELECT c.*, et.label AS event_type_label, et.vocabulary AS event_type_vocabulary, et.default_modules AS event_type_default_modules,
+    `SELECT c.*, et.label AS event_type_label, jsonb_build_object('participant', COALESCE(et.setup #> ARRAY['audiences', c.site_content->>'audience', 'participant'], et.vocabulary->'participant')) AS event_type_vocabulary, et.default_modules AS event_type_default_modules,
             et.allowed_modules AS event_type_allowed_modules, pc.label AS category_label, w.published_version IS NOT NULL AS site_published,
             w.published_at AS site_published_at, w.draft_version AS site_draft_version,
             (SELECT count(*)::int FROM ticket_types t WHERE t.contest_id = c.id AND t.is_active) AS active_ticket_types,
@@ -257,8 +259,9 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
   const sets: string[] = []; const vals: unknown[] = [];
   for (const [k, col] of Object.entries(COLUMNS)) {
     if (b[k] === undefined) continue;
-    vals.push(k === 'theme' ? JSON.stringify(b[k]) : k === 'slug' ? String(b[k]).toLowerCase() : b[k]);
-    sets.push(`${col} = $${vals.length}`);
+    vals.push(k === 'theme' || k === 'siteContent' ? JSON.stringify(b[k]) : k === 'slug' ? String(b[k]).toLowerCase() : b[k]);
+    // Contenu public : fusion, pour qu'un formulaire qui n'envoie qu'une partie des champs (ex. le public Miss / Mister) n'efface pas le reste.
+    sets.push(k === 'siteContent' ? `site_content = COALESCE(site_content, '{}'::jsonb) || $${vals.length}::jsonb` : `${col} = $${vals.length}`);
   }
   if (b.accessPassword !== undefined) {
     vals.push(b.accessPassword ? await bcrypt.hash(b.accessPassword, config.BCRYPT_COST) : null);

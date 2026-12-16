@@ -5,6 +5,7 @@ import './ui.css';
 import './home.css';
 import './event.css';
 import './organizer.css';
+import './vote-setup.css';
 
 export const metadata: Metadata = {
   title: 'VOTALLY — Votes, résultats et billetterie pour vos événements',
