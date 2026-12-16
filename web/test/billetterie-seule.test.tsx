@@ -24,7 +24,7 @@ describe('billetterie seule — espace organisateur', () => {
     expect([...eventModules(contest())]).toEqual(['ticketing']);
     // Même un type qui propose le vote n'ouvre aucune rubrique de vote en billetterie seule.
     expect([...eventModules(contest({ eventTypeDefaultModules: ['participants', 'voting'], eventTypeAllowedModules: ['ticketing'] }))]).toEqual(['ticketing']);
-    expect(tabsFor(contest(), 'owner').map((t) => t.key)).toEqual(['overview', 'tickets', 'info', 'site', 'payments', 'stats', 'settings']);
+    expect(tabsFor(contest(), 'owner').map((t) => t.key)).toEqual(['overview', 'tickets', 'info', 'payments', 'stats', 'site', 'settings']);
     expect(tabsFor(contest(), 'manager').map((t) => t.key)).not.toContain('payments');
   });
 
