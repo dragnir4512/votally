@@ -8,6 +8,9 @@ import TicketingEventForm from '../../../components/creator/TicketingEventForm';
 import TicketOffersStep from '../../../components/creator/TicketOffersStep';
 import { typesForFormat } from '../../../lib/creator';
 import VotingCreateFlow from '../../../components/creator/VotingCreateFlow';
+import { Check } from 'lucide-react';
+import { eventTypeIcon, FORMAT_ICON } from '../../../lib/eventIcons';
+import { IconTile } from '../../../components/ui/Kit';
 
 type Stage = 'type' | 'setup' | 'candidates' | 'voting';
 type Format = 'voting' | 'ticketing_only';
@@ -51,11 +54,13 @@ export default function NouveauConcours() {
             <p>Le format est définitif : un événement avec vote peut aussi vendre des billets ; un événement en billetterie seule n’a ni candidats ni classement.</p>
           </div>
           <ul className="type-grid format-grid">
-            <li><button type="button" className="type-card" aria-pressed={format === 'voting'} onClick={() => { setFormat('voting'); setTypeCode(null); }}>
+            <li><button type="button" className="type-card has-icon" aria-pressed={format === 'voting'} onClick={() => { setFormat('voting'); setTypeCode(null); }}>
+              <span className="type-card-top"><IconTile icon={FORMAT_ICON.voting} tone={format === 'voting' ? 'brand' : 'neutral'} /><span className="type-card-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span></span>
               <strong>Événement avec vote</strong>
               <span>Concours, élection, cérémonie de récompenses… Candidats, votes gratuits ou payants, classement, billetterie en option.</span>
             </button></li>
-            <li><button type="button" className="type-card" aria-pressed={format === 'ticketing_only'} onClick={() => { setFormat('ticketing_only'); setTypeCode(null); }}>
+            <li><button type="button" className="type-card has-icon" aria-pressed={format === 'ticketing_only'} onClick={() => { setFormat('ticketing_only'); setTypeCode(null); }}>
+              <span className="type-card-top"><IconTile icon={FORMAT_ICON.ticketing_only} tone={format === 'ticketing_only' ? 'brand' : 'neutral'} /><span className="type-card-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span></span>
               <strong>Billetterie seule</strong>
               <span>Concert, soirée, spectacle, conférence… Vente de billets en ligne (Mobile Money, carte), billets avec QR code et contrôle à l’entrée. Aucun vote.</span>
             </button></li>
@@ -70,7 +75,8 @@ export default function NouveauConcours() {
             <ul className="type-grid">
               {eventTypes.map((t) => (
                 <li key={t.code}>
-                  <button type="button" className="type-card" aria-pressed={typeCode === t.code} onClick={() => setTypeCode(t.code)}>
+                  <button type="button" className="type-card has-icon" aria-pressed={typeCode === t.code} onClick={() => setTypeCode(t.code)}>
+                    <span className="type-card-top"><IconTile icon={eventTypeIcon(t.code)} tone={typeCode === t.code ? 'brand' : 'neutral'} /><span className="type-card-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span></span>
                     <strong>{t.label.fr}</strong>
                     <span>{t.description?.fr || `${t.vocabulary?.participant?.fr_pl ?? 'Participants'} et rubriques adaptées.`}</span>
                     {!ticketing && <span className="type-modules">

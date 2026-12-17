@@ -77,7 +77,7 @@ describe('tableau de bord organisateur', () => {
     ] } }) };
     render(<MesEvenements />);
     const card = await screen.findByRole('article', { name: 'Gala Test' });
-    for (const t of ['Cérémonie de récompenses', 'En cours', 'Nommés', 'Activée', '35']) expect(card.textContent).toContain(t);
+    for (const t of ['Cérémonie de récompenses', 'En cours', 'Nommés', 'Billetterie activée', '35', 'Recettes nettes']) expect(card.textContent).toContain(t);
     expect(card.textContent).toMatch(/1\s200/);
     expect(card.textContent).toMatch(/En tête : Awa/);
     expect(card.textContent).toMatch(/92\s000\sFCFA/);
@@ -86,7 +86,8 @@ describe('tableau de bord organisateur', () => {
     const viewer = screen.getByRole('article', { name: 'Vue manager' });
     expect(viewer.textContent).not.toContain('Recettes');
     expect(viewer.textContent).not.toContain('Billetterie');                                       // type sans billetterie
-    fireEvent.click(screen.getByRole('tab', { name: /Brouillon/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /En préparation/ }));
+    expect(screen.getByRole('article', { name: 'Vue manager' }).textContent).toContain('En préparation');
     expect(screen.queryByRole('article', { name: 'Gala Test' })).toBeNull();
   });
 });

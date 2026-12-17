@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Check, Plus } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { uploadFile } from '../../lib/upload';
 import CommissionTerms from './CommissionTerms';
@@ -295,10 +296,10 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
 
           <fieldset className="vc-block">
             <legend>Catégories <small>facultatif</small></legend>
-            {suggestions.length > 0 && <div className="vc-chips">
+            {suggestions.length > 0 && <div className="vc-cat-tiles">
               {suggestions.map((n) => (
                 <button key={n} type="button" className={picked.includes(n) ? 'on' : ''} aria-pressed={picked.includes(n)} onClick={() => toggleCat(n)}>
-                  {picked.includes(n) ? '✓ ' : '+ '}{n}
+                  <span className="vc-cat-ico" aria-hidden="true">{picked.includes(n) ? <Check size={15} strokeWidth={3} /> : <Plus size={15} />}</span>{n}
                 </button>
               ))}
             </div>}
