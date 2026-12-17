@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { verifyPrimaryDestination } from './helpers/payout-destination';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -52,6 +53,7 @@ async function approvedKyc(creator: { agent: request.Agent; userId: string }, ad
     payoutMethod: 'mtn_momo', payoutPhone: '677123456', payoutAccountName: 'MIKEY TEST' });
   expect(k.status, JSON.stringify(k.body)).toBe(201);
   expect((await admin.agent.post(`/admin/kyc/${k.body.kyc.id}/approve`).send({ nameChecked: true })).status).toBe(200);
+  await verifyPrimaryDestination(creator.agent, q);
   return k.body.kyc.id as string;
 }
 async function payout(agent: request.Agent, amountXaf: number, code?: string) {

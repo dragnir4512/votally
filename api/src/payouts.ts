@@ -15,7 +15,8 @@ import { defaultPayoutProvider, getPaymentProvider, PaymentProviderError, payout
  */
 export async function dispatchPayout(payoutId: string): Promise<string> {
   const row = (await q(
-    `SELECT p.id, p.status, p.amount_xaf, p.net_xaf, p.method, p.provider, p.provider_reference, k.payout_phone, k.payout_account_name
+    `SELECT p.id, p.status, p.amount_xaf, p.net_xaf, p.method, p.provider, p.provider_reference, COALESCE(p.payout_phone, k.payout_phone) AS payout_phone,
+            COALESCE(p.payout_account_name, k.payout_account_name) AS payout_account_name
        FROM payouts p JOIN creator_kyc k ON k.id = p.kyc_id WHERE p.id = $1`, [payoutId])).rows[0];
   if (!row || row.status !== 'requested' || row.provider_reference) return row?.status ?? 'unknown';
   const provider = defaultPayoutProvider();

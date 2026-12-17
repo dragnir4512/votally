@@ -77,13 +77,17 @@ describe('PayoutPanel', () => {
       'POST /payouts/otp': () => ({ json: { devCode: '654321', challenge: 'test-payout-challenge' } }),
       'POST /payouts': () => ({ status: 201, json: { payout: { status: 'succeeded', netXaf: 4900 } } }),
     };
-    return render(<PayoutPanel payoutPhone="+237** *** *56" />);
+    return render(<PayoutPanel destinations={[
+      { id: 'd1', slot: 'primary', method: 'mtn_momo', phoneMasked: '+237** *** *56', accountName: 'Mikey Test', verified: true },
+      { id: 'd2', slot: 'secondary', method: 'orange_money', phoneMasked: '+237** *** *99', accountName: 'Mikey Test', verified: false },
+    ]} />);
   };
 
   it('bloque un montant sous le minimum ou au-dessus du solde retirable', async () => {
     setup();
     const input = await screen.findByLabelText(/Montant à retirer/);
-    const ask = screen.getByRole('button', { name: /Recevoir un code/ }) as HTMLButtonElement;
+    const ask = screen.getByRole('button', { name: /Recevoir le code/ }) as HTMLButtonElement;
+    expect(screen.getAllByRole('radio', { name: /\+237/ })).toHaveLength(1);          // seul le numéro vérifié est proposé
     fireEvent.change(input, { target: { value: '1000' } });
     expect(screen.getByText(/Le minimum est de/)).toBeTruthy(); expect(ask.disabled).toBe(true);
     fireEvent.change(input, { target: { value: '9000' } });
@@ -95,8 +99,9 @@ describe('PayoutPanel', () => {
     fireEvent.change(await screen.findByLabelText(/Montant à retirer/), { target: { value: '5000' } });
     await screen.findByText(/Tu reçois/);
     expect(screen.getByText(/4\s?900\s?FCFA/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Recevoir un code/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Recevoir le code/ }));
     await screen.findByText(/Mode test : code 654321/);
+    expect(calls.find((c) => c.key === 'POST /payouts/otp')!.body).toEqual({ amountXaf: 5000, channel: 'email', destinationId: 'd1' });
     fireEvent.change(screen.getByLabelText('Code de confirmation'), { target: { value: '654321' } });
     fireEvent.click(screen.getByRole('button', { name: /Confirmer le retrait/ }));
     await screen.findByText(/envoyés sur ton compte Mobile Money/);

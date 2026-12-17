@@ -2,6 +2,7 @@ import request from 'supertest';
 import sharp from 'sharp';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { installFakeMercyPay } from './helpers/fake-mercypay';
+import { verifyPrimaryDestination } from './helpers/payout-destination';
 
 /**
  * Retraits des organisateurs par Mercy Pay — tests automatiques sur un double fidèle au contrat officiel
@@ -69,6 +70,7 @@ async function fundedCreator() {
     payoutMethod: 'mtn_momo', payoutPhone: '677123456', payoutAccountName: 'AWA RETRAIT' });
   expect(k.status, JSON.stringify(k.body)).toBe(201);
   await admin.agent.post(`/admin/kyc/${k.body.kyc.id}/approve`).send({ nameChecked: true }).expect(200);
+  await verifyPrimaryDestination(creator.agent, q);
   expect((await creator.agent.get('/me/balance')).body.balance.withdrawableXaf).toBe(5520);
   return creator;
 }
