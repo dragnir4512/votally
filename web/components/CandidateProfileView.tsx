@@ -9,9 +9,10 @@ import { useLang } from './useLang';
 import { EventFooter, EventHeader } from './event/EventChrome';
 import { mediaLink, profileFacts } from '../lib/setup';
 import PosterButton from './CampaignPoster';
+import type { SiteSkin } from './site/SiteRenderer';
 
-export default function CandidateProfileView({ contest, candidates, packs, base, candidateNumber, eventType, categories = [] }:
-  ContestPage & { base: string; candidateNumber: number }) {
+export default function CandidateProfileView({ contest, candidates, packs, base, candidateNumber, eventType, categories = [], skin }:
+  ContestPage & { base: string; candidateNumber: number; skin?: SiteSkin }) {
   const { lang, setLang, t, err } = useLang(contest.defaultLocale);
   const candidate = candidates.find((c) => c.number === candidateNumber) as Candidate;
   const [now, setNow] = useState<number | null>(null);
@@ -19,7 +20,7 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
   const [sheet, setSheet] = useState(false);
   useEffect(() => { setNow(Date.now()); setOrigin(window.location.origin); }, []);
 
-  const color = sanitizeColor(contest.theme?.primaryColor, '#D71920');
+  const color = sanitizeColor(skin?.primary ?? contest.theme?.primaryColor, '#D71920');
   const image = mediaUrl(candidate.imageKey);
   const starts = contest.startsAt ? new Date(contest.startsAt).getTime() : null;
   const ends = contest.endsAt ? new Date(contest.endsAt).getTime() : null;
@@ -35,7 +36,8 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
   const shareText = lang === 'fr'
     ? `Découvrez ${candidate.name}, candidat(e) au concours ${contest.name}.`
     : `Meet ${candidate.name}, a candidate in ${contest.name}.`;
-  const style = { '--primary': color, '--contest-accent': color } as CSSProperties;
+  // --ev-accent : couleur utilisée par la feuille de style de la page (avant : toujours le rouge VOTALLY).
+  const style = { ...(skin?.style ?? {}), '--primary': color, '--contest-accent': color, '--ev-accent': color } as CSSProperties;
   const selected = useMemo(() => [candidate], [candidate]);
 
   const pLabel = lang === 'fr' ? (eventType?.participantLabelPlural ?? 'Participants') : 'Participants';
@@ -46,7 +48,8 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
   const media = mediaLink(candidate.profile);
 
   return (
-    <div className="ev-page ev-profile-page" style={style}>
+    <div className={`ev-page ev-profile-page${skin ? ` ev-skinned ${skin.dark ? 'ev-skin-dark' : 'ev-skin-light'}` : ''}`} style={style}>
+      {skin?.fonts && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={skin.fonts} precedence="default" /></>}
       <EventHeader contest={contest} base={base} current="profile" participantsLabel={pLabel} lang={lang} setLang={setLang} shareHref="#profil-partager" />
       <main id="ev-main" className="ev-wrap ev-profile">
         <a className="ev-back" href={`${base}/candidats`}>← {lang === 'fr' ? `Tous les ${pLabel.toLowerCase()}` : 'All participants'}</a>

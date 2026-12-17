@@ -556,3 +556,13 @@
    le texte ne doit pas hériter du texte clair d'une thématique sombre. */
 .vs-page .overlay .sheet, .vs-page .ticket-sheet { color: #17171B; }
 .vs-page .overlay .sheet :is(h1, h2, h3, h4), .vs-page .ticket-sheet :is(h1, h2, h3, h4) { color: inherit; }
+
+/* Refonte (capture 16) : cartes de catégorie cliquables (vers les participants filtrés), catégories vides non cliquables */
+.vs-cats > li { display: flex; }
+.vs-cats > li > .vs-card { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vs-cat-link { text-decoration: none; transition: border-color .18s ease, transform .18s ease; }
+.vs-cat-link:hover { border-color: var(--vs-primary); transform: translateY(-2px); }
+.vs-cat-link h3 { color: inherit; }
+.vs-cat-go { margin-top: auto; padding-top: .8rem; font-weight: 700; font-size: .9rem; color: var(--th-number, var(--vs-primary)); }
+.vs-cat-empty { opacity: .72; }
+@media (prefers-reduced-motion: reduce) { .vs-cat-link, .vs-cat-link:hover { transition: none; transform: none; } }

@@ -187,3 +187,8 @@
 .vk-sitecolor-swatch { width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(0,0,0,.12); }
 .vk-sitecolor > span:nth-child(2) { flex: 1; min-width: 160px; display: grid; }
 .vk-sitecolor small { color: var(--vk-muted, #6b6b6b); }
+
+/* Formulaires d'achat (billets) et de vote : repères MTN / Orange alignés dans les choix */
+.ticket-methods label { gap: .55rem; }
+.ticket-methods input[type=radio] { accent-color: var(--ts-ink, var(--primary)); }
+.ticket-methods .vk-op-sm, .payment-sheet .methods .vk-op { flex-shrink: 0; }

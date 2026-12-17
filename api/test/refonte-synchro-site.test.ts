@@ -65,4 +65,13 @@ describe('Synchronisation Informations générales ↔ éditeur du mini-site', (
     expect((await stranger.delete(`/contests/${c.id}/logo`)).status).toBeGreaterThanOrEqual(403);
     expect((await stranger.delete(`/contests/${c.id}/banner`)).status).toBeGreaterThanOrEqual(403);
   });
+
+  it('capture 15 : la présentation (« À propos ») est placée après les participants, juste avant Partager', async () => {
+    const agent = await signup();
+    const c = (await agent.post('/contests').send({ name: `Gala ${rnd()}`, rules: 'Règlement', category: 'Miss', siteContent: { contactEmail: 'a@b.cm' } }).expect(201)).body.contest;
+    const kinds = (await agent.get(`/contests/${c.id}/website`)).body.website.sections.map((s: any) => s.kind);
+    expect(kinds.indexOf('about')).toBeGreaterThan(kinds.indexOf('participants'));
+    expect(kinds.indexOf('about')).toBe(kinds.indexOf('cta') - 1);
+    expect(kinds.at(-1)).toBe('footer');
+  });
 });

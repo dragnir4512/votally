@@ -56,7 +56,6 @@ async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: stri
   const ticketingOnly = c.event_mode === 'ticketing_only';
   if (!ticketingOnly && c.starts_at && new Date(c.starts_at).getTime() > Date.now()) sections.push(sec('countdown', {}, 'compte-a-rebours'));
   if (ticketingOnly) sections.push(sec('tickets', {}, 'billetterie'));
-  sections.push(sec('about', {}, 'presentation'));
   if (!ticketingOnly) {
     if (cats.rows[0].n > 0) sections.push(sec('categories', {}, 'categories'));
     sections.push(sec('participants', {}, 'participants'));
@@ -65,6 +64,8 @@ async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: stri
   }
   if (media.rows[0].photos > 0) sections.push(sec('gallery', {}, 'galerie'));
   if (media.rows[0].videos > 0) sections.push(sec('videos', {}, 'videos'));
+  // Refonte (capture 15) : la présentation vient après l'essentiel (participants, classement, billets, médias).
+  sections.push(sec('about', {}, 'presentation'));
   sections.push(sec('cta', {}, 'partager'));
   if (site.contactEmail || site.contactPhone || site.instagramUrl || site.facebookUrl || site.websiteUrl) sections.push(sec('contact', {}, 'contact'));
   sections.push(sec('footer', {}, 'pied-de-page'));

@@ -16,7 +16,7 @@ type Results = { state: 'idle' | 'loading' | 'ok' | 'hidden' | 'error'; rows: Ro
 
 type Ctx = {
   lang: Lang; setLang: (l: Lang) => void; t: ReturnType<typeof useLang>['t']; err: ReturnType<typeof useLang>['err'];
-  selected: string[]; toggle: (id: string) => void; canVote: boolean; preview: boolean; base: string; slug: string; results: Results;
+  selected: string[]; toggle: (id: string) => void; canVote: boolean; preview: boolean; base: string; slug: string; results: Results; accent?: string;
 };
 const SiteCtx = createContext<Ctx | null>(null);
 const useSite = () => { const c = useContext(SiteCtx); if (!c) throw new Error('SiteProvider manquant'); return c; };
@@ -61,7 +61,7 @@ export function SiteProvider({ data, base, preview = false, closed = false, acce
   });
   const results = useResults(data, preview, closed);
   const chosen = useMemo(() => selected.map((id) => candidates.find((c) => c.id === id)).filter((c): c is Candidate => Boolean(c)), [selected, candidates]);
-  const value: Ctx = { lang, setLang, t, err, selected, toggle, canVote, preview, base, slug: contest.slug, results };
+  const value: Ctx = { lang, setLang, t, err, selected, toggle, canVote, preview, base, slug: contest.slug, results, accent };
   return (
     <SiteCtx.Provider value={value}>
       {children}
@@ -97,12 +97,33 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const votesText = (n: number) => `${n.toLocaleString('fr-FR')} vote${n > 1 ? 's' : ''}`;
 
 type PShow = { number: boolean; description: boolean; search: boolean; categories: boolean; vote: boolean; votes: boolean };
+/** Refonte (capture 16) : une carte de catégorie mène aux participants de cette catégorie (plus de carte décorative). */
+const CATEGORY_EVENT = 'vs:category';
+export function CategoryLink({ categoryId, href, className, children }: { categoryId: string; href: string; className?: string; children: ReactNode }) {
+  const { preview } = useSite();
+  return (
+    <a className={className} href={href} onClick={(e) => {
+      if (preview) { e.preventDefault(); return; }
+      if (href.includes('#')) window.dispatchEvent(new CustomEvent(CATEGORY_EVENT, { detail: categoryId }));
+    }}>{children}</a>
+  );
+}
+
 export function ParticipantsBlock({ candidates, categories, card, show, kindLabel, maxChoices }: {
   candidates: Candidate[]; categories: { id: string; name: string }[]; card: CardKind; show: PShow; kindLabel: string; maxChoices: number;
 }) {
   const { t, selected, toggle, canVote, base, preview, results } = useSite();
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string | null>(null);
+  // Arrivée depuis une carte de catégorie : même page (événement) ou page /candidats?categorie=…
+  useEffect(() => {
+    const known = (id: unknown) => typeof id === 'string' && categories.some((k) => k.id === id);
+    const fromUrl = new URLSearchParams(window.location.search).get('categorie');
+    if (known(fromUrl)) setCat(fromUrl);
+    const on = (e: Event) => { const id = (e as CustomEvent).detail; if (known(id)) { setCat(id); setSearch(''); } };
+    window.addEventListener(CATEGORY_EVENT, on);
+    return () => window.removeEventListener(CATEGORY_EVENT, on);
+  }, [categories]);
   const list = useMemo(() => {
     const qy = search.trim().toLocaleLowerCase('fr');
     return candidates.filter((c) => (!cat || c.categoryId === cat) && (!qy || c.name.toLocaleLowerCase('fr').includes(qy) || String(c.number) === qy));
@@ -237,9 +258,9 @@ export function ShareBlock({ text }: { text: string }) {
 }
 
 export function TicketButton({ priceFrom }: { priceFrom: number | null }) {
-  const { slug, preview, lang } = useSite();
+  const { slug, preview, lang, accent } = useSite();
   if (preview) return <span className="vs-btn vs-btn-main" aria-disabled="true">Acheter un billet{priceFrom !== null ? ` · dès ${formatXaf(priceFrom, lang)}` : ''}</span>;
-  return <div className="vs-ticket-action"><TicketSheet slug={slug} lang={lang} /></div>;
+  return <div className="vs-ticket-action"><TicketSheet slug={slug} lang={lang} accent={accent} /></div>;
 }
 
 export interface NavEntry { href: string; label: string; current?: boolean; icon?: 'home' | 'people' | 'podium' | 'ticket' | 'info' }

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { platformHref } from '../lib/legal';
 import { createPortal } from 'react-dom';
+import { OperatorMark } from './ui/Operator';
+import { confirmationVars } from './VoteConfirmation';
 import { api, ApiError } from '../lib/client';
 import { CARD_MIN_XAF, formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
 
@@ -25,8 +27,16 @@ type Quote = { subtotalXaf: number; feeXaf: number; totalXaf: number };
 type Ticket = { ticketCode: string; ticketType: string; qrPayload: string; status: string };
 type Order = { reference: string; status: string; authorizationUrl?: string | null; totalXaf: number; needsRefund?: boolean };
 
-export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'experience-secondary-action ticket-open-button', label, preselectTypeId, disabled = false, preloaded }:
+function ticketVars(accent?: string | null): React.CSSProperties | undefined {
+  if (!accent) return undefined;
+  const v = confirmationVars(accent) as Record<string, string>;
+  return { '--primary': v['--vc-ink'], '--ts-ink': v['--vc-ink'], '--ts-accent': v['--vc-accent'] } as React.CSSProperties;
+}
+
+export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'experience-secondary-action ticket-open-button', label, preselectTypeId, disabled = false, preloaded, accent }:
   { slug: string; lang?: 'fr' | 'en'; buttonClassName?: string; label?: string;
+    /** Refonte (capture 17) : couleur de l'événement (la fenêtre s'ouvre hors de la page, elle n'hérite pas de ses couleurs). */
+    accent?: string | null;
     /** Offre choisie depuis la page (billetterie seule) : ajoutée au panier à l'ouverture, au minimum de commande. */
     preselectTypeId?: string; disabled?: boolean;
     /** Offres déjà chargées par la page (billetterie seule) : évite un second appel tant qu'aucun code n'est saisi. */
@@ -198,7 +208,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
         <div className="ticket-sheet-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !busy) setOpen(false);
         }}>
-          <section className="ticket-sheet" role="dialog" aria-modal="true" aria-labelledby="ticket-sheet-title">
+          <section className="ticket-sheet" role="dialog" aria-modal="true" aria-labelledby="ticket-sheet-title" style={ticketVars(accent)}>
             <header className="ticket-sheet-head">
               <div><span className="ticket-sheet-kicker">VOTALLY TICKETING</span><h2 id="ticket-sheet-title">{confirmed ? (isFrench ? 'Tes billets' : 'Your tickets') : (isFrench ? 'Réserver des billets' : 'Book tickets')}</h2></div>
               <button type="button" className="ticket-sheet-close" onClick={() => setOpen(false)} aria-label={isFrench ? 'Fermer' : 'Close'} disabled={busy}>×</button>
@@ -284,9 +294,9 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
                   <label>{method === 'card' ? (isFrench ? 'Téléphone' : 'Phone') : (isFrench ? 'Téléphone Mobile Money' : 'Mobile Money phone')}<div className="ticket-phone-field"><span>+237</span><input type="tel" inputMode="tel" value={phone} onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected && method !== 'card') setMethod(detected); }} placeholder="6XX XXX XXX" /></div>{method !== 'card' && inferCameroonPaymentMethod(phone) && <small>{isFrench ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Modifiable si le numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if the number was ported.`}</small>}</label>
                   <label>{isFrench ? 'E-mail (facultatif)' : 'Email (optional)'}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.com" /></label>
                   <fieldset className="ticket-methods"><legend>{isFrench ? 'Moyen de paiement' : 'Payment method'}</legend>
-                    <label className={method === 'mtn_momo' ? 'selected' : ''}><input type="radio" checked={method === 'mtn_momo'} onChange={() => setMethod('mtn_momo')} /> MTN MoMo</label>
-                    <label className={method === 'orange_money' ? 'selected' : ''}><input type="radio" checked={method === 'orange_money'} onChange={() => setMethod('orange_money')} /> Orange Money</label>
-                    <label className={method === 'card' ? 'selected' : ''} aria-disabled={!cardAllowed}><input type="radio" checked={method === 'card'} disabled={!cardAllowed} onChange={() => setMethod('card')} /> {isFrench ? 'Carte bancaire' : 'Bank card'}</label>
+                    <label className={method === 'mtn_momo' ? 'selected' : ''}><input type="radio" name="ticket-method" checked={method === 'mtn_momo'} onChange={() => setMethod('mtn_momo')} /><OperatorMark method="mtn_momo" size="sm" /> MTN MoMo</label>
+                    <label className={method === 'orange_money' ? 'selected' : ''}><input type="radio" name="ticket-method" checked={method === 'orange_money'} onChange={() => setMethod('orange_money')} /><OperatorMark method="orange_money" size="sm" /> Orange Money</label>
+                    <label className={method === 'card' ? 'selected' : ''} aria-disabled={!cardAllowed}><input type="radio" name="ticket-method" checked={method === 'card'} disabled={!cardAllowed} onChange={() => setMethod('card')} /><OperatorMark method="card" size="sm" /> {isFrench ? 'Carte bancaire' : 'Bank card'}</label>
                     {cardAllowed && method === 'card' && <small>{isFrench ? 'Après validation, tu saisiras ta carte sur la page sécurisée Mercy Pay.' : 'You will enter your card on the secure Mercy Pay page.'}</small>}
                     {!cardAllowed && <small>{isFrench ? `Carte disponible à partir de ${formatXaf(CARD_MIN_XAF, lang)}.` : `Card available from ${formatXaf(CARD_MIN_XAF, lang)}.`}</small>}
                   </fieldset>

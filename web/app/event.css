@@ -244,3 +244,25 @@
 
 /* Billetterie seule : barre « Réserver » fixe, sur téléphone uniquement (sur ordinateur, le bouton du haut suffit). */
 @media (min-width: 760px) { .tk-buybar { display: none; } .ev-page:has(.tk-buybar) .ev-footer { padding-bottom: 0; } }
+
+/* ---------- Refonte (capture 18) : profil d'un candidat aux couleurs du mini-site publié ----------
+   Les jetons de la page (encre, lignes, fonds) sont remplacés par ceux du site : fond, texte, surface, polices. */
+.ev-page.ev-skinned {
+  --vt-ink: var(--vs-text); --vt-ink-2: color-mix(in srgb, var(--vs-text) 82%, var(--vs-bg));
+  --vt-muted: color-mix(in srgb, var(--vs-text) 62%, var(--vs-bg)); --vt-line: color-mix(in srgb, var(--vs-text) 14%, transparent);
+  --vt-bg-soft: var(--vs-surface); --vt-black: var(--vs-text);
+  background: var(--vs-bg); color: var(--vs-text); font-family: var(--vs-font-b, var(--vt-font));
+}
+.ev-skinned h1, .ev-skinned h2, .ev-skinned h3 { font-family: var(--vs-font-h, inherit); }
+.ev-skinned .ev-header { background: color-mix(in srgb, var(--vs-bg) 94%, transparent); }
+.ev-skinned .ev-footer { background: var(--vs-bg); }
+.ev-skinned .ev-profile-photo { background: var(--vs-surface); border-radius: var(--vs-card-radius, var(--vt-radius-lg)); }
+.ev-skinned .ev-profile-number { background: var(--vs-primary); color: var(--vs-on-primary); }
+.ev-skinned .ev-pill-live { background: var(--vs-primary); color: var(--vs-on-primary); } .ev-skinned .ev-pill-live i { background: currentColor; }
+.ev-skinned .ev-profile-cat { color: var(--vs-text); background: color-mix(in srgb, var(--vs-primary) 14%, transparent); }
+.ev-skinned .vt-btn-primary { background: var(--vs-primary); color: var(--vs-on-primary); }
+.ev-skinned .vt-btn-outline, .ev-skinned .share .btn-ghost { background: transparent; color: var(--vs-text); border-color: var(--vt-line); }
+.ev-skinned .ev-profile-others a { background: var(--vs-surface); color: var(--vs-on-surface); border-color: var(--vt-line); }
+.ev-skinned .ev-profile-others a:hover { border-color: var(--vs-primary); }
+.ev-skinned .vt-kicker { color: var(--vs-primary); }
+.ev-skinned a { color: inherit; }

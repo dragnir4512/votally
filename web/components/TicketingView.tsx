@@ -89,7 +89,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
                 <div className="ev-actions">
                   {selling
                     ? (offers === null ? <span className="vt-btn vt-btn-primary vt-btn-lg" aria-busy="true">{fr ? 'Chargement des billets…' : 'Loading tickets…'}</span>
-                      : <TicketSheet slug={contest.slug} lang={lang} preloaded={offers} buttonClassName="vt-btn vt-btn-primary vt-btn-lg" label={fr ? 'Réserver mes billets' : 'Get tickets'} />)
+                      : <TicketSheet slug={contest.slug} lang={lang} accent={color} preloaded={offers} buttonClassName="vt-btn vt-btn-primary vt-btn-lg" label={fr ? 'Réserver mes billets' : 'Get tickets'} />)
                     : <span className="tk-closed">{phase === 'ended' ? (fr ? 'La vente de billets est terminée.' : 'Ticket sales have ended.') : (fr ? 'La vente de billets est momentanément suspendue.' : 'Ticket sales are paused for now.')}</span>}
                   <a className="vt-btn vt-btn-inverse vt-btn-lg" href={route('/a-propos')}>{fr ? 'Infos pratiques' : 'Practical info'}</a>
                 </div>
@@ -143,7 +143,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
                       <div className="tk-offer-side">
                         <strong>{formatXaf(o.priceXaf, lang)}</strong>
                         <small>{offerState(o)}</small>
-                        <TicketSheet slug={contest.slug} lang={lang} preloaded={offers} preselectTypeId={o.id} disabled={(o.salesState ?? 'on_sale') !== 'on_sale'}
+                        <TicketSheet slug={contest.slug} lang={lang} accent={color} preloaded={offers} preselectTypeId={o.id} disabled={(o.salesState ?? 'on_sale') !== 'on_sale'}
                           buttonClassName="vt-btn vt-btn-dark vt-btn-sm" label={fr ? 'Choisir' : 'Select'} />
                       </div>
                     </li>
@@ -213,7 +213,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
         <div className="ev-votebar tk-buybar" role="region" aria-label={fr ? 'Réserver' : 'Book'}>
           <div className="ev-votebar-inner">
             <div><strong>{from !== null ? `${fr ? 'Dès' : 'From'} ${formatXaf(from, lang)}` : contest.name}</strong><small>{dayLong ?? contest.name}{venue ? ` · ${venue}` : ''}</small></div>
-            <TicketSheet slug={contest.slug} lang={lang} preloaded={offers ?? undefined} buttonClassName="vt-btn vt-btn-primary" label={fr ? 'Réserver' : 'Book'} />
+            <TicketSheet slug={contest.slug} lang={lang} accent={color} preloaded={offers ?? undefined} buttonClassName="vt-btn vt-btn-primary" label={fr ? 'Réserver' : 'Book'} />
           </div>
         </div>
       )}
