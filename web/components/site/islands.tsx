@@ -43,7 +43,7 @@ function useResults(data: SiteData, preview: boolean, closed: boolean): Results 
   return res;
 }
 
-export function SiteProvider({ data, base, preview = false, closed = false, children }: { data: SiteData; base: string; preview?: boolean; closed?: boolean; children: ReactNode }) {
+export function SiteProvider({ data, base, preview = false, closed = false, accent, children }: { data: SiteData; base: string; preview?: boolean; closed?: boolean; accent?: string; children: ReactNode }) {
   const { contest, candidates, packs } = data;
   const { lang, setLang, t, err } = useLang(contest.defaultLocale);
   const [selected, setSelected] = useState<string[]>([]);
@@ -78,7 +78,7 @@ export function SiteProvider({ data, base, preview = false, closed = false, chil
           </div>
         </div>
       )}
-      {sheet && !preview && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={origin ? `${origin}${base}` : ''} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
+      {sheet && !preview && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={origin ? `${origin}${base}` : ''} eventUrl={origin ? `${origin}${base}` : undefined} accent={accent} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
     </SiteCtx.Provider>
   );
 }

@@ -54,6 +54,11 @@ describe('Confirmation de vote (écran « Vote enregistré »)', () => {
     const pending = await read(ref);
     expect(pending.order.status).toBe('pending');
     expect(pending.confirmation).toBeNull();
+    // Refonte (capture 11) : couleur de l'événement pour l'écran de confirmation (jamais une valeur non validée)
+    await q(`UPDATE contests SET theme = jsonb_set(theme, '{primaryColor}', '"#2244aa"') WHERE id = $1`, [c.id]);
+    expect((await read(ref)).order.accentColor).toBe('#2244aa');
+    await q(`UPDATE contests SET theme = jsonb_set(theme, '{primaryColor}', '"red;x"') WHERE id = $1`, [c.id]);
+    expect((await read(ref)).order.accentColor).toBeNull();
 
     // Le prestataire répond encore « en attente » : toujours rien.
     const pay = (await q('SELECT provider_reference FROM payments p JOIN vote_orders o ON o.id = p.order_id WHERE o.reference = $1', [ref])).rows[0];

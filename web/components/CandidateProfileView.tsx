@@ -93,7 +93,7 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
       <EventFooter contest={contest} lang={lang} />
 
       {sheet && <VoteSheet contest={contest} packs={packs} selected={selected} lang={lang} tt={{ t, err }}
-        shareUrl={shareUrl || ''} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
+        shareUrl={shareUrl || ''} eventUrl={origin ? `${origin}${base}` : undefined} accent={color} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
     </div>
   );
 }

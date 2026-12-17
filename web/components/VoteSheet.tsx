@@ -18,11 +18,19 @@ interface Order {
   instructions?: string;
 }
 
-export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, rankingHref, onClose }:
+export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, eventUrl, accent, rankingHref, onClose }:
   { contest: ContestPublic; packs: Pack[]; selected: Candidate[]; lang: Lang; tt: T; shareUrl: string;
+    /** Adresse absolue de l'événement (sert à construire le lien du profil du candidat soutenu). */
+    eventUrl?: string;
+    /** Couleur principale de l'événement (mini-site publié) ; à défaut celle de l'événement. */
+    accent?: string | null;
     /** Adresse du classement de l'événement (bouton « Voir le classement » de l'écran de confirmation). */
     rankingHref?: string; onClose: () => void }) {
   const { t, err } = tt;
+  const accentColor = accent ?? (typeof contest.theme?.primaryColor === 'string' ? contest.theme.primaryColor : null);
+  /** Refonte (capture 11) : un seul candidat soutenu → on partage son profil exact, sinon la page de l'événement. */
+  const shareFor = (numbers: (number | null | undefined)[]) =>
+    eventUrl && numbers.length === 1 && numbers[0] != null ? `${eventUrl}/c/${numbers[0]}` : shareUrl;
   const slug = contest.slug;
   const canFree = contest.voteType !== 'paid';
   const canPaid = contest.voteType !== 'free';
@@ -148,7 +156,8 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
         {step === 'done' && confirmation && (
           <VoteConfirmation data={confirmation} lang={lang} reference={receipt} rankingHref={rankingHref ?? `/${encodeURIComponent(slug)}/classement`}
-            shareUrl={shareUrl} t={t} shareText={t('shareText', { name: confirmation.items.map((c) => c.name).join(', '), contest: contest.name })} />
+            accent={accentColor} shareUrl={shareFor(confirmation.items.map((i) => i.number))} t={t}
+            shareText={t('shareText', { name: confirmation.items.map((c) => c.name).join(', '), contest: contest.name })} />
         )}
 
         {step === 'done' && !confirmation && (
@@ -157,7 +166,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
             <h2>{t('doneTitle')}</h2>
             <p className="muted">{t('doneBody', { ref: receipt })}</p>
             <p><strong>{t('shareTitle')}</strong></p>
-            <ShareBar url={shareUrl} t={t} text={t('shareText', { name: selected.map((c) => c.name).join(', '), contest: contest.name })} />
+            <ShareBar url={shareFor(selected.map((c) => c.number))} t={t} text={t('shareText', { name: selected.map((c) => c.name).join(', '), contest: contest.name })} />
             <button className="btn btn-primary block" type="button" onClick={onClose}>{t('close')}</button>
           </div>
         )}

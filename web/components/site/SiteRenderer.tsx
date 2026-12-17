@@ -467,7 +467,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   return (
     <div className={`${designClasses(site.themeCode, d)} ${thematiqueClasses(th)} vs-mode-${d.mode}${th.nav === 'tabs' ? ' has-tabs' : ''}`} style={vars as CSSProperties} data-preview={preview ? '1' : undefined} data-thematique={th.id}>
       {fonts && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={fonts} precedence="default" /></>}
-      <SiteProvider data={data} base={base} preview={preview} closed={closed}>
+      <SiteProvider data={data} base={base} preview={preview} closed={closed} accent={d.colors.primary}>
         <div className={`vs${hasBg ? ' has-bg-img' : ''}`} style={hasBg ? ({ '--vs-page-img': `url("${mediaUrl(d.backgroundImageKey!)}")` } as CSSProperties) : undefined}>
           <a className="vs-skip" href="#contenu">Aller au contenu</a>
           {header && (
