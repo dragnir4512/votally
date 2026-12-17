@@ -88,7 +88,7 @@ describe('Tableau de bord — onglet Billetterie', () => {
     expect(calls.find((c) => c.key === 'PATCH /contests/c1/ticketing')!.body).toEqual({ enabled: true });
 
     fireEvent.change(screen.getByPlaceholderText('Pass VIP'), { target: { value: 'Accès presse' } });
-    fireEvent.change(screen.getByDisplayValue('Publique (affichée sur le site)'), { target: { value: 'code' } });
+    fireEvent.click(screen.getByLabelText(/Sur code d’accès/));
     fireEvent.change(screen.getByPlaceholderText('PRESSE2026'), { target: { value: 'presse-26' } });
     fireEvent.change(screen.getByPlaceholderText('Sans limite'), { target: { value: '4' } });
     fireEvent.click(screen.getByText('Créer l’offre'));
