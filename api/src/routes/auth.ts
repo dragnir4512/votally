@@ -6,12 +6,14 @@ import { z } from 'zod';
 import { ah, HttpError, toCamel, uuidParam } from '../http.js';
 import { q, withTx } from '../db.js';
 import { config, isProd } from '../config.js';
-import { consumeOtp, clearSessionCookies, issueOtp, listSessions, normalizePhone, hashTarget, refreshSession, requireAuth, revokeAllSessions, revokeSessionById, sha256, startSession } from '../security.js';
+import { OTP_RESEND_SECONDS, consumeOtp, clearSessionCookies, issueOtp, listSessions, normalizePhone, hashTarget, refreshSession, requireAuth, revokeAllSessions, revokeSessionById, sha256, startSession } from '../security.js';
 import { email, sms } from '../providers.js';
 
 export const authRouter = Router();
 
-const password = z.string().min(10, '10 caractères minimum')
+/** Règle unique du mot de passe (inscription et réinitialisation) : la même valeur est utilisée par le site (web/lib/password.ts). */
+export const PASSWORD_MIN_LENGTH = 8;
+const password = z.string().min(PASSWORD_MIN_LENGTH, `${PASSWORD_MIN_LENGTH} caractères minimum`)
   .regex(/[a-z]/, 'Au moins une minuscule')
   .regex(/[A-Z]/, 'Au moins une majuscule')
   .regex(/[0-9]/, 'Au moins un chiffre');
@@ -51,7 +53,7 @@ authRouter.post('/register', ah(async (req, res) => {
     return issueOtp(c, 'signup', channel, target, req.ip);
   });
   await deliverCode(channel, target, code, 'signup');
-  res.status(201).json({ message: 'Code de vérification envoyé', ...(isProd ? {} : { devCode: code }) });
+  res.status(201).json({ message: 'Code de vérification envoyé', retryAfter: OTP_RESEND_SECONDS, ...(isProd ? {} : { devCode: code }) });
 }));
 
 authRouter.post('/verify', ah(async (req, res) => {
@@ -80,13 +82,13 @@ authRouter.post('/resend-code', ah(async (req, res) => {
   const user = (await q(emailAddress
     ? 'SELECT email_verified_at AS verified, account_status FROM users WHERE email = $1 AND deleted_at IS NULL'
     : 'SELECT phone_verified_at AS verified, account_status FROM users WHERE phone = $1 AND deleted_at IS NULL', [target])).rows[0];
-  if (!user || user.verified || user.account_status !== 'active') return res.json({ message: genericRecoveryMessage });
+  if (!user || user.verified || user.account_status !== 'active') return res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS });
   let code: string;
   try { code = await withTx(null, (c) => issueOtp(c, 'signup', channel, target, req.ip)); }
-  catch (error) { if (error instanceof HttpError && error.code === 'otp_throttled') return res.json({ message: genericRecoveryMessage }); throw error; }
+  catch (error) { if (error instanceof HttpError && error.code === 'otp_throttled') return res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS }); throw error; }
   try { await deliverCode(channel, target, code, 'signup'); }
-  catch (error) { console.error('[auth] resend delivery failed', error); return res.json({ message: genericRecoveryMessage }); }
-  res.json({ message: genericRecoveryMessage, ...(isProd ? {} : { devCode: code }) });
+  catch (error) { console.error('[auth] resend delivery failed', error); return res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS }); }
+  res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS, ...(isProd ? {} : { devCode: code }) });
 }));
 
 // Un hachage factice MAIS valide, au même coût que les vrais : sans lui, bcrypt rejetait aussitôt le faux
@@ -130,7 +132,7 @@ authRouter.post('/login/send-code', ah(async (req, res) => {
   if (!target || !verified) throw new HttpError(400, 'Ce canal n’est pas vérifié sur ce compte', 'channel_not_verified');
   const code = await withTx(null, (c) => issueOtp(c, 'login', body.channel, target, req.ip));
   await deliverCode(body.channel, target, code, 'login');
-  res.json({ message: 'Code de connexion envoyé', ...(isProd ? {} : { devCode: code }) });
+  res.json({ message: 'Code de connexion envoyé', retryAfter: OTP_RESEND_SECONDS, ...(isProd ? {} : { devCode: code }) });
 }));
 
 authRouter.post('/login/verify', ah(async (req, res) => {
@@ -156,13 +158,13 @@ authRouter.post('/password/forgot', ah(async (req, res) => {
   const field = channel === 'email' ? 'email' : 'phone';
   const verifiedColumn = channel === 'email' ? 'email_verified_at' : 'phone_verified_at';
   const user = (await q(`SELECT id, ${verifiedColumn} AS verified, account_status FROM users WHERE ${field} = $1 AND deleted_at IS NULL`, [target])).rows[0];
-  if (!user || !user.verified || user.account_status !== 'active') return res.json({ message: genericRecoveryMessage });
+  if (!user || !user.verified || user.account_status !== 'active') return res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS });
   let code: string;
   try { code = await withTx(null, (c) => issueOtp(c, 'password_reset', channel, target, req.ip)); }
-  catch (error) { if (error instanceof HttpError && error.code === 'otp_throttled') return res.json({ message: genericRecoveryMessage }); throw error; }
+  catch (error) { if (error instanceof HttpError && error.code === 'otp_throttled') return res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS }); throw error; }
   try { await deliverCode(channel, target, code, 'password_reset'); }
-  catch (error) { console.error('[auth] password recovery delivery failed', error instanceof Error ? error.name : 'delivery_failed'); return res.json({ message: genericRecoveryMessage }); }
-  res.json({ message: genericRecoveryMessage, ...(isProd ? {} : { devCode: code }) });
+  catch (error) { console.error('[auth] password recovery delivery failed', error instanceof Error ? error.name : 'delivery_failed'); return res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS }); }
+  res.json({ message: genericRecoveryMessage, retryAfter: OTP_RESEND_SECONDS, ...(isProd ? {} : { devCode: code }) });
 }));
 
 authRouter.post('/password/reset', ah(async (req, res) => {

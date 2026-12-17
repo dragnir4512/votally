@@ -1,5 +1,6 @@
 export class ApiError extends Error {
-  constructor(message: string, public code: string, public status: number, public details?: string) {
+  /** retryAfter : secondes à attendre avant de réessayer (limite de débit ou renvoi d'un code), si le serveur l'indique. */
+  constructor(message: string, public code: string, public status: number, public details?: string, public retryAfter?: number) {
     super(message); this.name = 'ApiError';
   }
 }
@@ -41,9 +42,11 @@ export async function api<T>(path: string, init: {
     catch { throw new ApiError(`Le serveur a renvoyé une réponse invalide (HTTP ${res.status}).`, 'invalid_response', res.status); }
   }
   if (!res.ok) {
-    const data = json as { error?: { message?: string; code?: string; details?: { path: string; message: string }[] } } | null;
+    const data = json as { error?: { message?: string; code?: string; retryAfter?: number; details?: { path: string; message: string }[] } } | null;
     const details = data?.error?.details?.map((item) => item.message).join(' · ');
-    throw new ApiError(data?.error?.message ?? `Erreur HTTP ${res.status}`, data?.error?.code ?? 'error', res.status, details);
+    const header = Number(res.headers.get('retry-after'));
+    const retryAfter = data?.error?.retryAfter ?? (res.status === 429 && header > 0 ? header : undefined);
+    throw new ApiError(data?.error?.message ?? `Erreur HTTP ${res.status}`, data?.error?.code ?? 'error', res.status, details, retryAfter);
   }
   if (json === null) throw new ApiError(`Le serveur a renvoyé une réponse vide (HTTP ${res.status}).`, 'empty_response', res.status);
   return json as T;

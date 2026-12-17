@@ -30,7 +30,7 @@ describe('Durcissement sécurité HTTP et authentification', () => {
 
   it('refuse un mot de passe trop court même s’il contient majuscule et chiffre', async () => {
     const response = await request(app).post('/auth/register')
-      .send({ email: 'short-password@example.com', password: 'Abcdefg1', fullName: 'Test User', acceptTerms: true });
+      .send({ email: 'short-password@example.com', password: 'Abcde1x', fullName: 'Test User', acceptTerms: true });
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('validation');
   });

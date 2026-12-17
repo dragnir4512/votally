@@ -258,3 +258,19 @@ a.vt-hero-feature:hover { transform: translateY(-4px); border-color: rgba(255,25
 .vt-footer nav strong { color: #fff; margin-bottom: .3rem; }
 .vt-footer a { color: rgba(255,255,255,.7); text-decoration: none; } .vt-footer a:hover { color: #fff; }
 .vt-footer-bottom { width: min(100% - 2.5rem, 1200px); margin-inline: auto; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 1.3rem 0; border-top: 1px solid rgba(255,255,255,.1); font-size: .85rem; }
+
+/* ---------- Refonte : champs mot de passe et compte à rebours des codes ---------- */
+.vt-password label { display: block; font-weight: 600; margin-bottom: .25rem; font-size: .9rem; }
+.vt-password-box { position: relative; }
+.vt-password-box .input { padding-right: 3rem; }
+.vt-password-toggle { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center;
+  border: 0; background: none; color: var(--vt-muted); border-radius: 10px; cursor: pointer; }
+.vt-password-toggle:hover { color: var(--vt-ink); background: var(--vt-bg-soft); }
+.vt-password-rules { list-style: none; margin: .5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem .9rem; font-size: .8rem; color: var(--vt-subtle); }
+.vt-password-rules li { display: inline-flex; align-items: center; gap: .3rem; transition: color .2s; }
+.vt-password-rules li svg { opacity: .35; }
+.vt-password-rules li.is-ok { color: #1E7A46; } .vt-password-rules li.is-ok svg { opacity: 1; }
+.vt-cooldown { display: flex; align-items: center; gap: .55rem; margin: .7rem 0; padding: .65rem .85rem; border-radius: var(--vt-radius-sm);
+  background: var(--vt-bg-soft); border: 1px solid var(--vt-line); color: var(--vt-ink-2); font-size: .88rem; }
+.vt-cooldown svg { flex: none; color: var(--vt-muted); }
+.vt-cooldown strong { font-variant-numeric: tabular-nums; color: var(--vt-ink); }
