@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
 import { xaf } from '../../lib/creator';
+import CommissionTerms from './CommissionTerms';
 
 type Offer = { id: string; name: string; priceXaf: number; capacity: number | null; isActive: boolean };
 
@@ -68,7 +69,7 @@ export default function TicketOffersStep({ contestId, onDone }: { contestId: str
           </div>
         </div>
         <label className="field"><span>Ce que comprend l’offre</span><input className="input" maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Accès à la salle, placement libre…" /></label>
-        <p className="muted small">Commission VOTALLY : 5 % du prix des billets. Les frais de paiement sont ajoutés au prix payé par l’acheteur.</p>
+        <CommissionTerms scope="tickets" />
         <div className="actions"><button className="btn btn-outline" type="submit" disabled={busy}>{busy ? 'Ajout…' : 'Ajouter cette offre'}</button></div>
       </form>
       {error && <p className="error" role="alert">{error}</p>}

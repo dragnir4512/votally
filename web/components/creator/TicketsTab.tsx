@@ -198,10 +198,10 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
 
       {isOwner && summary?.grossXaf !== undefined && (
         <div className="panel contest-panel ticket-admin-finance">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">RÉPARTITION</span><h3>Comptabilité billetterie</h3><p>Transactions « billet » (références TK-…) distinctes des votes (VT-…) : commission et comptes séparés.</p></div><span className="contest-panel-symbol">5%</span></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">RÉPARTITION</span><h3>Comptabilité billetterie</h3><p>Transactions « billet » (références TK-…) distinctes des votes (VT-…) : commission et comptes séparés.</p></div></div>
           <dl className="totals contest-finance-totals">
             <div><dt>Ventes confirmées (hors frais)</dt><dd>{xaf(summary.grossXaf)}</dd></div>
-            <div><dt>Commission VOTALLY billetterie (5 %)</dt><dd>− {xaf(summary.commissionXaf ?? 0)}</dd></div>
+            <div><dt>Commission VOTALLY billetterie</dt><dd>− {xaf(summary.commissionXaf ?? 0)}</dd></div>
             <div><dt>Frais de paiement payés par les acheteurs</dt><dd>{xaf(summary.feesXaf ?? 0)}</dd></div>
             <div className="grand"><dt>Net organisateur</dt><dd>{xaf(summary.netXaf ?? 0)}</dd></div>
           </dl>

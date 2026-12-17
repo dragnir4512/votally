@@ -23,7 +23,7 @@ export interface Catalog {
   categories: { code: string; label: string; eventsCount: number }[];
   eventTypes: { code: string; label: string; description: string | null; participantLabelPlural: string; modules: string[]; optionalModules: string[]; eventsCount: number }[];
   totals: { events: number; activeEvents: number; participants: number };
-  pricing: { voteCommissionBps: number; ticketCommissionBps: number };
+  pricing: { voteCommissionBps: number; ticketCommissionBps: number; minPayoutXaf?: number };
 }
 export type Filters = { q?: string; category?: string; type?: string; status?: string; format?: string; sort?: string; page?: number; limit?: number };
 

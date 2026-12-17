@@ -111,8 +111,9 @@ describe('gestion financière', () => {
     expect(screen.getByText('Solde retirable')).toBeTruthy();
     expect(screen.getByText(/pas encore branchés/)).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Demander un retrait' })).toBeNull();
-    expect(screen.getByText('Commission VOTALLY (8 %)')).toBeTruthy();
-    expect(screen.getByText('Commission VOTALLY (5 %)')).toBeTruthy();
+    // Refonte (capture 2) : montants de commission affichés, taux réservés aux conditions présentées à la création.
+    expect(screen.getAllByText('Commission VOTALLY')).toHaveLength(2);
+    expect(screen.queryByText(/\d %/)).toBeNull();
   });
 
   it('Paiements d\'un événement : historique filtré par nature (votes puis billets)', async () => {

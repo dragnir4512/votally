@@ -86,3 +86,14 @@ describe('Numéros de retrait', () => {
     await waitFor(() => expect(calls.find((c) => c.key === 'PUT /me/payout-destinations/primary')?.body).toEqual({ method: 'mtn_momo', phone: '699111222' }));
   });
 });
+
+describe('Conditions financières à la création', () => {
+  it('affiche les taux réels lus dans l’API, dans une section dédiée', async () => {
+    const CommissionTerms = (await import('../components/creator/CommissionTerms')).default;
+    routes = { 'GET /public/catalog': () => ({ json: { pricing: { voteCommissionBps: 800, ticketCommissionBps: 500, minPayoutXaf: 5000 } } }) };
+    render(<CommissionTerms />);
+    expect(screen.getByText('Conditions financières')).toBeTruthy();
+    expect(await screen.findByText('Commission de 8 % du prix des votes')).toBeTruthy();
+    expect(screen.getByText('Commission de 5 % du prix des billets')).toBeTruthy();
+  });
+});

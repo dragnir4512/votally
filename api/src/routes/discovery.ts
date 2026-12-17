@@ -126,7 +126,7 @@ discoveryRouter.get('/catalog', ah(async (_req, res) => {
               COALESCE((SELECT count(*) FROM candidates ca JOIN contests c2 ON c2.id = ca.contest_id
                          WHERE ca.is_active AND ${LISTED.replaceAll('c.', 'c2.')}), 0)::int AS participants
          FROM contests c WHERE ${LISTED}`),
-    q('SELECT current_commission_bps() AS v'),
+    q(`SELECT current_commission_bps() AS v, COALESCE(setting_int('min_payout_xaf'), 5000) AS min_payout`),
   ]);
   res.set('Cache-Control', 'public, max-age=60');
   res.json({
@@ -137,7 +137,7 @@ discoveryRouter.get('/catalog', ah(async (_req, res) => {
       modules: [...(x.default_modules ?? [])], optionalModules: [...(x.allowed_modules ?? [])], eventsCount: x.events_count,
     })),
     totals: { events: totals.rows[0].events, activeEvents: totals.rows[0].active_events, participants: totals.rows[0].participants },
-    pricing: { voteCommissionBps: Number(bps.rows[0].v), ticketCommissionBps: TICKET_COMMISSION_BPS },
+    pricing: { voteCommissionBps: Number(bps.rows[0].v), ticketCommissionBps: TICKET_COMMISSION_BPS, minPayoutXaf: Number(bps.rows[0].min_payout) },
   });
 }));
 

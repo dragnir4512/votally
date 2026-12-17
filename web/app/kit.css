@@ -146,3 +146,22 @@
 .vk-identity { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .vk-identity div { padding: .85rem 1rem; border-radius: 12px; background: var(--vk-surface-2); }
 .vk-identity span { display: block; font-size: .76rem; color: var(--vk-muted); } .vk-identity strong { display: block; margin-top: .15rem; overflow-wrap: anywhere; }
+
+/* Conditions financières (création d'événement) */
+.vk-terms { border: 1px solid var(--vk-line); border-radius: var(--vk-radius); background: var(--vk-surface-2); margin: 1rem 0; }
+.vk-terms summary { display: flex; align-items: center; gap: .7rem; padding: .85rem 1rem; cursor: pointer; list-style: none; }
+.vk-terms summary::-webkit-details-marker { display: none; }
+.vk-terms summary::after { content: ""; margin-left: auto; width: 9px; height: 9px; border-right: 2px solid var(--vk-muted); border-bottom: 2px solid var(--vk-muted); transform: rotate(45deg); transition: transform .2s; }
+.vk-terms[open] summary::after { transform: rotate(-135deg); }
+.vk-terms summary > svg { color: var(--vk-info); flex: none; }
+.vk-terms summary strong { display: block; font-size: .92rem; } .vk-terms summary small { display: block; color: var(--vk-muted); font-size: .8rem; }
+.vk-terms dl { margin: 0; padding: 0 1rem; display: grid; }
+.vk-terms dl div { display: grid; grid-template-columns: minmax(130px, 34%) 1fr; gap: .8rem; padding: .55rem 0; border-top: 1px solid var(--vk-line); font-size: .87rem; }
+.vk-terms dt { color: var(--vk-muted); } .vk-terms dd { margin: 0; font-weight: 600; color: var(--vk-ink); }
+.vk-terms > p { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: 0; padding: .7rem 1rem .9rem; font-size: .8rem; color: var(--vk-muted); border-top: 1px solid var(--vk-line); }
+@media (max-width: 520px) { .vk-terms dl div { grid-template-columns: 1fr; gap: .1rem; } }
+
+/* Tarifs (présentation) : arguments commerciaux, sans pourcentage */
+.vt-pricing-plain div { flex-direction: column; align-items: flex-start; gap: .25rem; }
+.vt-pricing-plain strong { font-size: 1.45rem !important; min-width: 0 !important; }
+.vt-pricing-plain span { color: inherit; opacity: .8; }

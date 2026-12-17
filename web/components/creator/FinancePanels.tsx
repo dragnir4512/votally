@@ -20,7 +20,7 @@ export function RevenueTables({ revenue, rates, showVotes = true, showTickets = 
       <h3>{title}</h3>
       <dl className="totals">
         <div><dt>Ventes ({units ?? 0} {unit}, {b.ordersCount} commande{b.ordersCount > 1 ? 's' : ''})</dt><dd>{xaf(b.grossXaf)}</dd></div>
-        <div><dt>Commission VOTALLY ({pct(rate)})</dt><dd>− {xaf(b.commissionXaf)}</dd></div>
+        <div><dt>Commission VOTALLY</dt><dd>− {xaf(b.commissionXaf)}</dd></div>
         <div className="grand"><dt>Revenu net</dt><dd>{xaf(b.netXaf)}</dd></div>
       </dl>
     </div>

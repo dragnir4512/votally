@@ -110,7 +110,7 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
             <label key={k} className={v.voteType === k ? 'on' : ''}><input type="radio" name="voteType" checked={v.voteType === k} onChange={() => set('voteType', k)} />{label}</label>
           ))}
         </div>
-        {paid && <L label="Prix d'un vote (FCFA)" hint="Un minimum fixé par la plateforme s'applique (100 FCFA). Commission VOTALLY : 8 %.">
+        {paid && <L label="Prix d'un vote (FCFA)" hint="Un minimum fixé par la plateforme s'applique (100 FCFA).">
           <input className="input" type="number" min={100} step={1} inputMode="numeric" required value={v.votePriceXaf} onChange={(e) => set('votePriceXaf', e.target.value)} /></L>}
         <L label="Candidats par vote (maximum)"><input className="input" type="number" min={1} max={50} step={1} required value={v.maxChoicesPerVote} onChange={(e) => set('maxChoicesPerVote', e.target.value)} /></L>
       </fieldset>
