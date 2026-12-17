@@ -142,3 +142,4 @@
 .se-mode-swatch i { position: absolute; right: 8px; bottom: 8px; width: 22px; height: 8px; border-radius: 4px; }
 .se-save-saved::before { color: #2BB673; } .se-save-dirty::before, .se-save-saving::before { color: #E8A317; }
 @media (max-width: 900px) { .se-side { max-height: 60vh; } .se-rail { width: 70px; } }
+.se-shared { margin: 0 0 1rem; padding: .65rem .8rem; border-radius: 10px; background: #EEF3F9; color: #2D4E73; font-size: .8rem; line-height: 1.45; }

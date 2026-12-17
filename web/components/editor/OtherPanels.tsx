@@ -73,7 +73,7 @@ export function SettingsPanel({ doc, change, canEdit, isOwner, contestId, slug, 
         <label className="se-field"><span className="se-label">Titre pour Google ({(seo.title ?? '').length}/70)</span><input className="input" maxLength={70} value={seo.title ?? ''} placeholder="Nom de l’événement" disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'title'], e.target.value), 'seoTitle')} /></label>
         <label className="se-field"><span className="se-label">Description ({(seo.description ?? '').length}/170)</span><textarea className="input" rows={3} maxLength={170} value={seo.description ?? ''} placeholder="Accroche ou description de l’événement" disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'description'], e.target.value), 'seoDesc')} /></label>
         <label className="se-toggle"><input type="checkbox" checked={!!seo.noIndex} disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'noIndex'], e.target.checked))} /><span>Masquer le site des moteurs de recherche</span></label>
-        <div className="se-serp" aria-label="Aperçu dans Google"><small>{slug}.{root}</small><b>{seo.title || doc.settings.identity?.siteName || slug}</b><p>{seo.description || 'Description de l’événement…'}</p></div>
+        <div className="se-serp" aria-label="Aperçu dans Google"><small>{slug}.{root}</small><b>{seo.title || slug}</b><p>{seo.description || 'Description de l’événement…'}</p></div>
       </fieldset>
 
       <fieldset className="se-group"><legend>Adresse du site</legend>

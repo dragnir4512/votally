@@ -10,7 +10,7 @@ import { applyThematique, thematiqueFor, thematiquesOf, universeOf } from '../..
 import SiteRenderer from '../site/SiteRenderer';
 import SectionsPanel from './SectionsPanel';
 import { MediaPanel, SettingsPanel } from './OtherPanels';
-import { BackgroundPanel, ColorsPanel, IdentityPanel, NavPanel, ParticipantsPanel, RankingPanel, SiteMediaFields, ThematiquePanel } from './ThemePanels';
+import { type ContestIdentity, BackgroundPanel, ColorsPanel, IdentityPanel, NavPanel, ParticipantsPanel, RankingPanel, SiteMediaFields, ThematiquePanel } from './ThemePanels';
 
 type Role = 'owner' | 'manager' | 'viewer';
 interface Loaded {
@@ -68,6 +68,19 @@ export default function SiteEditor({ id }: { id: string }) {
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Chargement impossible'); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+
+  // Nom, logo, bannière : enregistrés sur l'événement (source unique), puis l'aperçu relit les données de l'événement.
+  const refreshData = useCallback(async () => {
+    const r = await api<Loaded>(`/contests/${id}/website`);
+    setLoaded((cur) => (cur ? { ...cur, data: r.data } : r));
+  }, [id]);
+  const identity: ContestIdentity = useMemo(() => ({
+    saveName: async (name: string) => { await api(`/contests/${id}`, { method: 'PATCH', body: { name } }); await refreshData(); },
+    uploadLogo: async (file: File) => { const r = await uploadFile<{ logoKey: string }>(`/contests/${id}/logo`, file); await refreshData(); return r.logoKey; },
+    clearLogo: async () => { await api(`/contests/${id}/logo`, { method: 'DELETE' }); await refreshData(); },
+    uploadBanner: async (file: File) => { const r = await uploadFile<{ bannerKey: string }>(`/contests/${id}/banner`, file); await refreshData(); return r.bannerKey; },
+    clearBanner: async () => { await api(`/contests/${id}/banner`, { method: 'DELETE' }); await refreshData(); },
+  }), [id, refreshData]);
 
   const canEdit = loaded?.myRole === 'owner' || loaded?.myRole === 'manager';
   const isOwner = loaded?.myRole === 'owner';
@@ -212,8 +225,8 @@ export default function SiteEditor({ id }: { id: string }) {
           </nav>
           <div className="se-panel" role="tabpanel" aria-label={current.label}>
             <h2 className="se-panel-title">{{ identite: 'Identité', medias: 'Médias', thematique: 'Thématique', couleurs: 'Couleurs et typographie', fond: 'Arrière-plan', navigation: 'Navigation', sections: 'Sections et contenus', participants: 'Participants', classement: 'Classement', publication: 'Prévisualisation et publication' }[panel]}</h2>
-            {panel === 'identite' && <IdentityPanel doc={doc} change={change} upload={upload} canEdit={canEdit} data={data} />}
-            {panel === 'medias' && <><SiteMediaFields doc={doc} change={change} upload={upload} canEdit={canEdit} data={data} /><MediaPanel contestId={id} media={media} setMedia={setMedia} canEdit={canEdit} /></>}
+            {panel === 'identite' && <IdentityPanel canEdit={canEdit} data={data} identity={identity} />}
+            {panel === 'medias' && <><SiteMediaFields doc={doc} change={change} upload={upload} canEdit={canEdit} data={data} identity={identity} /><MediaPanel contestId={id} media={media} setMedia={setMedia} canEdit={canEdit} /></>}
             {panel === 'thematique' && <ThematiquePanel list={thList} current={th} previewing={previewing} canEdit={canEdit} onPreview={setPreviewing} onApply={applyTh} />}
             {panel === 'couleurs' && <ColorsPanel doc={doc} change={change} th={th} canEdit={canEdit} />}
             {panel === 'fond' && <BackgroundPanel doc={doc} change={change} th={th} upload={upload} canEdit={canEdit} />}

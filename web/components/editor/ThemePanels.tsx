@@ -2,6 +2,8 @@
 // Panneaux de personnalisation liés à la thématique : identité, médias du site, choix de la thématique,
 // couleurs et typographie, arrière-plan, navigation, participants et classement.
 // Tout passe par le document de l'éditeur (enregistrement automatique existant) : aucun champ n'est enregistré seul.
+import { useEffect, useState } from 'react';
+import { ApiError } from '../../lib/client';
 import { contrast, fontStack, KIND_LABEL, type Section, type SectionContent, type SiteData } from '../../lib/site/model';
 import { addSection, patchSection, setContent, setSetting, type Doc } from '../../lib/site/editor-state';
 import { ownChoices, thematiqueDesign, UNIVERSES, type Thematique } from '../../lib/site/thematiques';
@@ -46,30 +48,49 @@ export function ThematiquePanel({ list, current, previewing, canEdit, onPreview,
 }
 
 // ---------- Identité ----------
-export function IdentityPanel({ doc, change, upload, canEdit, data }: { doc: Doc; change: Change; upload: Upload; canEdit: boolean; data: SiteData }) {
-  const id = doc.settings.identity ?? {};
+// Refonte (capture 20) : nom, logo et bannière sont ceux de l'événement (une seule source, partagée avec
+// « Informations générales »). Ils sont enregistrés tout de suite sur l'événement, pas dans le brouillon du site.
+export type ContestIdentity = { saveName: (name: string) => Promise<void>; uploadLogo: Upload; clearLogo: () => Promise<void>; uploadBanner: Upload; clearBanner: () => Promise<void> };
+
+export function IdentityPanel({ canEdit, data, identity }: { canEdit: boolean; data: SiteData; identity: ContestIdentity }) {
   const contestLogo = typeof data.contest.theme?.logoKey === 'string' ? data.contest.theme.logoKey : null;
+  const [name, setName] = useState(data.contest.name);
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [err, setErr] = useState('');
+  useEffect(() => { setName(data.contest.name); }, [data.contest.name]);
+  const commitName = async () => {
+    const v = name.trim();
+    if (v === data.contest.name) return;
+    if (v.length < 3) { setErr('3 caractères minimum.'); return; }
+    setState('saving'); setErr('');
+    try { await identity.saveName(v); setState('saved'); } catch (x) { setState('error'); setErr(x instanceof ApiError ? x.message : 'Enregistrement impossible'); }
+  };
   return (
     <div>
       <p className="se-intro">Le nom et le logo apparaissent dans l’en-tête, le menu plein écran et le pied de page.</p>
-      <label className="se-field"><span className="se-label">Nom affiché</span><input className="input" maxLength={80} value={id.siteName ?? ''} disabled={!canEdit} placeholder={data.contest.name} onChange={(e) => change((x) => setSetting(x, ['identity', 'siteName'], e.target.value), 'siteName')} /></label>
-      <ImageField label="Logo" value={id.logoKey ?? null} upload={upload} canEdit={canEdit} onChange={(k) => change((x) => setSetting(x, ['identity', 'logoKey'], k))} hint={contestLogo && !id.logoKey ? 'Vide : le logo de l’événement est utilisé.' : 'PNG transparent recommandé, au moins 256 px.'} />
+      <p className="se-shared">Ces éléments sont communs à tout l’événement : ils sont enregistrés immédiatement et visibles aussi dans « Informations générales », la page standard et les billets.</p>
+      <label className="se-field"><span className="se-label">Nom de l’événement</span>
+        <input className="input" maxLength={120} value={name} disabled={!canEdit} onChange={(e) => { setName(e.target.value); setState('idle'); }} onBlur={commitName} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commitName(); } }} />
+        {state === 'saving' && <small className="se-hint">Enregistrement…</small>}
+        {state === 'saved' && <small className="se-hint">Enregistré.</small>}
+        {err && <small className="error">{err}</small>}
+      </label>
+      <ImageField label="Logo" value={contestLogo} upload={identity.uploadLogo} canEdit={canEdit} onChange={(k) => { if (k === null) void identity.clearLogo(); }} hint="PNG transparent recommandé, au moins 256 px. Recadré au format carré." />
       <dl className="se-facts">
         <div><dt>Organisateur</dt><dd>{data.contest.organizerName ?? '—'}</dd></div>
         <div><dt>Type d’événement</dt><dd>{data.eventType?.label ?? '—'}</dd></div>
       </dl>
-      <p className="se-hint">Le nom de l’organisateur et le type d’événement se modifient dans la configuration de l’événement.</p>
+      <p className="se-hint">Le nom de l’organisateur et le type d’événement se modifient dans « Informations générales ».</p>
     </div>
   );
 }
 
 // ---------- Médias du site (bannière, image d'accueil) ----------
-export function SiteMediaFields({ doc, change, upload, canEdit, data }: { doc: Doc; change: Change; upload: Upload; canEdit: boolean; data: SiteData }) {
-  const id = doc.settings.identity ?? {};
+export function SiteMediaFields({ doc, change, upload, canEdit, data, identity }: { doc: Doc; change: Change; upload: Upload; canEdit: boolean; data: SiteData; identity: ContestIdentity }) {
   const hero = doc.sections.find((s) => s.kind === 'hero');
   return (
     <fieldset className="se-group se-group-first"><legend>Images du site</legend>
-      <ImageField label="Bannière (partage et accueil)" value={id.bannerKey ?? null} upload={upload} canEdit={canEdit} onChange={(k) => change((x) => setSetting(x, ['identity', 'bannerKey'], k))} hint={data.contest.bannerKey && !id.bannerKey ? 'Vide : la bannière de l’événement est utilisée.' : 'Format paysage, 1600 × 900 px conseillé.'} />
+      <ImageField label="Bannière de l’événement (partage et accueil)" value={data.contest.bannerKey ?? null} upload={identity.uploadBanner} canEdit={canEdit} onChange={(k) => { if (k === null) void identity.clearBanner(); }} hint="Commune à l’événement (page standard, partage). Format paysage, 1600 × 600 px conseillé." />
       {hero && <>
         <ImageField label="Image de l’accueil" value={hero.content.imageKey ?? null} upload={upload} canEdit={canEdit} onChange={(k) => change((d) => setContent(d, hero.key, 'imageKey', k))} hint="Vide : la bannière est utilisée." />
         <label className="se-field"><span className="se-label">Assombrir l’image d’accueil : {hero.content.overlay ?? 50} %</span><input type="range" min={0} max={90} step={5} value={hero.content.overlay ?? 50} disabled={!canEdit} onChange={(e) => change((d) => setContent(d, hero.key, 'overlay', Number(e.target.value)), `${hero.key}-overlay`)} /></label>

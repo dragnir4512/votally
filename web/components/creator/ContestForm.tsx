@@ -4,12 +4,25 @@ import { ApiError } from '../../lib/client';
 import { buildPayload, emptyForm, type FormValues } from '../../lib/creator';
 import { useCatalog } from '../../lib/catalog';
 
+/** Couleur en lecture seule quand le mini-site la gère (évite deux couleurs différentes selon l'écran). */
+export function SiteColorLink({ color, href }: { color: string; href: string }) {
+  return (
+    <div className="vk-sitecolor">
+      <span className="vk-sitecolor-swatch" style={{ background: color }} aria-hidden="true" />
+      <span><b>Couleur principale</b><small>{color.toUpperCase()} · définie dans le mini-site</small></span>
+      <a className="btn btn-outline sm" href={href}>Modifier dans l’éditeur</a>
+    </div>
+  );
+}
+
 function L({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return <label className="field"><span>{label}</span>{children}{hint && <small className="muted">{hint}</small>}</label>;
 }
 
-export default function ContestForm({ initial = emptyForm, locked, submitLabel, existingTheme, hasExistingPassword = false, isOwner = true, chooseEventType = false, presetEventType, onSubmit }:
+export default function ContestForm({ initial = emptyForm, locked, submitLabel, existingTheme, hasExistingPassword = false, isOwner = true, chooseEventType = false, presetEventType, siteEditorHref, onSubmit }:
   { initial?: FormValues; locked: boolean; submitLabel: string; existingTheme?: Record<string, unknown>; hasExistingPassword?: boolean; isOwner?: boolean;
+    /** Refonte (capture 20) : un mini-site existe ; sa présentation et sa couleur se règlent dans l'éditeur (une seule source). */
+    siteEditorHref?: string;
     /** Création : propose le choix du type d'événement (modifiable ensuite en brouillon, dans « Paramètres »). */
     chooseEventType?: boolean;
     /** Phase 7 : type déjà choisi à l'étape précédente de la création (le sélecteur n'est alors pas affiché). */
@@ -143,7 +156,9 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
         </label>
       )}
       <section className="form-section" aria-labelledby="site-template-heading">
-        <div className="form-section-heading"><h2 id="site-template-heading">Présentation du mini-site</h2><p>Choisissez une composition adaptée à l'identité de votre compétition. Les informations et les règles de vote restent les mêmes.</p></div>
+        <div className="form-section-heading"><h2 id="site-template-heading">Présentation du mini-site</h2>
+          <p>{siteEditorHref ? 'Votre mini-site existe : sa présentation et sa couleur se modifient dans l’éditeur, pour rester identiques partout.' : 'Choisissez une composition adaptée à l’identité de votre compétition. Les informations et les règles de vote restent les mêmes.'}</p></div>
+        {siteEditorHref ? <SiteColorLink color={v.primaryColor} href={siteEditorHref} /> : (<>
         <L label="Modèle visuel">
           <select className="input" value={v.template} onChange={(e) => set('template', e.target.value as FormValues['template'])}>
             <option value="editorial">Éditorial — présentation complète</option>
@@ -152,6 +167,7 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
           </select>
         </L>
         <L label="Couleur principale"><input className="color" type="color" value={v.primaryColor} onChange={(e) => set('primaryColor', e.target.value)} /></L>
+        </>)}
       </section>
 
       {error && <p className="error" role="alert">{error}</p>}

@@ -89,10 +89,11 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   const sc = (contest.siteContent ?? {}) as Record<string, string | undefined>;
   const { th, d } = siteLook(site, data);
   const href = makeHref(site, base, page);
-  const logoKey = site.identity.logoKey ?? (typeof contest.theme?.logoKey === 'string' ? contest.theme.logoKey : null);
+  // Nom, logo et bannière : ceux de l'événement (source unique, capture 20).
+  const logoKey = typeof contest.theme?.logoKey === 'string' ? contest.theme.logoKey : null;
   const logo = mediaUrl(logoKey);
-  const banner = mediaUrl(site.identity.bannerKey ?? contest.bannerKey);
-  const siteName = site.identity.siteName || contest.name;
+  const banner = mediaUrl(contest.bannerKey);
+  const siteName = contest.name;
   // Billetterie seule : l'état et le compte à rebours suivent la date de l'événement et la vente des billets.
   const ticketingOnly = contest.eventMode === 'ticketing_only';
   const info = data.eventInfo ?? null;

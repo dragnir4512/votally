@@ -165,3 +165,25 @@
 .vt-pricing-plain div { flex-direction: column; align-items: flex-start; gap: .25rem; }
 .vt-pricing-plain strong { font-size: 1.45rem !important; min-width: 0 !important; }
 .vt-pricing-plain span { color: inherit; opacity: .8; }
+
+/* ---------- Informations générales : identité partagée avec le mini-site ---------- */
+.vk-stack { display: grid; gap: 1rem; }
+.vt-btn-ghost { background: transparent; color: var(--vk-ink, #1a1a1a); border-color: transparent; }
+.vt-btn-ghost:hover { background: var(--vk-surface-2, #f3f2ef); }
+.vt-btn svg { flex-shrink: 0; }
+.vt-btn.filebtn, .vt-btn-ghost { gap: .4rem; display: inline-flex; align-items: center; cursor: pointer; }
+.vt-btn.is-busy { opacity: .6; pointer-events: none; }
+.vk-identity-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+@media (max-width: 760px) { .vk-identity-grid { grid-template-columns: 1fr; } }
+.vk-identity-media { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.vk-identity-media-wide { flex-direction: column; align-items: stretch; }
+.vk-identity-logo { width: 88px; height: 88px; border-radius: 16px; object-fit: cover; border: 1px solid var(--vk-line, #e6e3dd); }
+.vk-identity-banner { width: 100%; aspect-ratio: 8 / 3; border-radius: 12px; object-fit: cover; border: 1px solid var(--vk-line, #e6e3dd); }
+.vk-identity-empty { display: grid; place-items: center; background: var(--vk-surface-2, #f3f2ef); color: var(--vk-muted, #6b6b6b); border-style: dashed; }
+.vk-identity-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.vk-shared-note { display: flex; gap: .6rem; align-items: flex-start; margin: 0; padding: .8rem 1rem; border-radius: 12px; background: var(--vk-surface-2, #f3f2ef); color: var(--vk-ink-2, #3a3a3a); font-size: .9rem; }
+.vk-shared-note svg { margin-top: .15rem; color: var(--vk-info, #2D4E73); }
+.vk-sitecolor { display: flex; gap: .85rem; align-items: center; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid var(--vk-line, #e6e3dd); border-radius: 12px; }
+.vk-sitecolor-swatch { width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(0,0,0,.12); }
+.vk-sitecolor > span:nth-child(2) { flex: 1; min-width: 160px; display: grid; }
+.vk-sitecolor small { color: var(--vk-muted, #6b6b6b); }
