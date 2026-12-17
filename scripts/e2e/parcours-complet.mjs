@@ -59,12 +59,12 @@ await step('Inscription', async () => {
   await shot(p, 'inscription');
   await p.getByLabel('Nom complet').fill('Dorcas Test');
   await p.getByLabel('Email').fill(email);
-  await p.getByLabel('Mot de passe').fill('court1A');
+  await p.getByLabel('Mot de passe', { exact: true }).fill('court1A');
   await p.locator('input[type=checkbox]').check();
   await p.getByRole('button', { name: 'Recevoir mon code' }).click();
   const tooShort = await p.locator('input[type=password]').evaluate((el) => !el.checkValidity());
   check('Auth · mot de passe trop court bloqué avant envoi', tooShort);
-  await p.getByLabel('Mot de passe').fill(password1);
+  await p.getByLabel('Mot de passe', { exact: true }).fill(password1);
   await p.getByRole('button', { name: 'Recevoir mon code' }).click();
   await p.locator('.devhint').waitFor();
   const code = await devCode(p);
@@ -98,13 +98,13 @@ await step('Déconnexion / connexion', async () => {
   check('Auth · /auth/me refusé après déconnexion', r.status() === 401, String(r.status()));
 
   await p.getByLabel('Email ou téléphone').fill(email);
-  await p.getByLabel('Mot de passe').fill('MauvaisMotdepasse1');
+  await p.getByLabel('Mot de passe', { exact: true }).fill('MauvaisMotdepasse1');
   await p.getByRole('button', { name: 'Continuer' }).click();
   await p.locator('p.error[role=alert]').waitFor();
   const msg = await p.locator('p.error[role=alert]').innerText();
   check('Auth · mauvais mot de passe refusé avec un message neutre', !/introuvable|n'existe|inconnu/i.test(msg), msg);
   await shot(p, 'connexion-erreur');
-  await p.getByLabel('Mot de passe').fill(password1);
+  await p.getByLabel('Mot de passe', { exact: true }).fill(password1);
   await p.getByRole('button', { name: 'Continuer' }).click();
   await p.getByRole('button', { name: 'Envoyer le code' }).click();
   await p.locator('.devhint').waitFor();
@@ -137,11 +137,11 @@ await step('Mot de passe oublié', async () => {
   // L'ancien mot de passe ne marche plus, le nouveau oui (vérifié par l'interface de connexion).
   await a.goto(`${WEB}/connexion`, { waitUntil: 'load' });
   await a.getByLabel('Email ou téléphone').fill(email);
-  await a.getByLabel('Mot de passe').fill(password1);
+  await a.getByLabel('Mot de passe', { exact: true }).fill(password1);
   await a.getByRole('button', { name: 'Continuer' }).click();
   await a.locator('p.error[role=alert]').waitFor();
   const oldRefused = true;
-  await a.getByLabel('Mot de passe').fill(password2);
+  await a.getByLabel('Mot de passe', { exact: true }).fill(password2);
   await a.getByRole('button', { name: 'Continuer' }).click();
   await a.getByRole('button', { name: 'Envoyer le code' }).waitFor();
   check('Mot de passe oublié : réinitialisation, ancien refusé, nouveau accepté', ok && oldRefused);
@@ -157,7 +157,7 @@ if ((await p.request.get(`${WEB}/api/auth/me`)).status() !== 200) await step('Re
   await p.waitForTimeout(61_000);   // délai anti-abus de 60 s entre deux codes pour un même compte (vérifié ci-dessus)
   await p.goto(`${WEB}/connexion`, { waitUntil: 'load' });
   await p.getByLabel('Email ou téléphone').fill(email);
-  await p.getByLabel('Mot de passe').fill(password2);
+  await p.getByLabel('Mot de passe', { exact: true }).fill(password2);
   await p.getByRole('button', { name: 'Continuer' }).click();
   await p.getByRole('button', { name: 'Envoyer le code' }).click();
   await p.locator('.devhint, p.error').first().waitFor();

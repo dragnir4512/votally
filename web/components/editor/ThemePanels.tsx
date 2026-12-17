@@ -16,21 +16,23 @@ export { ThematiqueThumb } from '../site/ThematiqueThumb';
 import { ThematiqueThumb } from '../site/ThematiqueThumb';
 
 // ---------- Thématique ----------
-export function ThematiquePanel({ list, current, previewing, canEdit, onPreview, onApply }: {
+export function ThematiquePanel({ list, current, previewing, canEdit, onPreview, onApply, renderPreview }: {
   list: Thematique[]; current: Thematique; previewing: string | null; canEdit: boolean; onPreview: (id: string | null) => void; onApply: (th: Thematique) => void;
+  /** Vrai aperçu du site dans la thématique (sinon : vignette schématique). */
+  renderPreview?: (th: Thematique) => React.ReactNode;
 }) {
   const u = UNIVERSES[current.universe];
   return (
     <div className="se-thematiques">
-      <p className="se-intro">Univers <b>{u.label}</b> ({u.hint.toLowerCase()}) : trois thématiques pensées pour ce type d’événement. Chacune change la composition complète du site — accueil, cartes, classement, navigation. Vos contenus, logo, images, couleurs et sections sont conservés.</p>
+      <p className="se-intro">Étape 1 sur 3. Univers <b>{u.label}</b> ({u.hint.toLowerCase()}) : des thématiques pensées pour ce type d’événement, montrées avec votre vrai contenu. Chacune change la composition complète du site — accueil, cartes, classement, navigation. Vos contenus, logo, images, couleurs et sections sont conservés.</p>
       <ul className="se-th-list" role="list">
         {list.map((th) => {
           const isCurrent = th.id === current.id; const isPreview = previewing === th.id;
           return (
             <li key={th.id} className={`se-th-card${isCurrent ? ' is-current' : ''}${isPreview ? ' is-preview' : ''}`}>
-              <ThematiqueThumb th={th} />
+              {renderPreview ? renderPreview(th) : <ThematiqueThumb th={th} />}
               <div className="se-th-info">
-                <div className="se-th-title"><b>{th.name}</b>{isCurrent && <span className="se-badge" aria-label="Thématique appliquée">✓ Appliquée</span>}</div>
+                <div className="se-th-title"><b>{th.name}</b>{isCurrent && <span className="se-badge" aria-label="Thématique appliquée">Appliquée</span>}</div>
                 <p>{th.description}</p>
                 <ul className="se-th-traits">{th.traits.map((t) => <li key={t}>{t}</li>)}</ul>
                 <div className="se-th-fonts" aria-hidden><span style={{ fontFamily: fontStack(th.fonts[0]!.heading) }}>Aa</span>{th.fonts[0]!.heading} · {th.fonts[0]!.body}</div>

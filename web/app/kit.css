@@ -62,7 +62,7 @@
 .vk-btn-danger:hover { background: #961d23; }
 
 /* Boîte de confirmation */
-.vk-dialog-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(17,17,20,.5); display: grid; place-items: center; padding: 1rem; animation: vk-fade .15s ease-out; }
+.vk-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(17,17,20,.5); display: grid; place-items: center; padding: 1rem; animation: vk-fade .15s ease-out; }
 .vk-dialog { position: relative; width: min(460px, 100%); background: #fff; border-radius: 18px; padding: 1.6rem 1.5rem 1.3rem; box-shadow: 0 30px 80px rgba(17,17,20,.25); animation: vk-rise .2s var(--vk-ease); }
 .vk-dialog h2 { margin: 1rem 0 .4rem; font-size: 1.15rem; }
 .vk-dialog-text { color: var(--vk-ink-2); font-size: .92rem; line-height: 1.55; }

@@ -1,4 +1,5 @@
 'use client';
+import { useConfirm } from '../ui/Kit';
 import { useState } from 'react';
 import { api, ApiError } from '../../lib/client';
 import { uploadFile } from '../../lib/upload';
@@ -62,6 +63,7 @@ export function SettingsPanel({ doc, change, canEdit, isOwner, contestId, slug, 
 }) {
   const nav = doc.settings.nav ?? {}; const seo = doc.settings.seo ?? {};
   const disabled = !canEdit;
+  const { confirm, dialog } = useConfirm();
   const [domain, setDomain] = useState(website.customDomain ?? '');
   const [dns, setDns] = useState<{ domain: string | null; token: string | null; verified: boolean }>({ domain: website.customDomain, token: website.domainToken, verified: !!website.domainVerifiedAt });
   const [msg, setMsg] = useState('');
@@ -93,10 +95,11 @@ export function SettingsPanel({ doc, change, canEdit, isOwner, contestId, slug, 
         </> : <p className="se-hint">Seul le propriétaire peut configurer un domaine personnalisé.</p>}
       </fieldset>
 
+      {dialog}
       <fieldset className="se-group"><legend>Publication</legend>
         <p className="se-hint">{published.version ? `Version publiée : n° ${published.version}.` : 'Le design n’a jamais été publié : le public voit la page standard de l’événement.'} Publier le site ne change pas l’ouverture des votes.</p>
         {isOwner && published.version && <button type="button" className="btn btn-ghost sm danger" onClick={() => act(async () => {
-          if (!window.confirm('Revenir à la page standard ? Votre brouillon est conservé et pourra être republié.')) return;
+          if (!(await confirm({ title: 'Revenir à la page standard ?', confirmLabel: 'Dépublier', danger: true, message: 'Votre brouillon est conservé et pourra être republié.' }))) return;
           await api(`/contests/${contestId}/website/unpublish`, { method: 'POST', body: {} }); onUnpublished();
         })}>Dépublier ce design</button>}
       </fieldset>

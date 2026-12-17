@@ -25,12 +25,12 @@ export const thanksName = (item: { name: string; kind?: string }) =>
 const TXT = {
   fr: {
     kicker: 'Vote enregistré', thanksFor: 'Merci pour {name} !', thanks: 'Merci pour tes votes !',
-    addedTo: 'ajoutés à', added: 'ajoutés', vote: 'vote', votes: 'votes', before: 'Avant', now: 'Maintenant',
+    addedTo: 'ajoutés à', added: 'ajoutés', addedToOne: 'ajouté à', addedOne: 'ajouté', vote: 'vote', votes: 'votes', before: 'Avant', now: 'Maintenant',
     ranking: 'Voir le classement', share: 'Partager', later: 'Le classement sera publié par l’organisateur.', ref: 'Référence',
   },
   en: {
     kicker: 'Vote recorded', thanksFor: 'Thank you for {name}!', thanks: 'Thank you for your votes!',
-    addedTo: 'added to', added: 'added', vote: 'vote', votes: 'votes', before: 'Before', now: 'Now',
+    addedTo: 'added to', added: 'added', addedToOne: 'added to', addedOne: 'added', vote: 'vote', votes: 'votes', before: 'Before', now: 'Now',
     ranking: 'See the ranking', share: 'Share', later: 'The organizer will publish the ranking later.', ref: 'Reference',
   },
 };
@@ -77,9 +77,9 @@ export default function VoteConfirmation({ data, lang, reference, rankingHref, s
       <h2 className="vc-title">{single ? x.thanksFor.replace('{name}', thanksName(single)) : x.thanks}</h2>
 
       {single ? (
-        <p className="vc-added"><strong>+{nf(single.votesAdded, lang)} {word(single.votesAdded)}</strong> {x.addedTo} {single.name}.</p>
+        <p className="vc-added"><strong>+{nf(single.votesAdded, lang)} {word(single.votesAdded)}</strong> {single.votesAdded === 1 ? x.addedToOne : x.addedTo} {single.name}.</p>
       ) : (
-        <p className="vc-added"><strong>+{nf(data.votesAdded, lang)} {word(data.votesAdded)}</strong> {x.added}.</p>
+        <p className="vc-added"><strong>+{nf(data.votesAdded, lang)} {word(data.votesAdded)}</strong> {data.votesAdded === 1 ? x.addedOne : x.added}.</p>
       )}
 
       {data.showCounts && (

@@ -13,7 +13,7 @@
 .vc-row { width: 100%; max-width: 300px; }
 .vc-row-name { margin: 0 0 6px; font-weight: 650; font-size: .92rem; text-align: left; display: flex; justify-content: space-between; gap: 8px; }
 .vc-row-name span { color: var(--vc-ink); white-space: nowrap; }
-.vc-ba { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 14px 22px; border-radius: 14px; background: color-mix(in srgb, var(--vc-accent) 9%, #F4F3F0); }
+.vc-ba { display: flex; width: 100%; box-sizing: border-box; align-items: center; justify-content: center; gap: 18px; padding: 14px 22px; border-radius: 14px; background: color-mix(in srgb, var(--vc-accent) 9%, #F4F3F0); }
 .vc-ba div { display: grid; gap: 4px; }
 .vc-ba div span { font-size: .85rem; color: var(--vt-muted, #66666F); }
 .vc-ba strong { font-size: 1.65rem; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; }

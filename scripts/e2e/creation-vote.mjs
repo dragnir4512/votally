@@ -44,7 +44,7 @@ await step('Inscription', p, async () => {
   await p.goto(`${WEB}/inscription`, { waitUntil: 'load' });
   await p.getByLabel('Nom complet').fill('Dorcas Création');
   await p.getByLabel('Email').fill(`creation.${rnd}@votally.test`);
-  await p.getByLabel('Mot de passe').fill('Motdepasse2026');
+  await p.getByLabel('Mot de passe', { exact: true }).fill('Motdepasse2026');
   await p.locator('input[type=checkbox]').check();
   await p.getByRole('button', { name: 'Recevoir mon code' }).click();
   await p.locator('.devhint').waitFor();
@@ -88,12 +88,12 @@ await step('Étape 2 · Miss et Mister, candidats', p, async () => {
   check('Étape 2 : choix Miss seulement / Mister seulement / Miss et Mister', /Miss seulement/.test(t0) && /Mister seulement/.test(t0) && /Miss et Mister/.test(t0));
   // Miss seulement : les catégories Mister disparaissent ; on revient ensuite aux deux.
   await p.getByRole('radio', { name: /Miss seulement/ }).click();
-  const chipsMiss = await p.locator('.vc-chips button').allInnerTexts();
+  const chipsMiss = await p.locator('.vc-cat-tiles button').allInnerTexts();
   check('Miss seulement : aucune catégorie Mister proposée', !chipsMiss.some((x) => /Mister/.test(x)), chipsMiss.join(' | '));
   await p.getByRole('radio', { name: /Miss et Mister/ }).click();
   await p.getByRole('button', { name: /Miss Photogénie/ }).click();
-  const on = await p.locator('.vc-chips button.on').allInnerTexts();
-  check('Miss et Mister : Miss et Mister cochées par défaut', on.some((x) => /^✓ Miss$/.test(x.trim())) && on.some((x) => /^✓ Mister$/.test(x.trim())), on.join(' | '));
+  const on = await p.locator('.vc-cat-tiles button.on').allInnerTexts();
+  check('Miss et Mister : Miss et Mister cochées par défaut', on.some((x) => /^Miss$/.test(x.trim())) && on.some((x) => /^Mister$/.test(x.trim())), on.join(' | '));
   const people = [['Aïcha Mbarga', 'Miss', 0, { Âge: '22', Ville: 'Douala', 'Études ou métier': 'Étudiante en droit', Taille: '1,76 m' }],
     ['Brenda Tchoua', 'Miss', 2, { Âge: '21', Ville: 'Bertoua' }], ['Paul Ndi', 'Mister', 1, { Âge: '23', Ville: 'Yaoundé' }],
     ['Eric Mba', 'Mister', 3, {}], ['Chantal Eyenga', 'Miss Photogénie', 4, {}]];
@@ -210,7 +210,7 @@ await step('Awards : création et page par catégorie', p, async () => {
   await p.getByLabel(/^Fin des votes/).fill(inDays(15));
   await p.getByRole('button', { name: /Continuer : les/ }).click();
   await p.getByText('Catégories et nommés').waitFor({ timeout: 15000 });
-  const on = await p.locator('.vc-chips button.on').allInnerTexts();
+  const on = await p.locator('.vc-cat-tiles button.on').allInnerTexts();
   check('Awards : catégories proposées et cochées', on.length === 3, on.join(' | '));
   const nominees = [['Locko', 'Meilleur artiste'], ['Tenor', 'Meilleur artiste'], ['Charlotte Dipanda', 'Meilleur artiste'], ['Blanche Bailly', 'Révélation de l\'année'], ['Mink\'s', 'Révélation de l\'année'], ['Coco Argentée', 'Meilleur clip'], ['Salatiel', 'Meilleur clip']];
   for (const [i, [nm, cat]] of nominees.entries()) {

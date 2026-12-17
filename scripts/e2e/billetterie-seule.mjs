@@ -46,7 +46,7 @@ await step('Inscription', p, async () => {
   await p.goto(`${WEB}/inscription`, { waitUntil: 'load' });
   await p.getByLabel('Nom complet').fill('Dorcas Billetterie');
   await p.getByLabel('Email').fill(`billetterie.${rnd}@votally.test`);
-  await p.getByLabel('Mot de passe').fill('Motdepasse2026');
+  await p.getByLabel('Mot de passe', { exact: true }).fill('Motdepasse2026');
   await p.locator('input[type=checkbox]').check();
   await p.getByRole('button', { name: 'Recevoir mon code' }).click();
   await p.locator('.devhint').waitFor();
