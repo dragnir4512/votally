@@ -2,6 +2,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/client';
 import { dateTime, xaf } from '../../lib/creator';
+import { Download, Info, Medal, ReceiptText, RefreshCw, Trophy } from 'lucide-react';
+import { EmptyState, Panel, StatusPill, STATUS_TONE } from '../ui/Kit';
+
+const n = (v: number) => v.toLocaleString('fr-FR');
 
 interface Row { candidateId: string; number: number; name: string; validVotes: number; paidVotes: number; freeVotes: number; rank: number; isActive: boolean }
 interface Order { reference: string; kind: 'free' | 'paid'; status: string; votesCount: number; totalXaf?: number | null; voterPhoneMasked: string | null; createdAt: string }
@@ -17,30 +21,53 @@ export default function VotesTab({ contestId, canSeeOrders, isOwner, show = 'all
   useEffect(() => { load(); const id = setInterval(load, 20_000); return () => clearInterval(id); }, [load]);
   const total = rows?.reduce((s, r) => s + r.validVotes, 0) ?? 0;
 
+  const max = rows?.reduce((m, r) => Math.max(m, r.validVotes), 0) ?? 0;
+  const podium = (rows ?? []).filter((r) => r.validVotes > 0 && r.isActive).slice(0, 3);
+  const pct = (v: number) => (total ? Math.round((v / total) * 1000) / 10 : 0);
+
   return (
-    <section>
-      {show !== 'orders' && <>
-      <div className="head-row"><h3>Classement</h3>
-        {canSeeOrders && <a className="btn btn-ghost sm" href={`/api/contests/${contestId}/results.csv`}>Exporter en CSV</a>}</div>
-      {!rows ? <p className="muted">Chargement…</p> : (
-        <div className="tablewrap"><table className="table">
-          <thead><tr><th>Rang</th><th>N°</th><th>Candidat</th><th className="num">Votes</th><th className="num">Payants</th><th className="num">Gratuits</th><th className="num">%</th></tr></thead>
-          <tbody>{rows.map((r) => (
-            <tr key={r.candidateId} className={r.isActive ? '' : 'off'}><td>{r.rank}</td><td>{r.number}</td><td>{r.name}</td>
-              <td className="num"><strong>{r.validVotes}</strong></td><td className="num">{r.paidVotes}</td><td className="num">{r.freeVotes}</td>
-              <td className="num">{total ? Math.round((r.validVotes / total) * 1000) / 10 : 0}</td></tr>))}</tbody></table></div>
+    <section className="votes-tab">
+      {show !== 'orders' && (
+        <Panel icon={Trophy} tone="brand" title="Classement" description={rows ? `${n(total)} vote${total > 1 ? 's' : ''} valide${total > 1 ? 's' : ''} au total. Mis à jour toutes les 20 secondes.` : undefined}
+          actions={canSeeOrders ? <a className="btn btn-ghost sm" href={`/api/contests/${contestId}/results.csv`}><Download size={15} aria-hidden="true" /> Exporter en CSV</a> : undefined}>
+          {!rows ? <p className="muted" role="status">Chargement…</p>
+            : rows.length === 0 ? <EmptyState compact icon={Trophy} title="Pas encore de participant">Le classement apparaîtra dès qu’il y aura des participants.</EmptyState>
+            : <>
+              {podium.length > 0 && <ol className="podium" aria-label="Podium">
+                {podium.map((r, i) => <li key={r.candidateId} className={`podium-${i + 1}`}>
+                  <span className="podium-medal"><Medal size={18} aria-hidden="true" />{r.rank}</span>
+                  <strong>{r.name}</strong><small>N° {r.number}</small>
+                  <b>{n(r.validVotes)} <span>votes · {pct(r.validVotes)} %</span></b>
+                </li>)}
+              </ol>}
+              {total === 0 && <p className="vk-note"><Info size={15} aria-hidden="true" /><span>Aucun vote pour l’instant : tous les participants sont à égalité.</span></p>}
+              <ol className="rank-list">
+                {rows.map((r) => <li key={r.candidateId} className={r.isActive ? '' : 'off'}>
+                  <span className="rank-pos">{r.rank}</span>
+                  <div className="rank-main">
+                    <div className="rank-line"><strong>{r.name}</strong><small>N° {r.number}{r.isActive ? '' : ' · désactivé'}</small></div>
+                    <div className="rank-bar" aria-hidden="true"><i style={{ width: `${max ? (r.validVotes / max) * 100 : 0}%` }} /></div>
+                    <small className="rank-split">{n(r.paidVotes)} payant{r.paidVotes > 1 ? 's' : ''} · {n(r.freeVotes)} gratuit{r.freeVotes > 1 ? 's' : ''}</small>
+                  </div>
+                  <div className="rank-score"><b>{n(r.validVotes)}</b><small>{pct(r.validVotes)} %</small></div>
+                </li>)}
+              </ol>
+            </>}
+        </Panel>
       )}
-      </>}
-      {show === 'orders' && !canSeeOrders && <p className="muted">Le détail des commandes est réservé au propriétaire et aux gestionnaires.</p>}
+      {show === 'orders' && !canSeeOrders && <p className="vk-note"><Info size={15} aria-hidden="true" /><span>Le détail des commandes est réservé au propriétaire et aux gestionnaires.</span></p>}
       {canSeeOrders && show !== 'ranking' && (
-        <>
-          <div className="head-row"><h3>Dernières commandes</h3><button type="button" className="btn btn-ghost sm" onClick={load}>Actualiser</button></div>
-          <div className="tablewrap"><table className="table">
-            <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th>Votes</th>{isOwner && <th>Montant</th>}<th>Statut</th><th>Téléphone</th></tr></thead>
-            <tbody>{orders.length === 0 && <tr><td colSpan={isOwner ? 7 : 6} className="muted">Aucune commande.</td></tr>}
-              {orders.map((o) => (<tr key={o.reference}><td>{dateTime(o.createdAt)}</td><td><code>{o.reference}</code></td><td>{o.kind === 'paid' ? 'Payant' : 'Gratuit'}</td>
-                <td>{o.votesCount}</td>{isOwner && <td>{o.kind === 'paid' ? xaf(o.totalXaf ?? 0) : '—'}</td>}<td>{STATUS[o.status] ?? o.status}</td><td>{o.voterPhoneMasked ?? '—'}</td></tr>))}</tbody></table></div>
-        </>
+        <Panel icon={ReceiptText} tone="info" title="Dernières commandes" description="Les 50 dernières commandes de votes, payantes et gratuites."
+          actions={<button type="button" className="btn btn-ghost sm" onClick={load}><RefreshCw size={15} aria-hidden="true" /> Actualiser</button>}>
+          {orders.length === 0
+            ? <EmptyState compact icon={ReceiptText} title="Aucune commande">Les votes apparaîtront ici dès que le public commencera à voter.</EmptyState>
+            : <div className="tablewrap"><table className="table">
+              <thead><tr><th>Date</th><th>Référence</th><th>Type</th><th className="num">Votes</th>{isOwner && <th className="num">Montant</th>}<th>Statut</th><th>Téléphone</th></tr></thead>
+              <tbody>{orders.map((o) => (<tr key={o.reference}><td>{dateTime(o.createdAt)}</td><td><code>{o.reference}</code></td>
+                <td><span className={`kind-chip ${o.kind}`}>{o.kind === 'paid' ? 'Payant' : 'Gratuit'}</span></td>
+                <td className="num">{o.votesCount}</td>{isOwner && <td className="num">{o.kind === 'paid' ? xaf(o.totalXaf ?? 0) : '—'}</td>}
+                <td><StatusPill tone={STATUS_TONE[o.status] ?? 'neutral'}>{STATUS[o.status] ?? o.status}</StatusPill></td><td>{o.voterPhoneMasked ?? '—'}</td></tr>))}</tbody></table></div>}
+        </Panel>
       )}
     </section>
   );

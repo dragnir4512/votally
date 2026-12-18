@@ -47,7 +47,8 @@ export default function MesFinances() {
             : <Link className="btn btn-light sm" href="/espace/compte"><ShieldCheck size={16} aria-hidden="true" /> Vérifier mon identité pour retirer</Link>)}
         </div>
         <div className="vk-balance-detail">
-          <div className="vk-balance-total"><span>Solde total</span><strong>{xaf(b.totalXaf)}</strong><small>Revenus nets de tous tes événements, moins les retraits déjà versés.</small></div>
+          <div className="vk-balance-total"><span>Solde total</span><strong>{xaf(b.totalXaf)}</strong><small>Revenus nets de tous tes événements, moins les retraits déjà versés.</small>
+            <p className="vk-balance-avail"><span>Solde disponible</span><b>{xaf(b.availableXaf)}</b><small>Hors retraits en cours et montants gelés{b.awaitingClosureXaf > 0 ? ` ; dont ${xaf(b.awaitingClosureXaf)} attendent la clôture d’un événement` : ''}.</small></p></div>
           <SplitBar label="Composition du solde total" parts={[
             { label: 'Retirable', value: b.withdrawableXaf, tone: 'success', hint: 'Disponible pour un retrait maintenant', display: xaf(b.withdrawableXaf) },
             { label: 'Disponible, en attente', value: Math.max(0, b.availableXaf - b.withdrawableXaf), tone: 'warning', hint: b.awaitingClosureXaf > 0 ? 'Débloqué à la clôture de l’événement' : 'Sous le minimum de retrait ou en vérification', display: xaf(Math.max(0, b.availableXaf - b.withdrawableXaf)) },
