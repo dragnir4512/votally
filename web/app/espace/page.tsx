@@ -21,8 +21,15 @@ const num = (n: number | undefined | null) => (n ?? 0).toLocaleString('fr-FR');
 /** Résultats tels qu'ils peuvent être lus par l'organisateur : meneur actuel, ou absence de vote. */
 function ResultCell({ c }: { c: MyContest }) {
   if (!eventModules(c).has('voting')) return <span className="muted">Sans vote</span>;
+  const won = c.status === 'closed' || c.status === 'archived';
+  // Plusieurs catégories : un meneur par catégorie, jamais un classement unique.
+  if (c.categoryLeaders && c.categoryLeaders.length >= 2) {
+    const led = c.categoryLeaders.filter((l) => l.validVotes > 0);
+    if (!led.length) return <span className="muted">Aucun vote</span>;
+    return <span><b>{won ? 'Gagnants' : 'En tête'} :</b> {led.slice(0, 2).map((l) => `${l.category} : ${l.name}`).join(' · ')}{led.length > 2 ? ` · +${led.length - 2} catégorie${led.length > 3 ? 's' : ''}` : ''}</span>;
+  }
   if (!c.leader) return <span className="muted">Aucun vote</span>;
-  return <span><b>{c.status === 'closed' || c.status === 'archived' ? 'Gagnant' : 'En tête'} :</b> {c.leader.name} ({num(c.leader.validVotes)} votes)</span>;
+  return <span><b>{won ? 'Gagnant' : 'En tête'} :</b> {c.leader.name} ({num(c.leader.validVotes)} votes)</span>;
 }
 
 /**

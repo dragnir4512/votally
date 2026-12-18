@@ -266,3 +266,4 @@
 .ev-skinned .ev-profile-others a:hover { border-color: var(--vs-primary); }
 .ev-skinned .vt-kicker { color: var(--vs-primary); }
 .ev-skinned a { color: inherit; }
+.results-cat-note { margin: -.25rem 0 1rem; font-size: .84rem; opacity: .75; }
