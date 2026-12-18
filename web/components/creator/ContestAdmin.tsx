@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { rankGroups } from '../../lib/ranking';
 import { Activity, Armchair, BarChart3, CalendarDays, CheckCircle2, ChevronRight, Circle, Clock, CreditCard, Gift, LayoutDashboard, LayoutTemplate, ListChecks, PenSquare, Power, ScanLine,
   Settings, Share2, ShieldAlert, Ticket, Trophy, Users, Vote, Wallet, Zap, type LucideIcon } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
@@ -51,7 +52,7 @@ export function tabsFor(contest: MyContest, role: Role): TabDef[] {
 }
 
 type TicketSummary = { sold: number; checkedIn: number; remaining: number | null; ordersPending: number; buyers: number; grossXaf?: number; commissionXaf?: number; netXaf?: number };
-type RankRow = { candidateId: string; number: number; name: string; validVotes: number; rank: number; isActive: boolean };
+type RankRow = { candidateId: string; number: number; name: string; validVotes: number; rank: number; isActive: boolean; categoryId?: string | null; categoryName?: string | null; categorySortOrder?: number | null; categoryRank?: number | string | null };
 type DayPoint = { day: string; value: number };
 
 const fmt = (v: number | undefined | null) => (v ?? 0).toLocaleString('fr-FR');
@@ -139,6 +140,8 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
   const pLabel = participantsLabel(contest);
   const top = (ranking ?? []).filter((r) => r.isActive !== false).slice(0, 5);
   const topMax = Math.max(1, ...top.map((r) => r.validVotes));
+  // Événement à catégories : les 3 premiers de chaque catégorie, jamais un classement unique toutes catégories confondues.
+  const rankByCat = rankGroups((ranking ?? []).filter((r) => r.isActive !== false));
 
   const shortcuts: { key: string; icon: LucideIcon; label: string; hint: string; onClick?: () => void; href?: string; show: boolean }[] = [
     { key: 'participants', icon: Users, label: pLabel, hint: 'Ajouter, modifier, affiches', onClick: () => goTo('participants'), show: !ticketingOnly && canEdit },
@@ -193,9 +196,22 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
           </Panel>
         )}
         {voting && (
-          <Panel icon={Trophy} title="Classement en direct" description={top.length ? `Les ${top.length} premiers` : undefined}
+          <Panel icon={Trophy} title={rankByCat.byCategory ? 'Classement en direct par catégorie' : 'Classement en direct'} description={rankByCat.byCategory ? 'Les 3 premiers de chaque catégorie' : top.length ? `Les ${top.length} premiers` : undefined}
             actions={<button type="button" className="btn btn-ghost sm" onClick={() => goTo('results')}>Tout voir</button>}>
-            {ranking === null ? <p className="muted">Chargement…</p> : top.length === 0 || top.every((r) => r.validVotes === 0)
+            {ranking !== null && rankByCat.byCategory && !top.every((r) => r.validVotes === 0) ? (
+              <div className="vk-rank-cats">{rankByCat.groups.map((g) => {
+                const gTop = g.rows.slice(0, 3); const gMax = Math.max(1, ...gTop.map((r) => r.validVotes));
+                return (
+                  <div key={g.key} className="vk-rank-cat">
+                    <h4>{g.name}</h4>
+                    {g.total === 0 ? <p className="vk-empty-line">Aucun vote dans cette catégorie.</p>
+                      : <ol className="vk-rank">{gTop.map((r) => (
+                        <li key={r.candidateId}><span className="vk-rank-pos">{r.rank}</span><span className="vk-rank-name">{r.name}<small>N° {r.number}</small></span>
+                          <span className="vk-rank-bar" aria-hidden="true"><i style={{ width: `${(r.validVotes / gMax) * 100}%` }} /></span><b>{fmt(r.validVotes)}</b></li>))}</ol>}
+                  </div>
+                );
+              })}</div>
+            ) : ranking === null ? <p className="muted">Chargement…</p> : top.length === 0 || top.every((r) => r.validVotes === 0)
               ? <p className="vk-empty-line">Aucun vote pour l’instant. Partage le lien de l’événement pour lancer la compétition.</p>
               : <ol className="vk-rank">{top.map((r) => (
                 <li key={r.candidateId}><span className="vk-rank-pos">{r.rank}</span><span className="vk-rank-name">{r.name}<small>N° {r.number}</small></span>

@@ -36,7 +36,7 @@ function useResults(data: SiteData, preview: boolean, closed: boolean): Results 
     let alive = true;
     setRes((r) => (r.rows ? r : { state: 'loading', rows: null }));
     const load = () => api<{ results: Row[]; byCategory?: RankGroup[] }>(`/public/contests/${contest.slug}/results`)
-      .then((r) => { if (alive) setRes({ state: 'ok', rows: r.results, groups: (r.byCategory ?? []).filter((g) => g.categoryId) }); })
+      .then((r) => { if (alive) setRes({ state: 'ok', rows: r.results, groups: (r.byCategory ?? []).filter((g) => g.results.length) }); })
       .catch((e) => { if (alive) setRes({ state: e instanceof ApiError && e.code === 'results_hidden' ? 'hidden' : 'error', rows: null }); });
     load();
     const i = closed ? null : window.setInterval(load, 15_000);
@@ -143,7 +143,9 @@ export function ParticipantsBlock({ candidates, categories, card, show, kindLabe
   const catName = (id?: string | null) => (id ? categories.find((k) => k.id === id)?.name : undefined);
   const votesOf = useMemo(() => {
     const m = new Map<string, Row>();
-    if (show.votes && !preview) for (const r of results.rows ?? []) m.set(r.candidateId, r);
+    // Avec plusieurs catégories, le rang affiché sur la carte est celui dans la catégorie du participant.
+    const multi = (results.groups ?? []).filter((g) => g.categoryId).length >= 2;
+    if (show.votes && !preview) for (const r of results.rows ?? []) m.set(r.candidateId, multi && r.categoryRank ? { ...r, rank: Number(r.categoryRank) } : r);
     return m;
   }, [results.rows, show.votes, preview]);
   return (
@@ -212,20 +214,25 @@ export function RankingBlock({ podium, limit, final = false, closed, full = fals
   return <RankingTabs podium={podium} limit={limit} full={full} />;
 }
 
-/** Classement complet : onglets Général / une catégorie (Miss, Mister…) quand l'événement en a plusieurs. */
+/**
+ * Classement : dès que l'événement a au moins deux catégories (awards, Miss / Mister…), chaque catégorie a son
+ * propre classement, choisi par onglet ; aucun classement « général » toutes catégories confondues n'est montré.
+ * Valable sur l'accueil comme sur la page Classement.
+ */
 function RankingTabs({ podium, limit, full }: { podium: PodiumKind; limit: number; full: boolean }) {
   const { results } = useSite();
-  const [tab, setTab] = useState<string>('all');
-  const groups = full ? results.groups ?? [] : [];
-  const group = tab === 'all' ? null : groups.find((g) => g.categoryId === tab) ?? null;
-  const tabs = groups.length >= 2 && (
+  const [tab, setTab] = useState<string | null>(null);
+  const groups = results.groups ?? [];
+  const byCategory = groups.filter((g) => g.categoryId).length >= 2;
+  const group = byCategory ? groups.find((g) => (g.categoryId ?? 'none') === tab) ?? groups[0]! : null;
+  const tabs = byCategory && (
     <div className="vs-chips vs-cat-tabs results-tabs" role="tablist" aria-label="Classement par catégorie">
-      <button type="button" role="tab" aria-selected={!group} aria-pressed={!group} onClick={() => setTab('all')}>Général</button>
-      {groups.map((g) => <button key={g.categoryId} type="button" role="tab" aria-selected={group?.categoryId === g.categoryId} aria-pressed={group?.categoryId === g.categoryId} onClick={() => setTab(g.categoryId!)}>{g.categoryName}</button>)}
+      {groups.map((g) => { const k = g.categoryId ?? 'none'; const on = group === g;
+        return <button key={k} type="button" role="tab" aria-selected={on} aria-pressed={on} onClick={() => setTab(k)}>{g.categoryName ?? 'Autres'}</button>; })}
     </div>);
-  const source = group ? group.results.map((x) => ({ ...x, rank: x.categoryRank ?? x.rank })) : results.rows!;
+  const source = group ? group.results.map((x) => ({ ...x, rank: Number(x.categoryRank ?? x.rank) })) : results.rows!;
   if (group && !source.length) return <>{tabs}<p className="vs-empty">Aucun participant classé dans cette catégorie.</p></>;
-  return <>{tabs}<RankingBoard rows={source} podium={podium} limit={limit} full={full} total={results.rows!.length} /></>;
+  return <>{tabs}<RankingBoard rows={source} podium={podium} limit={limit} full={full} total={source.length} /></>;
 }
 
 function RankingBoard({ rows: all, podium, limit, full, total }: { rows: Row[]; podium: PodiumKind; limit: number; full: boolean; total: number }) {

@@ -16,7 +16,7 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
   const [loadError, setLoadError] = useState(false);
   // Classement par catégorie (Miss / Mister, une catégorie d'awards…) : un onglet par catégorie, « Général » sinon.
   const [groups, setGroups] = useState<Group[]>([]);
-  const [tab, setTab] = useState<string>('all');
+  const [tab, setTab] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -24,7 +24,7 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
       try {
         const r = await api<{ results: Row[]; totalVotes: number; status: 'active' | 'paused' | 'closed'; byCategory?: Group[] }>(`/public/contests/${slug}/results`);
         if (alive) {
-          setRows(r.results); setTotal(r.totalVotes); setContestStatus(r.status); setGroups((r.byCategory ?? []).filter((g) => g.categoryId));
+          setRows(r.results); setTotal(r.totalVotes); setContestStatus(r.status); setGroups((r.byCategory ?? []).filter((g) => g.results.length));
           setHidden(false); setLoadError(false); setUpdatedAt(Date.now());
         }
       } catch (e) {
@@ -42,18 +42,20 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
 
   if (hidden) return <p className="muted center pad">{t('resultsHidden')}</p>;
   if (!rows) return <p className="muted center pad">{loadError ? 'Impossible de charger le classement. Réessayez dans quelques instants.' : t('loading')}</p>;
-  const group = tab === 'all' ? null : groups.find((g) => g.categoryId === tab) ?? null;
-  const tabs = groups.length >= 2 && (
+  // Au moins deux catégories : un classement par catégorie (onglets), jamais de classement « général » mélangé.
+  const byCategory = groups.filter((g) => g.categoryId).length >= 2;
+  const group = byCategory ? groups.find((g) => (g.categoryId ?? 'none') === tab) ?? groups[0]! : null;
+  const tabs = byCategory && (
     <div className="results-tabs" role="tablist" aria-label="Classement par catégorie">
-      <button type="button" role="tab" aria-selected={!group} className={!group ? 'on' : ''} onClick={() => setTab('all')}>Général</button>
-      {groups.map((g) => <button key={g.categoryId} type="button" role="tab" aria-selected={group?.categoryId === g.categoryId} className={group?.categoryId === g.categoryId ? 'on' : ''} onClick={() => setTab(g.categoryId!)}>{g.categoryName}</button>)}
+      {groups.map((g) => { const k = g.categoryId ?? 'none'; const on = group === g;
+        return <button key={k} type="button" role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => setTab(k)}>{g.categoryName ?? 'Autres'}</button>; })}
     </div>
   );
-  if (group) { return <>{tabs}<Board rows={group.results.map((x) => ({ ...x, rank: x.categoryRank ?? x.rank }))} total={group.totalVotes} contestStatus={contestStatus} updatedAt={updatedAt} t={t} /></>; }
+  if (group) { return <>{tabs}<Board rows={group.results.map((x) => ({ ...x, rank: Number(x.categoryRank ?? x.rank) }))} total={group.totalVotes} contestStatus={contestStatus} updatedAt={updatedAt} t={t} label={group.categoryName ?? 'Autres'} /></>; }
   return <>{tabs}<Board rows={rows} total={total} contestStatus={contestStatus} updatedAt={updatedAt} t={t} /></>;
 }
 
-function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; total: number; contestStatus: 'active' | 'paused' | 'closed'; updatedAt: number | null; t: T['t'] }) {
+function Board({ rows, total, contestStatus, updatedAt, t, label }: { rows: Row[]; total: number; contestStatus: 'active' | 'paused' | 'closed'; updatedAt: number | null; t: T['t']; label?: string }) {
   if (!total || !rows.length) return <div className="results-empty"><span className="results-empty-mark">—</span><strong>{t('noResults')}</strong><p>Le classement apparaîtra dès l'enregistrement des premiers votes validés.</p></div>;
 
   const podium = rows.filter((r) => r.rank <= 3).sort((a, b) => a.rank - b.rank);
@@ -88,7 +90,7 @@ function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; tota
         })}
       </div>
       {rest.length > 0 && <section className="results-table-section">
-        <div className="results-table-heading"><div><span className="results-kicker">CLASSEMENT GÉNÉRAL</span><h4>Les autres candidats</h4></div><span>{rows.length} candidats</span></div>
+        <div className="results-table-heading"><div><span className="results-kicker">{label ? `CLASSEMENT · ${label.toUpperCase()}` : 'CLASSEMENT GÉNÉRAL'}</span><h4>Les autres candidats</h4></div><span>{rows.length} candidats</span></div>
         <ol className="results-table">
           {rest.map((row) => <li className="results-row" key={row.candidateId}>
             <span className="results-row-rank">{row.rank}</span>{renderPhoto(row, 'results-row-image')}

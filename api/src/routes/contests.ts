@@ -173,6 +173,12 @@ contestsRouter.get('/', ah(async (req, res) => {
             (SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id) AS total_votes,
             (SELECT json_build_object('name', cr.name, 'number', cr.number, 'validVotes', cr.valid_votes)
                FROM contest_results cr WHERE cr.contest_id = c.id AND cr.valid_votes > 0 ORDER BY cr.rank, cr.number LIMIT 1) AS leader,
+            -- Événement à catégories (awards, Miss / Mister…) : un meneur par catégorie, jamais un seul pour tout l'événement.
+            (SELECT json_agg(json_build_object('category', l.category_name, 'name', l.name, 'number', l.number, 'validVotes', l.valid_votes) ORDER BY l.sort_order NULLS LAST, l.category_name)
+               FROM (SELECT DISTINCT ON (ca.category_id) cat.name AS category_name, cat.sort_order, cr.name, cr.number, cr.valid_votes
+                       FROM contest_results cr JOIN candidates ca ON ca.id = cr.candidate_id JOIN event_categories cat ON cat.id = ca.category_id AND cat.is_active
+                      WHERE cr.contest_id = c.id AND cr.valid_votes > 0 AND ca.is_active
+                      ORDER BY ca.category_id, cr.valid_votes DESC, cr.number) l) AS category_leaders,
             (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id
               WHERE o.contest_id = c.id AND o.status = 'confirmed')::int AS tickets_sold,
             w.published_version IS NOT NULL AS site_published,
@@ -544,18 +550,31 @@ contestsRouter.get('/:id/stats', ah(async (req, res) => {
   } });
 }));
 
+const RESULTS_WITH_CATEGORY = `
+  SELECT cr.*, ca.category_id, cat.name AS category_name, cat.sort_order AS category_sort_order,
+         rank() OVER (PARTITION BY ca.category_id ORDER BY cr.valid_votes DESC) AS category_rank
+    FROM contest_results cr
+    JOIN candidates ca ON ca.id = cr.candidate_id
+    LEFT JOIN event_categories cat ON cat.id = ca.category_id
+   WHERE cr.contest_id = $1`;
+
 contestsRouter.get('/:id/results', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner', 'manager', 'viewer']);
-  res.json({ results: (await q('SELECT * FROM contest_results WHERE contest_id = $1 ORDER BY rank, number', [id])).rows.map((x) => toCamel(x)) });
+  // Rang global + rang dans la catégorie : un événement à catégories (awards, Miss / Mister…) se lit catégorie par catégorie.
+  res.json({ results: (await q(RESULTS_WITH_CATEGORY + ' ORDER BY rank, number', [id])).rows.map((x) => toCamel(x)) });
 }));
 
 contestsRouter.get('/:id/results.csv', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner', 'manager']);
-  const r = await q('SELECT rank, number, name, valid_votes, paid_votes, free_votes FROM contest_results WHERE contest_id = $1 ORDER BY rank, number', [id]);
+  const r = await q(RESULTS_WITH_CATEGORY + ' ORDER BY category_sort_order NULLS LAST, category_name NULLS LAST, category_rank, number', [id]);
   const esc = (v: unknown) => { const s = String(v ?? ''); return /[",\n;]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };   // anti injection de formules
-  const csv = ['rang,numero,nom,votes_valides,votes_payants,votes_gratuits', ...r.rows.map((x) => [x.rank, x.number, x.name, x.valid_votes, x.paid_votes, x.free_votes].map(esc).join(','))].join('\n');
+  // Avec des catégories, le rang qui compte est celui dans la catégorie (colonne « rang ») ; le rang général reste donné à titre indicatif.
+  const hasCats = new Set(r.rows.map((x) => x.category_id).filter(Boolean)).size >= 2;
+  const csv = hasCats
+    ? ['categorie,rang,numero,nom,votes_valides,votes_payants,votes_gratuits,rang_general', ...r.rows.map((x) => [x.category_name ?? 'Sans catégorie', x.category_rank, x.number, x.name, x.valid_votes, x.paid_votes, x.free_votes, x.rank].map(esc).join(','))].join('\n')
+    : ['rang,numero,nom,votes_valides,votes_payants,votes_gratuits', ...[...r.rows].sort((a, b) => Number(a.rank) - Number(b.rank) || a.number - b.number).map((x) => [x.rank, x.number, x.name, x.valid_votes, x.paid_votes, x.free_votes].map(esc).join(','))].join('\n');
   res.type('text/csv').attachment('resultats.csv').send('\uFEFF' + csv);
 }));
 

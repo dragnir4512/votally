@@ -22,7 +22,13 @@ const num = (n: number | undefined | null) => (n ?? 0).toLocaleString('fr-FR');
 function ResultCell({ c }: { c: MyContest }) {
   if (!eventModules(c).has('voting')) return <span className="muted">Sans vote</span>;
   if (!c.leader) return <span className="muted">Aucun vote</span>;
-  return <span><b>{c.status === 'closed' || c.status === 'archived' ? 'Gagnant' : 'En tête'} :</b> {c.leader.name} ({num(c.leader.validVotes)} votes)</span>;
+  const won = c.status === 'closed' || c.status === 'archived';
+  // Plusieurs catégories : un classement par catégorie, donc un meneur (ou gagnant) par catégorie.
+  const per = c.categoryLeaders ?? [];
+  if (per.length >= 2) return (
+    <span className="leaders-by-cat"><b>{won ? 'Gagnants' : 'En tête'} :</b> {per.slice(0, 3).map((l, i) => <span key={l.category}>{i > 0 && ' · '}{l.category} : {l.name}</span>)}{per.length > 3 && ` · +${per.length - 3} catégories`}</span>
+  );
+  return <span><b>{won ? 'Gagnant' : 'En tête'} :</b> {c.leader.name} ({num(c.leader.validVotes)} votes)</span>;
 }
 
 /**
