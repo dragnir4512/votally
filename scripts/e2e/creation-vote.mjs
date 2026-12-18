@@ -109,7 +109,9 @@ await step('Étape 2 · Miss et Mister, candidats', p, async () => {
     }
   }
   await shot(p, 'etape2-candidats', true);
-  await p.getByRole('button', { name: /Continuer : votes et publication/ }).click();
+  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
+  await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByText('Comment vote-t-on ?').waitFor({ timeout: 20000 });
   const cur = p.url();
   contestId = (await (await p.request.get(`${WEB}/api/contests`)).json()).contests.find((c) => c.name === missName).id;
@@ -221,7 +223,9 @@ await step('Awards : création et page par catégorie', p, async () => {
     if (i < 4) await row.locator('.vc-photo input[type=file]').setInputFiles(`${IMG}/p${i + 1}.jpg`);
     if (i === 0) { await row.getByRole('button', { name: 'Détails' }).click(); await row.getByLabel(/Lien vidéo ou audio/).fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ'); }
   }
-  await p.getByRole('button', { name: /Continuer : votes et publication/ }).click();
+  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
+  await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByRole('button', { name: 'Publier maintenant' }).click();
   await p.waitForURL(/publie=1/, { timeout: 20000 });
   const c = (await (await p.request.get(`${WEB}/api/contests`)).json()).contests.find((x) => x.name === name);
@@ -243,7 +247,9 @@ await step('Mister seulement : vocabulaire', p, async () => {
   await p.locator('.vc-row').nth(0).locator('input').nth(1).fill('Junior Kamga');
   await p.locator('.vc-row').nth(1).locator('input').nth(1).fill('Steve Owona');
   await shot(p, 'mister-seulement');
-  await p.getByRole('button', { name: /Continuer : votes et publication/ }).click();
+  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
+  await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByRole('radio', { name: /Gratuit/ }).click();
   await p.getByRole('button', { name: 'Publier maintenant' }).click();
   await p.waitForURL(/publie=1/, { timeout: 20000 });

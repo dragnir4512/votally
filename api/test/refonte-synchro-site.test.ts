@@ -21,6 +21,19 @@ async function signup() {
 
 afterAll(async () => { await pool.end(); });
 
+describe('Premier brouillon du mini-site', () => {
+  it('deux ouvertures simultanées voient le site complet (création atomique)', async () => {
+    const agent = await signup();
+    const c = (await agent.post('/contests').send({ name: `Gala ${rnd()}`, rules: 'Règlement', category: 'Miss' }).expect(201)).body.contest;
+    const [a, b, d] = await Promise.all([0, 1, 2].map(() => agent.get(`/contests/${c.id}/website`)));
+    const counts = [a, b, d].map((r) => r.body.website.sections.length);
+    expect(counts[0]).toBeGreaterThan(3);
+    expect(new Set(counts).size).toBe(1);
+    const stored = (await q(`SELECT count(*)::int AS n FROM website_sections WHERE contest_id = $1 AND stage = 'draft'`, [c.id])).rows[0].n;
+    expect(stored).toBe(counts[0]);
+  });
+});
+
 describe('Synchronisation Informations générales ↔ éditeur du mini-site', () => {
   it('le brouillon ne stocke ni le nom, ni le logo, ni la bannière : ils viennent de l’événement', async () => {
     const agent = await signup();

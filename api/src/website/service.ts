@@ -1,4 +1,4 @@
-import { q, pool, type Db } from '../db.js';
+import { q, pool, withTx, type Db } from '../db.js';
 import { HttpError, toCamel } from '../http.js';
 import { deepMerge, LAYOUTS, type SectionInput, type SectionKind, type WebsiteDocument, type WebsiteSettings } from './schema.js';
 
@@ -74,7 +74,10 @@ async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: stri
 }
 
 /** Crée le site (et son premier brouillon) à la première ouverture de l'éditeur. Idempotent. */
-export async function ensureWebsite(contestId: string, db: Queryable = pool) {
+export async function ensureWebsite(contestId: string, db?: Queryable): Promise<void> {
+  // Création atomique (ligne + sections) : deux lectures simultanées du premier brouillon ne doivent jamais voir
+  // un site à moitié créé (sinon un enregistrement pourrait ne garder que les sections déjà insérées).
+  if (!db) return withTx(null, (c) => ensureWebsite(contestId, c));
   const existing = await db.query('SELECT 1 FROM event_websites WHERE contest_id = $1', [contestId]);
   if (existing.rows[0]) return;
   const c = (await db.query('SELECT * FROM contests WHERE id = $1', [contestId])).rows[0];
