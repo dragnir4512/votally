@@ -348,7 +348,15 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
       case 'participants': {
         const list = candidates.filter((x) => (!c.filterKind || c.filterKind === 'all' || (x.kind ?? 'candidate') === c.filterKind) && (!c.categoryId || x.categoryId === c.categoryId)).slice(0, c.limit ?? 200);
         const word = c.filterKind && c.filterKind !== 'all' ? KIND_PLURAL[c.filterKind] ?? kindWord : kindWord;
+        // Mini-site (choix de Dorcas, 18/12) : bloc « Comment voter » en 3 étapes avant les participants, tant que les votes ne sont pas clos.
+        const howto = page === 'home' && !ticketingOnly && !closed && show.howto !== false && (
+          <ol className="vs-howto" aria-label="Comment voter">
+            <li className="vs-card"><b aria-hidden="true">1</b><span><strong>Choisis ton favori</strong><small>Ouvre sa fiche ou sélectionne-le dans la liste.</small></span></li>
+            <li className="vs-card"><b aria-hidden="true">2</b><span><strong>{contest.voteType === 'free' ? 'Vote avec ton numéro' : 'Paie ton vote'}</strong><small>{contest.voteType === 'free' ? 'Gratuit, sans inscription.' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote, par Mobile Money.`}</small></span></li>
+            <li className="vs-card"><b aria-hidden="true">3</b><span><strong>Suis le classement</strong><small>{contest.resultsDisplay === 'realtime' ? 'Mis à jour en direct.' : contest.resultsDisplay === 'hidden' ? 'Annoncé par l’organisateur.' : 'Dévoilé à la clôture.'}</small></span></li>
+          </ol>);
         return wrap(<>
+          {howto}
           {heading(s, { eyebrow: `${String(list.length).padStart(2, '0')} ${word}`, title: page === 'candidates' ? `Tous les ${word}` : `Les ${word}`, subtitle: closed ? null : 'Choisissez vos favoris et soutenez-les.' })}
           <ParticipantsBlock candidates={list} categories={categories} card={th.card} kindLabel={word} maxChoices={contest.maxChoicesPerVote}
             show={{ number: show.number !== false, description: show.description !== false, search: show.search !== false && list.length > 6, categories: show.categories !== false, vote: show.vote !== false, votes: show.votes !== false && contest.resultsDisplay === 'realtime' }} />

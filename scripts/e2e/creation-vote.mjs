@@ -162,7 +162,7 @@ await step('Page publique : onglets Miss / Mister et fiches', v, async () => {
   check('Bloc « Comment voter » avec le prix', /Paie ton vote/.test(t) && /200/.test(t));
   check('Détails sur les cartes (âge, ville)', /22 ans · Douala/.test(t));
   await v.getByRole('tab', { name: /^Mister/ }).first().click();
-  const names = await v.locator('.ev-grid .card h3').allInnerTexts();
+  const names = await v.locator('.vs-people .vs-person h3').allInnerTexts();
   check('Onglet Mister : uniquement les Mister', names.length === 2 && names.every((x) => ['Paul Ndi', 'Eric Mba'].includes(x)), names.join(', '));
   await shot(v, 'public-onglet-mister');
 });
@@ -231,9 +231,9 @@ await step('Awards : création et page par catégorie', p, async () => {
   const c = (await (await p.request.get(`${WEB}/api/contests`)).json()).contests.find((x) => x.name === name);
   await v.goto(`${WEB}/${c.slug}`, { waitUntil: 'networkidle' });
   await shot(v, 'awards-accueil', true);
-  const blocks = await v.locator('.ev-cat-block > header h3').allInnerTexts();
+  const blocks = await v.locator('.vs-cats h3').allInnerTexts();
   check('Awards : un bloc par catégorie sur la page', blocks.length === 3, blocks.join(' | '));
-  check('Awards : lien « Voir la vidéo » du nommé', await v.locator('.card-media-link').count() >= 1);
+  check('Awards : lien « Voir la vidéo » du nommé', await v.locator('.vs-person-media-link').count() >= 1);
 });
 
 // ---------------- Mister seulement ----------------

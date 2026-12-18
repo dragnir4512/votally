@@ -70,7 +70,7 @@ await step('Création : cartes à icônes', p, async () => {
   await p.goto(`${WEB}/espace/nouveau`, { waitUntil: 'networkidle' });
   await p.getByRole('button', { name: /Événement avec vote/ }).click();
   await p.locator('.type-grid:not(.format-grid) .type-card').first().waitFor();
-  const icons = await p.locator('.type-card.has-icon .vk-icon svg').count();
+  const icons = await p.locator('.type-card-visual .tc-visual svg').count();
   check('Types d’événement en cartes avec icône', icons >= 10, `${icons} icônes`);
   await p.getByRole('button', { name: /Cérémonie de récompenses/ }).click();
   check('Carte choisie : coche visible', await p.locator('.type-card[aria-pressed="true"] .type-card-check').count() === 2);
