@@ -586,3 +586,61 @@ td .vk-empty { margin: .4rem 0; }
 .hbars b small { color: #8a8a92; font-weight: 500; }
 @media (max-width: 640px) { .hbars li { grid-template-columns: minmax(0, 1fr) auto; } .hbars-track { grid-column: 1 / -1; grid-row: 2; } .daybars-plot { height: 110px; gap: 1px; } }
 @media (prefers-reduced-motion: reduce) { .pack-card, .podium li { animation: none; } .rank-bar i, .hbars-track i { transition: none; } }
+
+/* Paramètres : type actuel, équipe, rôles en cartes */
+.params { display: grid; gap: 16px; }
+.type-current { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 12px; background: color-mix(in srgb, var(--tc) 7%, #fff); border: 1px solid color-mix(in srgb, var(--tc) 22%, #fff); margin-bottom: 12px; }
+.type-current-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: var(--tc); color: #fff; flex: none; }
+.type-current strong { display: block; font-size: 1.05rem; color: #1d1d22; }
+.type-current em { color: #5a5a62; font-size: .84rem; }
+.params-label { margin: 4px 0 6px; font-size: .74rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #6a6a72; }
+.params .tc-modules { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.params .tc-modules li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: #eef6f1; color: #17633e; font-size: .76rem; font-weight: 700; }
+.params-change { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #f0f0f3; justify-items: start; }
+.params-change .field { width: min(100%, 360px); }
+.vk-saved { display: inline-flex; align-items: center; gap: 4px; color: #17633e; font-size: .8rem; font-weight: 700; }
+.team { display: grid; gap: 14px; }
+.team-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border: 1px solid #ececef; border-radius: 12px; overflow: hidden; }
+.team-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto minmax(140px, auto) auto; gap: 12px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #f0f0f3; background: #fff; }
+.team-list li:last-child { border-bottom: 0; }
+.team-avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #f2f2f5; color: #3b3b42; font-weight: 800; font-size: .82rem; }
+.team-avatar.is-owner { background: #1d1d22; color: #fff; }
+.team-avatar.is-manager { background: #eaf1fb; color: #1F4E8C; }
+.team-who { display: grid; min-width: 0; }
+.team-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.team-who small { color: #8a8a92; font-size: .74rem; overflow: hidden; text-overflow: ellipsis; }
+.team-role-label { display: inline-flex; align-items: center; gap: 4px; font-size: .82rem; font-weight: 700; color: #3b3b42; }
+.team-list .btn { display: inline-flex; align-items: center; gap: 5px; }
+.team-invite { display: grid; gap: 10px; justify-items: start; padding: 14px; border-radius: 12px; background: #fafafb; border: 1px dashed #dedee3; }
+.team-invite h4 { margin: 0; }
+.team-invite .btn { display: inline-flex; align-items: center; gap: 6px; }
+.role-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; width: 100%; }
+.role-card { position: relative; display: flex; gap: 12px; padding: 12px 14px; border: 1.5px solid #e3e3e8; border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.role-card:hover { border-color: #c4c4cb; }
+.role-card.is-on { border-color: #1d1d22; box-shadow: 0 0 0 3px rgba(29,29,34,.08); }
+.role-card:focus-within { outline: 2px solid #1d1d22; outline-offset: 2px; }
+.role-card-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: #f2f2f5; color: #3b3b42; }
+.role-card.is-on .role-card-icon { background: #1d1d22; color: #fff; }
+.role-card strong { display: block; font-size: .9rem; }
+.role-card small { display: block; color: #6a6a72; font-size: .76rem; line-height: 1.4; }
+.role-card-check { position: absolute; right: 10px; top: 10px; color: #1d1d22; }
+.team-link { width: 100%; display: grid; gap: 8px; }
+.team-link-row { display: flex; gap: 8px; }
+.team-link-row .btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+@media (max-width: 720px) {
+  .team-list li { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .team-list li .team-role { grid-column: 2 / -1; }
+  .team-list li > .btn, .team-list li > span:last-child { grid-column: 2 / -1; justify-self: start; }
+  .team-link-row { flex-direction: column; }
+}
+
+/* Dépôt de fichier (pièces d'identité) */
+.vk-drop { display: grid; gap: 6px; cursor: pointer; }
+.vk-drop-label { font-size: .84rem; font-weight: 700; color: #1d1d22; }
+.vk-drop-box { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border: 1.5px dashed #cfcfd6; border-radius: 12px; background: #fafafb; color: #4a4a52; transition: border-color .15s, background .15s; }
+.vk-drop:hover .vk-drop-box { border-color: #8a8a92; background: #fff; }
+.vk-drop:focus-within .vk-drop-box { outline: 2px solid #1d1d22; outline-offset: 2px; }
+.vk-drop-box strong { display: block; font-size: .86rem; color: #1d1d22; overflow-wrap: anywhere; }
+.vk-drop-box small { display: block; font-size: .74rem; color: #7a7a82; }
+.vk-drop.has-file .vk-drop-box { border-style: solid; border-color: #9fd2b5; background: #f1faf4; color: #17633e; }
+form .role-cards { margin: 4px 0 12px; }
