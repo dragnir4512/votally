@@ -10,9 +10,11 @@ import { useLang } from '../useLang';
 import VoteSheet from '../VoteSheet';
 import ShareBar from '../ShareBar';
 import TicketSheet from '../TicketSheet';
+import { mediaLink } from '../../lib/setup';
 
-export interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes?: number; percent?: number; rank: number }
-type Results = { state: 'idle' | 'loading' | 'ok' | 'hidden' | 'error'; rows: Row[] | null };
+export interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes?: number; percent?: number; rank: number; categoryRank?: number }
+type RankGroup = { categoryId: string | null; categoryName: string | null; results: Row[] };
+type Results = { state: 'idle' | 'loading' | 'ok' | 'hidden' | 'error'; rows: Row[] | null; groups?: RankGroup[] };
 
 type Ctx = {
   lang: Lang; setLang: (l: Lang) => void; t: ReturnType<typeof useLang>['t']; err: ReturnType<typeof useLang>['err'];
@@ -33,8 +35,8 @@ function useResults(data: SiteData, preview: boolean, closed: boolean): Results 
     if (contest.resultsDisplay === 'hidden') { setRes({ state: 'hidden', rows: null }); return; }
     let alive = true;
     setRes((r) => (r.rows ? r : { state: 'loading', rows: null }));
-    const load = () => api<{ results: Row[] }>(`/public/contests/${contest.slug}/results`)
-      .then((r) => { if (alive) setRes({ state: 'ok', rows: r.results }); })
+    const load = () => api<{ results: Row[]; byCategory?: RankGroup[] }>(`/public/contests/${contest.slug}/results`)
+      .then((r) => { if (alive) setRes({ state: 'ok', rows: r.results, groups: (r.byCategory ?? []).filter((g) => g.categoryId) }); })
       .catch((e) => { if (alive) setRes({ state: e instanceof ApiError && e.code === 'results_hidden' ? 'hidden' : 'error', rows: null }); });
     load();
     const i = closed ? null : window.setInterval(load, 15_000);
@@ -109,6 +111,15 @@ export function CategoryLink({ categoryId, href, className, children }: { catego
   );
 }
 
+
+/** Détails courts d'une fiche sur sa carte (ex. « 22 ans · Douala ») : âge et ville d'abord, jamais de texte long ni de lien. */
+const FACT_KEYS = ['age', 'city', 'club', 'position', 'discipline', 'level', 'organization'] as const;
+function cardFacts(profile: Record<string, unknown> | null | undefined): string {
+  if (!profile) return '';
+  return FACT_KEYS.map((k) => { const v = profile[k]; if (v == null || String(v).trim() === '') return null; return k === 'age' ? `${String(v).trim()} ans` : String(v).trim(); })
+    .filter((x): x is string => !!x && x.length <= 40).slice(0, 2).join(' · ');
+}
+
 export function ParticipantsBlock({ candidates, categories, card, show, kindLabel, maxChoices }: {
   candidates: Candidate[]; categories: { id: string; name: string }[]; card: CardKind; show: PShow; kindLabel: string; maxChoices: number;
 }) {
@@ -141,9 +152,10 @@ export function ParticipantsBlock({ candidates, categories, card, show, kindLabe
         <div className="vs-tools">
           {show.search && <label className="vs-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un nom ou un numéro" aria-label={`Rechercher parmi les ${kindLabel}`} /></label>}
           {show.categories && usedCats.length > 1 && (
-            <div className="vs-chips" role="group" aria-label="Filtrer par catégorie">
-              <button type="button" aria-pressed={!cat} onClick={() => setCat(null)}>Toutes</button>
-              {usedCats.map((k) => <button key={k.id} type="button" aria-pressed={cat === k.id} onClick={() => setCat(k.id)}>{k.name}</button>)}
+            // Onglets par catégorie (Miss, Mister…), avec le nombre de participants de chacune.
+            <div className="vs-chips vs-cat-tabs" role="tablist" aria-label="Catégories">
+              <button type="button" role="tab" aria-selected={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>Tous <small>{candidates.length}</small></button>
+              {usedCats.map((k) => <button key={k.id} type="button" role="tab" aria-selected={cat === k.id} aria-pressed={cat === k.id} onClick={() => setCat(k.id)}>{k.name} <small>{candidates.filter((c) => c.categoryId === k.id).length}</small></button>)}
             </div>
           )}
         </div>
@@ -164,6 +176,7 @@ export function ParticipantsBlock({ candidates, categories, card, show, kindLabe
                 <div className="vs-person-body">
                   {category && <span className="vs-tag">{category}</span>}
                   <h3><a href={profile}>{c.name}</a></h3>
+                  {cardFacts(c.profile) && <p className="vs-person-facts">{cardFacts(c.profile)}</p>}
                   {r && r.validVotes !== undefined && <p className="vs-person-votes"><b>{votesText(r.validVotes)}</b>{r.rank ? <span> · {r.rank === 1 ? '1er' : `${r.rank}e`}</span> : null}</p>}
                   {show.description && c.description && <p className="vs-person-desc">{c.description}</p>}
                   <div className="vs-person-actions">
@@ -173,6 +186,7 @@ export function ParticipantsBlock({ candidates, categories, card, show, kindLabe
                       </button>
                     )}
                     <a className="vs-btn vs-btn-ghost" href={profile}>Profil</a>
+                    {mediaLink(c.profile) && <a className="vs-btn vs-btn-ghost vs-person-media-link" href={mediaLink(c.profile)!} target="_blank" rel="noopener noreferrer">{/spotify|soundcloud|audiomack|boomplay|deezer|music/i.test(mediaLink(c.profile)!) ? 'Écouter' : 'Voir la vidéo'}</a>}
                   </div>
                 </div>
               </li>
@@ -195,7 +209,27 @@ export function RankingBlock({ podium, limit, final = false, closed, full = fals
   if (results.state === 'error') return <p className="vs-empty">Classement momentanément indisponible.</p>;
   if (!results.rows) return <p className="vs-empty" aria-busy="true">{t('loading')}</p>;
   if (!results.rows.length) return <p className="vs-empty">{t('noResults')}</p>;
-  const rows = full ? results.rows : results.rows.slice(0, limit);
+  return <RankingTabs podium={podium} limit={limit} full={full} />;
+}
+
+/** Classement complet : onglets Général / une catégorie (Miss, Mister…) quand l'événement en a plusieurs. */
+function RankingTabs({ podium, limit, full }: { podium: PodiumKind; limit: number; full: boolean }) {
+  const { results } = useSite();
+  const [tab, setTab] = useState<string>('all');
+  const groups = full ? results.groups ?? [] : [];
+  const group = tab === 'all' ? null : groups.find((g) => g.categoryId === tab) ?? null;
+  const tabs = groups.length >= 2 && (
+    <div className="vs-chips vs-cat-tabs results-tabs" role="tablist" aria-label="Classement par catégorie">
+      <button type="button" role="tab" aria-selected={!group} aria-pressed={!group} onClick={() => setTab('all')}>Général</button>
+      {groups.map((g) => <button key={g.categoryId} type="button" role="tab" aria-selected={group?.categoryId === g.categoryId} aria-pressed={group?.categoryId === g.categoryId} onClick={() => setTab(g.categoryId!)}>{g.categoryName}</button>)}
+    </div>);
+  const source = group ? group.results.map((x) => ({ ...x, rank: x.categoryRank ?? x.rank })) : results.rows!;
+  if (group && !source.length) return <>{tabs}<p className="vs-empty">Aucun participant classé dans cette catégorie.</p></>;
+  return <>{tabs}<RankingBoard rows={source} podium={podium} limit={limit} full={full} total={results.rows!.length} /></>;
+}
+
+function RankingBoard({ rows: all, podium, limit, full, total }: { rows: Row[]; podium: PodiumKind; limit: number; full: boolean; total: number }) {
+  const rows = full ? all : all.slice(0, limit);
   const top = rows.slice(0, 3); const rest = rows.slice(3);
   const metric = (r: Row) => (r.validVotes !== undefined ? votesText(r.validVotes) : r.percent !== undefined ? `${r.percent} %` : null);
   const avatar = (r: Row, size: number) => { const src = mediaUrl(r.imageKey); return src ? <img src={src} alt="" loading="lazy" width={size} height={size} /> : <span className="vs-ph" aria-hidden>{initials(r.name)}</span>; };
@@ -232,7 +266,7 @@ export function RankingBlock({ podium, limit, final = false, closed, full = fals
           ))}
         </ol>
       )}
-      {!full && results.rows.length > rows.length && <p className="vs-rank-more">+ {results.rows.length - rows.length} autres au classement complet</p>}
+      {!full && total > rows.length && <p className="vs-rank-more">+ {total - rows.length} autres au classement complet</p>}
     </div>
   );
 }

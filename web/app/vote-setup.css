@@ -2,7 +2,7 @@
 
 /* ---------- Création en 3 étapes ---------- */
 .vc { scroll-margin-top: 80px; }
-.vc-stepper { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 20px; padding: 15px 18px 19px; border: 1px solid #e9e9ed; border-radius: 10px; background: #fff; overflow: hidden; }
+.vc-stepper { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 20px; padding: 15px 18px 19px; border: 1px solid #e9e9ed; border-radius: 10px; background: #fff; overflow: hidden; }
 .vc-stepper > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .vc-stepper > div > span { display: grid; flex: 0 0 31px; width: 31px; height: 31px; place-items: center; border: 1px solid #dedee3; border-radius: 50%; color: #777780; font-size: .76rem; font-weight: 900; transition: background .25s, border-color .25s, color .25s; }
 .vc-stepper > div.active > span { border-color: #d71920; background: #fff; color: #d71920; box-shadow: 0 0 0 4px #d7192018; }
@@ -75,7 +75,7 @@
 .vc-summary strong { font-size: 1rem; }
 .vc-summary span { color: #ffffffb3; font-size: .74rem; }
 @media (max-width: 640px) {
-  .vc-stepper { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 12px 10px 16px; gap: 6px; }
+  .vc-stepper { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 12px 10px 16px; gap: 6px; }
   .vc-stepper > div { flex-direction: column; align-items: flex-start; gap: 6px; }
   .vc-stepper small { display: none; }
   .vc-row { flex-direction: row; }
@@ -174,3 +174,43 @@
   .vh-hero h1 em { animation: none; background-size: 100% .12em; }
   .vh-pill span::after { animation: none; }
 }
+.se-th-live { position: relative; height: 220px; overflow: hidden; border-bottom: 1px solid #e6e6ea; background: #f3f3f5; pointer-events: none; user-select: none; }
+.se-th-live-canvas { width: 1280px; transform: scale(.26); transform-origin: 0 0; }
+.se-th-live-canvas .vs-votebar, .se-th-live-canvas .vs-tabs { display: none !important; }
+.se-th-live-wait { position: absolute; inset: 0; background: linear-gradient(90deg, #f3f3f5, #e9e9ee, #f3f3f5); }
+
+/* Refonte : logo dès l'étape 1, et choix de la thématique du mini-site à la création. */
+.vc-visuals { display: grid; gap: 12px; align-content: start; }
+@media (min-width: 820px) { .vc-visuals .vc-banner { min-height: 220px; } }
+.vc-logo { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1.5px dashed #dcdce2; border-radius: 12px; background: #fafafb; cursor: pointer; transition: border-color .2s, background-color .2s; }
+.vc-logo:hover, .vc-logo:focus-within { border-color: #d71920; background: #fff5f5; }
+.vc-logo-thumb { display: grid; flex: 0 0 56px; width: 56px; height: 56px; place-items: center; overflow: hidden; border: 1px solid #e6e6ea; border-radius: 10px; background: #fff; color: #77777f; }
+.vc-logo-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.vc-logo-text { display: grid; gap: 3px; }
+.vc-logo-text strong { color: #29292f; font-size: .82rem; }
+.vc-logo-text small { color: #888890; font-size: .7rem; line-height: 1.45; }
+.vc-summary img.vc-summary-logo { object-fit: contain; background: #fff; }
+.vc-summary-ph { background: #2b2b31; }
+
+.vc-th-universe { margin: 0 0 12px; color: #5c5c64; font-size: .84rem; }
+.vc-th-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin: 0 0 18px; padding: 0; list-style: none; }
+.vc-th-card { display: grid; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 1.5px solid #e1e1e6; border-radius: 12px; background: #fff; color: inherit; text-align: left; cursor: pointer; transition: border-color .18s, box-shadow .18s, transform .18s; }
+.vc-th-card:hover { border-color: #b9b9c1; transform: translateY(-1px); }
+.vc-th-card:focus-visible { outline: 3px solid #d7192066; outline-offset: 2px; }
+.vc-th-card.is-on { border-color: #d71920; box-shadow: 0 0 0 3px #d7192022; }
+.vc-th-card.is-loading { position: relative; min-height: 300px; cursor: default; }
+.vc-th-card .se-th-live { height: 200px; }
+.vc-th-body { display: grid; gap: 6px; padding: 12px 14px 14px; }
+.vc-th-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.vc-th-title strong { font-size: .95rem; }
+.vc-th-check { display: grid; width: 22px; height: 22px; place-items: center; border: 1.5px solid #d6d6dc; border-radius: 50%; color: transparent; }
+.vc-th-card.is-on .vc-th-check { border-color: #d71920; background: #d71920; color: #fff; }
+.vc-th-desc { color: #5c5c64; font-size: .78rem; line-height: 1.5; }
+.vc-th-font { color: #8a8a92; font-size: .8rem; }
+.vc-th-colors .vc-chips button { display: inline-flex; align-items: center; gap: 7px; }
+.vc-th-colors .vc-chips button.on { background: #fff; color: #29292f; box-shadow: 0 0 0 2px #29292f inset; border-color: #29292f; }
+.vc-swatch { display: inline-block; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0000001f; }
+.vc-color-free { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1.5px solid #e1e1e6; border-radius: 999px; font-size: .78rem; font-weight: 750; cursor: pointer; }
+.vc-color-free input { width: 26px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+.vc-th-full { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+@media (prefers-reduced-motion: reduce) { .vc-th-card { transition: none; } .vc-th-card:hover { transform: none; } }

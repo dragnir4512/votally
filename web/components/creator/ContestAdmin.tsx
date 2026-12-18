@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Armchair, BarChart3, CheckCircle2, ChevronRight, Circle, Clock, CreditCard, Gift, LayoutDashboard, LayoutTemplate, ListChecks, PenSquare, Power, ScanLine,
+import { Activity, Armchair, BarChart3, CalendarDays, CheckCircle2, ChevronRight, Circle, Clock, CreditCard, Gift, LayoutDashboard, LayoutTemplate, ListChecks, PenSquare, Power, ScanLine,
   Settings, Share2, ShieldAlert, Ticket, Trophy, Users, Vote, Wallet, Zap, type LucideIcon } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { IconTile, Panel, StatTile, StatusPill, useConfirm } from '../ui/Kit';
@@ -324,18 +324,18 @@ export default function ContestAdmin({ id }: { id: string }) {
       </header>
 
       {isTicketingOnly(contest) ? (
-      <div className="contest-quick-stats">
-        <div><span>Format</span><strong>Billetterie seule</strong></div>
-        <div><span>Offres actives</span><strong>{contest.activeTicketTypes ?? 0}</strong></div>
-        <div><span>Billetterie</span><strong>{contest.ticketingEnabled ? 'Ouverte' : 'Fermée'}</strong></div>
-        <div><span>Date de l’événement</span><strong>{eventDateText(eventInfoOf(contest)) ?? 'Non définie'}</strong></div>
+      <div className="contest-quick-stats is-iconic">
+        <QuickStat icon={Ticket} tone="info" label="Format" value="Billetterie seule" />
+        <QuickStat icon={ListChecks} tone="brand" label="Offres actives" value={contest.activeTicketTypes ?? 0} />
+        <QuickStat icon={Power} tone={contest.ticketingEnabled ? 'success' : 'neutral'} label="Billetterie" value={contest.ticketingEnabled ? 'Ouverte' : 'Fermée'} />
+        <QuickStat icon={CalendarDays} tone="warning" label="Date de l’événement" value={eventDateText(eventInfoOf(contest)) ?? 'Non définie'} />
       </div>
       ) : (
-      <div className="contest-quick-stats">
-        <div><span>{participantsLabel(contest)} actifs</span><strong>{activeCount}</strong></div>
-        <div><span>Total {participantsLabel(contest).toLowerCase()}</span><strong>{cands.length}</strong></div>
-        <div><span>Billetterie</span><strong>{contest.ticketingEnabled ? 'Activée' : 'Désactivée'}</strong></div>
-        <div><span>Fin de l’événement</span><strong>{contest.endsAt ? new Date(contest.endsAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Douala' }) : 'Non définie'}</strong></div>
+      <div className="contest-quick-stats is-iconic">
+        <QuickStat icon={Users} tone="brand" label={`${participantsLabel(contest)} actifs`} value={<>{activeCount}<small> / {cands.length}</small></>} />
+        <QuickStat icon={eventModules(contest).has('voting') && contest.voteType === 'free' ? Gift : CreditCard} tone="success" label="Vote" value={contest.voteType === 'free' ? 'Gratuit' : `${xaf(contest.votePriceXaf)}`} />
+        <QuickStat icon={Ticket} tone={contest.ticketingEnabled ? 'info' : 'neutral'} label="Billetterie" value={contest.ticketingEnabled ? 'Activée' : 'Désactivée'} />
+        <QuickStat icon={Clock} tone="warning" label="Fin des votes" value={contest.endsAt ? new Date(contest.endsAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Douala', day: 'numeric', month: 'long', year: 'numeric' }) : 'Non définie'} />
       </div>
       )}
 
@@ -363,4 +363,8 @@ export default function ContestAdmin({ id }: { id: string }) {
       </div>
     </div>
   );
+}
+
+function QuickStat({ icon, tone, label, value }: { icon: Parameters<typeof IconTile>[0]['icon']; tone: Parameters<typeof IconTile>[0]['tone']; label: string; value: React.ReactNode }) {
+  return <div><IconTile icon={icon} tone={tone} /><span>{label}</span><strong>{value}</strong></div>;
 }

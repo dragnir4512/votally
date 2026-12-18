@@ -10,6 +10,7 @@ import { applyThematique, thematiqueFor, thematiquesOf, universeOf, type Themati
 import SiteRenderer from '../site/SiteRenderer';
 import { useConfirm } from '../ui/Kit';
 import SectionsPanel from './SectionsPanel';
+import ThematiqueLivePreview from './ThematiqueLivePreview';
 import { MediaPanel, SettingsPanel } from './OtherPanels';
 import { type ContestIdentity, BackgroundPanel, ColorsPanel, IdentityPanel, NavPanel, ParticipantsPanel, RankingPanel, SiteMediaFields, ThematiquePanel } from './ThemePanels';
 
@@ -289,32 +290,6 @@ export default function SiteEditor({ id }: { id: string }) {
       </div>
       {toast && <div className="se-toast" role="status">{toast}</div>}
       <div className="se-mobile-note">L’éditeur est conçu pour un écran d’ordinateur ou de tablette. Sur téléphone, l’aperçu reste consultable.</div>
-    </div>
-  );
-}
-
-/**
- * Vrai aperçu d'une thématique (capture 12) : le site de l'événement, avec ses vrais contenus, rendu dans cette
- * thématique puis réduit. Rendu seulement quand la carte devient visible, pour garder l'éditeur fluide.
- */
-function ThematiqueLivePreview({ doc, target, current, themes, data }: { doc: Doc; target: Thematique; current: Thematique; themes: Theme[]; data: SiteData }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const el = ref.current; if (!el) return;
-    if (typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setVisible(true); io.disconnect(); } }, { rootMargin: '200px' });
-    io.observe(el); return () => io.disconnect();
-  }, []);
-  const site = useMemo(() => {
-    if (!visible) return null;
-    const d = target.id === current.id ? doc : applyThematique(doc, target, current);
-    const t = themes.find((x) => x.code === d.themeCode) ?? themes[0];
-    return t ? resolveSite(t, d.settings, d.sections) : null;
-  }, [visible, doc, target, current, themes]);
-  return (
-    <div className="se-th-live" ref={ref} aria-hidden="true" inert>
-      {site ? <div className="se-th-live-canvas"><SiteRenderer site={site} data={data} base={`/${data.contest.slug}`} preview /></div> : <span className="se-th-live-wait" />}
     </div>
   );
 }

@@ -42,6 +42,7 @@ const p = await org.newPage(); watch(p);
 let contestId = ''; let slug = '';
 const eventName = `Gala des Talents ${rnd}`;
 
+let pickedName = '';
 await step('Inscription : 8 caractères et compte à rebours', p, async () => {
   await p.goto(`${WEB}/inscription`, { waitUntil: 'load' });
   await p.getByLabel('Nom complet').fill('Dorcas Refonte');
@@ -69,7 +70,7 @@ await step('Création : cartes à icônes', p, async () => {
   await p.goto(`${WEB}/espace/nouveau`, { waitUntil: 'networkidle' });
   await p.getByRole('button', { name: /Événement avec vote/ }).click();
   await p.locator('.type-grid:not(.format-grid) .type-card').first().waitFor();
-  const icons = await p.locator('.type-card.has-icon .vk-icon svg').count();
+  const icons = await p.locator('.type-card-visual .tc-visual svg').count();
   check('Types d’événement en cartes avec icône', icons >= 10, `${icons} icônes`);
   await p.getByRole('button', { name: /Cérémonie de récompenses/ }).click();
   check('Carte choisie : coche visible', await p.locator('.type-card[aria-pressed="true"] .type-card-check').count() === 2);
@@ -83,6 +84,9 @@ await step('Création : cartes à icônes', p, async () => {
   await p.getByLabel(/^Présentation courte/).fill('La cérémonie qui récompense les talents de l’année. Le public vote pour ses favoris.');
   await p.locator('.vc-banner input[type=file]').setInputFiles(`${IMG}/banner.jpg`);
   await p.locator('.vc-banner.has-image').waitFor();
+  await p.locator('.vc-logo input[type=file]').setInputFiles(`${IMG}/logo.png`);
+  await p.locator('.vc-logo-thumb img').waitFor();
+  await shot(p, 'creation-etape1-logo');
   await p.getByRole('button', { name: /Continuer : les/ }).click();
   await p.locator('.vc-cat-tiles').waitFor({ timeout: 15000 });
   await shot(p, 'creation-categories-tuiles');
@@ -97,7 +101,19 @@ await step('Création : cartes à icônes', p, async () => {
     await row.locator('select').selectOption(catNames[i < 3 ? 0 : 1].trim());
     await row.locator('.vc-photo input[type=file]').setInputFiles(`${IMG}/p${i + 1}.jpg`);
   }
-  await p.getByRole('button', { name: /Continuer : votes et publication/ }).click();
+  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
+  const cards = await p.locator('.vc-th-card').count();
+  await p.locator('.vc-th-card .se-th-live-canvas').first().waitFor({ timeout: 20000 });
+  await p.locator('.vc-th-card .se-th-live-canvas .vs-page').first().waitFor({ timeout: 15000 });
+  check('Création : thématiques proposées avec un vrai aperçu', cards >= 2 && (await p.locator('.vc-th-card .se-th-live-canvas').first().innerText()).includes(eventName), `${cards} thématiques`);
+  const pick = p.locator('.vc-th-card:not(.is-on)').first();
+  pickedName = (await pick.locator('.vc-th-title strong').innerText()).trim();
+  await pick.click();
+  check('Création : thématique sélectionnée', (await p.locator('.vc-th-card.is-on .vc-th-title strong').innerText()).trim() === pickedName, pickedName);
+  await p.getByRole('button', { name: 'Couleur #9A6B1F' }).click();
+  await shot(p, 'creation-thematique', true);
+  await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByText('Comment vote-t-on ?').waitFor({ timeout: 20000 });
   await p.getByRole('radio', { name: /Payant/ }).click();
   await p.getByRole('button', { name: '200 FCFA' }).click();
@@ -108,6 +124,11 @@ await step('Création : cartes à icônes', p, async () => {
   contestId = p.url().match(/espace\/([0-9a-f-]+)/)[1];
   slug = (await json(p, `/contests/${contestId}`)).contest.slug;
   check('Événement publié', !!slug, slug);
+  const contestRow = (await json(p, `/contests/${contestId}`)).contest;
+  check('Logo de l’étape 1 enregistré sur l’événement', typeof contestRow.theme?.logoKey === 'string');
+  const site = await json(p, `/contests/${contestId}/website`);
+  check('Mini-site publié dès la création', site.website.publishedVersion != null, `${site.website.themeCode} v${site.website.publishedVersion}`);
+  check('Couleur choisie à la création reprise par l’événement', String(contestRow.theme?.primaryColor).toLowerCase() === '#9a6b1f', contestRow.theme?.primaryColor);
 });
 
 await step('Tableau de bord de gestion', p, async () => {
@@ -122,9 +143,12 @@ await step('Tableau de bord de gestion', p, async () => {
 await step('Informations générales : logo partagé avec l’éditeur', p, async () => {
   await p.getByRole('button', { name: /Informations générales/ }).click();
   await p.locator('.vk-identity-grid').waitFor();
+  // Le logo de l'étape 1 de création est déjà là : on le remplace et on attend la nouvelle clé.
+  const before = (await json(p, `/contests/${contestId}`)).contest.theme.logoKey;
   await p.locator('.vk-identity-grid input[type=file]').first().setInputFiles(`${IMG}/logo.png`);
-  await p.locator('img.vk-identity-logo').waitFor({ timeout: 15000 });
-  const logoKey = (await json(p, `/contests/${contestId}`)).contest.theme.logoKey;
+  let logoKey = before;
+  for (let i = 0; i < 30 && logoKey === before; i++) { await p.waitForTimeout(500); logoKey = (await json(p, `/contests/${contestId}`)).contest.theme.logoKey; }
+  check('Informations générales : logo remplacé', logoKey !== before);
   check('Logo enregistré sur l’événement', typeof logoKey === 'string');
   await shot(p, 'informations-generales');
   await p.goto(`${WEB}/espace/${contestId}/site`, { waitUntil: 'networkidle' });
@@ -142,6 +166,8 @@ await step('Éditeur en 3 étapes avec vrais aperçus', p, async () => {
   check('Étapes : thématique, personnaliser, prévisualiser', steps.length === 3, steps.join(' | '));
   await p.getByRole('tab', { name: 'Thématique' }).click();
   await p.locator('.se-th-live').first().waitFor();
+  const applied = (await p.locator('.se-th-card.is-current .se-th-title b').innerText()).trim();
+  check('Éditeur : thématique choisie à la création appliquée', applied === pickedName, applied);
   await p.locator('.se-th-live-canvas .vs-page').first().waitFor({ timeout: 15000 });
   await p.locator('.se-th-live').nth(1).scrollIntoViewIfNeeded();
   await p.waitForTimeout(800);

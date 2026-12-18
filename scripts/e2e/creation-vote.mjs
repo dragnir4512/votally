@@ -109,7 +109,9 @@ await step('Étape 2 · Miss et Mister, candidats', p, async () => {
     }
   }
   await shot(p, 'etape2-candidats', true);
-  await p.getByRole('button', { name: /Continuer : votes et publication/ }).click();
+  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
+  await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByText('Comment vote-t-on ?').waitFor({ timeout: 20000 });
   const cur = p.url();
   contestId = (await (await p.request.get(`${WEB}/api/contests`)).json()).contests.find((c) => c.name === missName).id;
@@ -160,7 +162,7 @@ await step('Page publique : onglets Miss / Mister et fiches', v, async () => {
   check('Bloc « Comment voter » avec le prix', /Paie ton vote/.test(t) && /200/.test(t));
   check('Détails sur les cartes (âge, ville)', /22 ans · Douala/.test(t));
   await v.getByRole('tab', { name: /^Mister/ }).first().click();
-  const names = await v.locator('.ev-grid .card h3').allInnerTexts();
+  const names = await v.locator('.vs-people .vs-person h3').allInnerTexts();
   check('Onglet Mister : uniquement les Mister', names.length === 2 && names.every((x) => ['Paul Ndi', 'Eric Mba'].includes(x)), names.join(', '));
   await shot(v, 'public-onglet-mister');
 });
@@ -221,15 +223,17 @@ await step('Awards : création et page par catégorie', p, async () => {
     if (i < 4) await row.locator('.vc-photo input[type=file]').setInputFiles(`${IMG}/p${i + 1}.jpg`);
     if (i === 0) { await row.getByRole('button', { name: 'Détails' }).click(); await row.getByLabel(/Lien vidéo ou audio/).fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ'); }
   }
-  await p.getByRole('button', { name: /Continuer : votes et publication/ }).click();
+  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
+  await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByRole('button', { name: 'Publier maintenant' }).click();
   await p.waitForURL(/publie=1/, { timeout: 20000 });
   const c = (await (await p.request.get(`${WEB}/api/contests`)).json()).contests.find((x) => x.name === name);
   await v.goto(`${WEB}/${c.slug}`, { waitUntil: 'networkidle' });
   await shot(v, 'awards-accueil', true);
-  const blocks = await v.locator('.ev-cat-block > header h3').allInnerTexts();
+  const blocks = await v.locator('.vs-cats h3').allInnerTexts();
   check('Awards : un bloc par catégorie sur la page', blocks.length === 3, blocks.join(' | '));
-  check('Awards : lien « Voir la vidéo » du nommé', await v.locator('.card-media-link').count() >= 1);
+  check('Awards : lien « Voir la vidéo » du nommé', await v.locator('.vs-person-media-link').count() >= 1);
 });
 
 // ---------------- Mister seulement ----------------
@@ -243,7 +247,9 @@ await step('Mister seulement : vocabulaire', p, async () => {
   await p.locator('.vc-row').nth(0).locator('input').nth(1).fill('Junior Kamga');
   await p.locator('.vc-row').nth(1).locator('input').nth(1).fill('Steve Owona');
   await shot(p, 'mister-seulement');
-  await p.getByRole('button', { name: /Continuer : votes et publication/ }).click();
+  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
+  await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByRole('radio', { name: /Gratuit/ }).click();
   await p.getByRole('button', { name: 'Publier maintenant' }).click();
   await p.waitForURL(/publie=1/, { timeout: 20000 });

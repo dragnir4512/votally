@@ -8,9 +8,9 @@ import TicketingEventForm from '../../../components/creator/TicketingEventForm';
 import TicketOffersStep from '../../../components/creator/TicketOffersStep';
 import { typesForFormat } from '../../../lib/creator';
 import VotingCreateFlow from '../../../components/creator/VotingCreateFlow';
-import { Check } from 'lucide-react';
-import { eventTypeIcon, FORMAT_ICON } from '../../../lib/eventIcons';
-import { IconTile } from '../../../components/ui/Kit';
+import { Check, Plus } from 'lucide-react';
+import { eventTypeIcon, FORMAT_ICON, typeLook } from '../../../lib/eventIcons';
+import type { CSSProperties } from 'react';
 
 type Stage = 'type' | 'setup' | 'candidates' | 'voting';
 type Format = 'voting' | 'ticketing_only';
@@ -33,7 +33,7 @@ export default function NouveauConcours() {
         <span className="create-flow-kicker">ESPACE ORGANISATEUR</span>
         <h1>Créer un événement</h1>
         <p>{ticketing ? 'Choisis le type d’événement, renseigne la date et le lieu, crée tes billets et prépare la publication.'
-          : 'Choisis le type d’événement : la création s’adapte (catégories, fiches, page publique). Trois étapes courtes, et c’est en ligne.'}</p>
+          : 'Choisis le type d’événement : la création s’adapte (catégories, fiches, thématique du mini-site). Quatre étapes courtes, et c’est en ligne.'}</p>
       </header>
 
       {stage === 'voting' && chosenType && <VotingCreateFlow eventType={chosenType} onChangeType={() => setStage('type')} />}
@@ -54,40 +54,47 @@ export default function NouveauConcours() {
             <p>Le format est définitif : un événement avec vote peut aussi vendre des billets ; un événement en billetterie seule n’a ni candidats ni classement.</p>
           </div>
           <ul className="type-grid format-grid">
-            <li><button type="button" className="type-card has-icon" aria-pressed={format === 'voting'} onClick={() => { setFormat('voting'); setTypeCode(null); }}>
-              <span className="type-card-top"><IconTile icon={FORMAT_ICON.voting} tone={format === 'voting' ? 'brand' : 'neutral'} /><span className="type-card-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span></span>
-              <strong>Événement avec vote</strong>
-              <span>Concours, élection, cérémonie de récompenses… Candidats, votes gratuits ou payants, classement, billetterie en option.</span>
+            <li><button type="button" className={`type-card type-card-visual is-format${format === 'voting' ? ' is-on' : ''}`} aria-pressed={format === 'voting'} style={{ '--tc': '#C8161D' } as CSSProperties} onClick={() => { setFormat('voting'); setTypeCode(null); }}>
+              <span className="tc-visual" aria-hidden="true"><FORMAT_ICON.voting className="tc-icon" size={44} strokeWidth={1.6} /><span className="type-card-check"><Check size={14} strokeWidth={3} /></span></span>
+              <span className="tc-body"><strong>Événement avec vote</strong><em className="tc-tagline">Le public vote, tu suis le classement en direct.</em><span className="tc-desc">Concours, élection, cérémonie de récompenses… Candidats, votes gratuits ou payants, classement, billetterie en option.</span></span>
             </button></li>
-            <li><button type="button" className="type-card has-icon" aria-pressed={format === 'ticketing_only'} onClick={() => { setFormat('ticketing_only'); setTypeCode(null); }}>
-              <span className="type-card-top"><IconTile icon={FORMAT_ICON.ticketing_only} tone={format === 'ticketing_only' ? 'brand' : 'neutral'} /><span className="type-card-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span></span>
-              <strong>Billetterie seule</strong>
-              <span>Concert, soirée, spectacle, conférence… Vente de billets en ligne (Mobile Money, carte), billets avec QR code et contrôle à l’entrée. Aucun vote.</span>
+            <li><button type="button" className={`type-card type-card-visual is-format${format === 'ticketing_only' ? ' is-on' : ''}`} aria-pressed={format === 'ticketing_only'} style={{ '--tc': '#1F1F24' } as CSSProperties} onClick={() => { setFormat('ticketing_only'); setTypeCode(null); }}>
+              <span className="tc-visual" aria-hidden="true"><FORMAT_ICON.ticketing_only className="tc-icon" size={44} strokeWidth={1.6} /><span className="type-card-check"><Check size={14} strokeWidth={3} /></span></span>
+              <span className="tc-body"><strong>Billetterie seule</strong><em className="tc-tagline">Tu vends tes billets en ligne, sans vote.</em><span className="tc-desc">Concert, soirée, spectacle, conférence… Paiement Mobile Money ou carte, billets avec QR code et contrôle à l’entrée.</span></span>
             </button></li>
           </ul>
           {format && <div className="create-flow-card-heading create-flow-subheading">
             <h2>Quel type d’événement organisez-vous ?</h2>
-            <p>{ticketing ? 'Le type sert à classer l’événement et à adapter l’apparence des billets.' : 'Le type adapte le vocabulaire (candidates, artistes, équipes…) et les rubriques de gestion.'} Il reste modifiable tant que l’événement est en brouillon.</p>
+            <p>{ticketing ? 'Le type sert à classer l’événement et à adapter l’apparence des billets.' : 'Le type adapte le vocabulaire (candidates, artistes, équipes…), les rubriques de gestion et les thématiques du mini-site.'} Il reste modifiable tant que l’événement est en brouillon.</p>
           </div>}
           {format && !eventTypes && <div className="type-grid" aria-busy="true">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="type-card"><Skeleton lines={3} /></div>)}</div>}
           {format && allTypes && allTypes.length === 0 && <Notice tone="error" title="Les types d’événements ne peuvent pas être chargés.">Rechargez la page pour réessayer.</Notice>}
           {format && eventTypes && eventTypes.length > 0 && <>
             <ul className="type-grid">
-              {eventTypes.map((t) => (
-                <li key={t.code}>
-                  <button type="button" className="type-card has-icon" aria-pressed={typeCode === t.code} onClick={() => setTypeCode(t.code)}>
-                    <span className="type-card-top"><IconTile icon={eventTypeIcon(t.code)} tone={typeCode === t.code ? 'brand' : 'neutral'} /><span className="type-card-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span></span>
-                    <strong>{t.label.fr}</strong>
-                    <span>{t.description?.fr || `${t.vocabulary?.participant?.fr_pl ?? 'Participants'} et rubriques adaptées.`}</span>
-                    {!ticketing && <span className="type-modules">
-                      {t.defaultModules.map((m) => <i key={m}>{MODULE_LABEL[m] ?? m}</i>)}
-                      {t.allowedModules.map((m) => <i key={m} className="is-optional">+ {MODULE_LABEL[m] ?? m}</i>)}
-                    </span>}
-                  </button>
-                </li>
-              ))}
+              {eventTypes.map((t) => {
+                const look = typeLook(t.code, t.description?.fr);
+                const Icon = eventTypeIcon(t.code);
+                const on = typeCode === t.code;
+                return (
+                  <li key={t.code}>
+                    <button type="button" className={`type-card type-card-visual${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => setTypeCode(t.code)}
+                      style={{ '--tc': look.color } as CSSProperties} title={t.description?.fr || undefined}>
+                      <span className="tc-visual" aria-hidden="true"><Icon className="tc-icon" size={44} strokeWidth={1.6} /><span className="type-card-check"><Check size={14} strokeWidth={3} /></span></span>
+                      <span className="tc-body">
+                        <strong>{t.label.fr}</strong>
+                        <em className="tc-tagline">{look.tagline}</em>
+                        {t.description?.fr && <span className="tc-desc">{t.description.fr}</span>}
+                        {!ticketing && <span className="tc-modules">
+                          {t.defaultModules.map((m) => <i key={m} className="is-in"><Check size={11} strokeWidth={3} aria-hidden="true" />{MODULE_LABEL[m] ?? m}</i>)}
+                          {t.allowedModules.map((m) => <i key={m} className="is-opt"><Plus size={11} strokeWidth={3} aria-hidden="true" />{MODULE_LABEL[m] ?? m}</i>)}
+                        </span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
-            {!ticketing && <p className="type-legend"><span><b>Rubrique</b> : incluse</span><span><b>+ Rubrique</b> : disponible en option</span></p>}
+            {!ticketing && <p className="tc-legend"><span><i className="is-in"><Check size={11} strokeWidth={3} aria-hidden="true" />Rubrique</i> incluse</span><span><i className="is-opt"><Plus size={11} strokeWidth={3} aria-hidden="true" />Rubrique</i> disponible en option</span></p>}
           </>}
           <div className="actions create-flow-actions">
             <button type="button" className="btn btn-primary" disabled={!format || !typeCode} onClick={() => setStage(ticketing ? 'setup' : 'voting')}>Continuer</button>

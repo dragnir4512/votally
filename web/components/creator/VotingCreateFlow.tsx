@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Plus } from 'lucide-react';
+import { Check, ImagePlus, Plus } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { uploadFile } from '../../lib/upload';
 import CommissionTerms from './CommissionTerms';
+import CreateThemeStep from './CreateThemeStep';
 import { parseBulk, type EventTypeOption, type MyCandidate } from '../../lib/creator';
 import {
   AUDIENCE_HINT, AUDIENCE_ORDER, categoriesFor, cleanProfile, presetCategories, rulesFromTemplate,
@@ -15,10 +16,11 @@ import {
  * Création simplifiée d'un événement avec vote (16/12/2026), en trois écrans courts après le choix du type :
  *  1. l'essentiel (nom, affiche, dates, lieu) ;
  *  2. catégories et candidats, proposés selon le type (Miss / Mister au choix pour un concours de beauté) ;
- *  3. votes et publication (prix en un clic, règlement pré-rempli, options avancées repliées).
+ *  3. thématique du mini-site (vrais aperçus avec le contenu de l'événement, couleur principale) ;
+ *  4. votes et publication (prix en un clic, règlement pré-rempli, options avancées repliées).
  * Le brouillon est enregistré dès l'étape 1 : rien n'est perdu si l'organisateur s'arrête en route.
  */
-type Step = 1 | 2 | 3;
+type Step = 1 | 2 | 3 | 4;
 interface Row { key: string; id?: string; name: string; category: string; profile: Record<string, string>; photo: File | null; preview: string | null; imageKey?: string | null; dirty: boolean; open: boolean }
 interface Cat { id: string; name: string; isActive: boolean }
 
@@ -51,6 +53,9 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   const [banner, setBanner] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
   const [bannerSaved, setBannerSaved] = useState(false);
+  const [logo, setLogo] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoSaved, setLogoSaved] = useState(false);
 
   // ---------- Étape 2 : catégories et candidats ----------
   const [audience, setAudience] = useState<Audience | null>(audiences.length ? 'both' : null);
@@ -67,7 +72,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   const pLabel = (audience && setup.audiences?.[audience]?.participant.fr_pl) || vocabulary?.fr_pl || 'Participants';
   const pOne = (audience && setup.audiences?.[audience]?.participant.fr) || vocabulary?.fr || 'Participant';
 
-  // ---------- Étape 3 : votes et publication ----------
+  // ---------- Étape 4 : votes et publication (l'étape 3, thématique, est CreateThemeStep) ----------
   const [voteType, setVoteType] = useState<'free' | 'paid' | 'mixed'>(setup.voteType ?? 'paid');
   const [price, setPrice] = useState(100);
   const [customPrice, setCustomPrice] = useState('');
@@ -78,11 +83,11 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   const [password, setPassword] = useState('');
   const [listed, setListed] = useState(true);
   const [maxChoices, setMaxChoices] = useState(1);
-  const [color, setColor] = useState('#D71920');
   const [wantsTickets, setWantsTickets] = useState(false);
   const ticketingPossible = [...eventType.defaultModules, ...eventType.allowedModules].includes('ticketing');
 
   useEffect(() => () => { if (bannerPreview) URL.revokeObjectURL(bannerPreview); }, [bannerPreview]);
+  useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
 
   const fail = (e: unknown, fallback: string) => setError(e instanceof ApiError ? e.message : fallback);
   const named = rows.filter((r) => r.name.trim());
@@ -105,13 +110,14 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
         const r = await api<{ contest: { id: string } }>('/contests', { body: {
           ...common, eventType: eventType.code, voteType: setup.voteType === 'free' ? 'free' : setup.voteType ?? 'paid',
           votePriceXaf: setup.voteType === 'free' ? 0 : 100, resultsDisplay: setup.resultsDisplay ?? 'realtime',
-          rules: rulesFromTemplate(setup, name), theme: { primaryColor: color },
+          rules: rulesFromTemplate(setup, name), theme: { primaryColor: '#D71920' },
         } });
         id = r.contest.id; setContestId(id); setRules(rulesFromTemplate(setup, name));
       } else {
         await api(`/contests/${id}`, { method: 'PATCH', body: common });
       }
       if (banner && !bannerSaved) { await uploadFile(`/contests/${id}/banner`, banner); setBannerSaved(true); }
+      if (logo && !logoSaved) { await uploadFile(`/contests/${id}/logo`, logo); setLogoSaved(true); }
       if (id) {
         const existing = await api<{ categories: Cat[] }>(`/contests/${id}/categories`).catch(() => ({ categories: [] as Cat[] }));
         setCats(existing.categories);
@@ -206,9 +212,13 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
       await api(`/contests/${contestId}`, { method: 'PATCH', body: {
         voteType, votePriceXaf: voteType === 'free' ? 0 : finalPrice, freeVotesPerPeriod: voteType === 'paid' ? 0 : freePerDay, freeVotePeriodHours: 24,
         rules: rules.trim() || null, resultsDisplay, visibility, listedInDiscovery: visibility === 'public' && listed, maxChoicesPerVote: maxChoices,
-        theme: { primaryColor: color }, ...(visibility === 'private' ? { accessPassword: password.trim() } : { accessPassword: null }),
+        ...(visibility === 'private' ? { accessPassword: password.trim() } : { accessPassword: null }),
       } });
-      if (publish) await api(`/contests/${contestId}/actions/activate`, { method: 'POST' });
+      if (publish) {
+        await api(`/contests/${contestId}/actions/activate`, { method: 'POST' });
+        // Le mini-site part en ligne avec la thématique choisie à l'étape 3 (sinon : page standard, publiable depuis l'éditeur).
+        await api(`/contests/${contestId}/website/publish`, { method: 'POST', body: {} }).catch((e) => console.error('PUBLISH_SITE_FAIL', e instanceof ApiError ? e.code + ' ' + e.message : String(e)));
+      }
       router.push(`/espace/${contestId}${wantsTickets ? '?onglet=billetterie' : publish ? '?publie=1' : ''}`);
     } catch (err) {
       fail(err, publish ? 'La publication a échoué. Ton brouillon est enregistré.' : 'Impossible d’enregistrer.');
@@ -217,9 +227,10 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   };
 
   const steps: { n: Step; t: string; s: string }[] = [
-    { n: 1, t: 'L’essentiel', s: 'Nom, affiche, dates' },
+    { n: 1, t: 'L’essentiel', s: 'Nom, logo, affiche, dates' },
     { n: 2, t: pLabel, s: 'Catégories et fiches' },
-    { n: 3, t: 'Publication', s: 'Prix du vote et règlement' },
+    { n: 3, t: 'Thématique', s: 'Apparence du mini-site' },
+    { n: 4, t: 'Publication', s: 'Prix du vote et règlement' },
   ];
 
   return (
@@ -231,17 +242,18 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
             <span>{step > s.n ? '✓' : s.n}</span><div><strong>{s.t}</strong><small>{s.s}</small></div>
           </div>
         ))}
-        <i className="vc-progress" style={{ width: `${((step - 1) / 2) * 100}%` }} aria-hidden="true" />
+        <i className="vc-progress" style={{ width: `${((step - 1) / 3) * 100}%` }} aria-hidden="true" />
       </nav>
 
       {step === 1 && (
         <form className="create-flow-card vc-card" onSubmit={saveEssentials}>
           <header className="create-flow-card-heading">
-            <span className="create-flow-kicker">ÉTAPE 1 / 3</span>
+            <span className="create-flow-kicker">ÉTAPE 1 / 4</span>
             <h2>L’essentiel de ton événement</h2>
-            <p>Trois informations suffisent pour commencer. Tout le reste (contacts, réseaux, présentation détaillée) se complète plus tard dans « Informations générales ».</p>
+            <p>Le nom, ton logo et ton affiche suffisent pour commencer. Tout le reste (contacts, réseaux, présentation détaillée) se complète plus tard dans « Informations générales ».</p>
           </header>
           <div className="vc-essentials">
+            <div className="vc-visuals">
             <label className={`vc-banner${bannerPreview ? ' has-image' : ''}`} style={bannerPreview ? { backgroundImage: `url("${bannerPreview}")` } : undefined}>
               <input type="file" accept="image/jpeg,image/png,image/webp" className="vt-sr" onChange={(e) => {
                 const f = e.target.files?.[0]; if (!f) return;
@@ -250,6 +262,15 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
               <span className="vc-banner-cta">{bannerPreview ? 'Changer l’affiche' : '+ Ajouter l’affiche ou une image'}</span>
               {!bannerPreview && <small>Elle sert de bandeau à ta page et d’aperçu sur WhatsApp. JPEG, PNG ou WebP.</small>}
             </label>
+            <label className="vc-logo">
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="vt-sr" onChange={(e) => {
+                const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+                setLogo(f); setLogoSaved(false); setLogoPreview(URL.createObjectURL(f));
+              }} />
+              <span className="vc-logo-thumb">{logoPreview ? <img src={logoPreview} alt="Logo choisi" /> : <ImagePlus size={22} aria-hidden="true" />}</span>
+              <span className="vc-logo-text"><strong>{logoPreview ? 'Changer le logo' : 'Ajouter le logo'}</strong><small>Affiché en haut du mini-site, sur tes cartes d’événement et tes billets. PNG sur fond transparent de préférence.</small></span>
+            </label>
+            </div>
             <div className="vc-fields">
               <label className="field"><span>Nom de l’événement *</span>
                 <input className="input" required minLength={3} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder={eventType.code === 'beauty_pageant' ? 'Miss & Mister Campus 2027' : eventType.code === 'awards' ? 'Les Trophées de la musique 2027' : 'Nom de ton événement'} autoFocus /></label>
@@ -276,7 +297,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
       {step === 2 && (
         <section className="create-flow-card vc-card">
           <header className="create-flow-card-heading">
-            <span className="create-flow-kicker">ÉTAPE 2 / 3</span>
+            <span className="create-flow-kicker">ÉTAPE 2 / 4</span>
             <h2>Catégories et {pLabel.toLowerCase()}</h2>
             <p>Coche les catégories proposées pour ce type d’événement ou ajoute les tiennes, puis ajoute tes {pLabel.toLowerCase()} avec leur photo. Tu pourras en ajouter d’autres à tout moment.</p>
           </header>
@@ -364,17 +385,19 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
 
           {error && <p className="error" role="alert">{error}</p>}
           <div className="actions create-flow-actions">
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={saveCandidates}>{busy ? 'Enregistrement…' : 'Continuer : votes et publication'}</button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={saveCandidates}>{busy ? 'Enregistrement…' : 'Continuer : la thématique'}</button>
             <button type="button" className="btn btn-outline" disabled={busy} onClick={() => go(1)}>Retour</button>
           </div>
           <p className="muted small create-flow-footnote">Il faut au moins deux {pLabel.toLowerCase()} pour publier. Chacun aura sa page, son lien et son affiche avec QR code à partager.</p>
         </section>
       )}
 
-      {step === 3 && (
+      {step === 3 && contestId && <CreateThemeStep contestId={contestId} onBack={() => go(2)} onDone={() => go(4)} />}
+
+      {step === 4 && (
         <section className="create-flow-card vc-card">
           <header className="create-flow-card-heading">
-            <span className="create-flow-kicker">ÉTAPE 3 / 3</span>
+            <span className="create-flow-kicker">ÉTAPE 4 / 4</span>
             <h2>Votes et publication</h2>
             <p>Choisis comment on vote, vérifie le règlement pré-rempli, puis publie. Ta page publique se crée toute seule, aux couleurs de ton événement.</p>
           </header>
@@ -423,12 +446,11 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
               {visibility === 'private'
                 ? <label className="field"><span>Mot de passe</span><input className="input" type="password" autoComplete="new-password" minLength={4} maxLength={100} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
                 : <label className="check-line"><input type="checkbox" checked={listed} onChange={(e) => setListed(e.target.checked)} /><span>Afficher sur l’accueil et la page « Découvrir » de VOTALLY</span></label>}
-              <label className="field"><span>Couleur principale de la page</span><input className="color" type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label>
             </div>
           </details>
 
           <aside className="vc-summary" aria-label="Récapitulatif">
-            {bannerPreview ? <img src={bannerPreview} alt="" /> : <span className="vc-summary-ph" style={{ background: color }} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
+            {logoPreview ? <img src={logoPreview} alt="" className="vc-summary-logo" /> : bannerPreview ? <img src={bannerPreview} alt="" /> : <span className="vc-summary-ph" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
             <div>
               <strong>{name}</strong>
               <span>{eventType.label.fr}{location ? ` · ${location}` : ''}</span>
@@ -440,7 +462,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
           <div className="actions create-flow-actions">
             <button type="button" className="btn btn-primary" disabled={busy || named.length < 2} onClick={() => finish(true)}>{busy ? 'Un instant…' : wantsTickets ? 'Publier et créer les billets' : 'Publier maintenant'}</button>
             <button type="button" className="btn btn-outline" disabled={busy} onClick={() => finish(false)}>Garder en brouillon</button>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => go(2)}>Retour</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => go(3)}>Retour</button>
           </div>
           {named.length < 2 && <p className="muted small create-flow-footnote">Ajoute au moins deux {pLabel.toLowerCase()} à l’étape précédente pour pouvoir publier. Tu peux garder l’événement en brouillon en attendant.</p>}
         </section>

@@ -86,3 +86,39 @@ export function useConfirm() {
   ) : null;
   return { confirm, dialog };
 }
+
+/** État vide accompagné : icône, phrase claire et action pour commencer (jamais une simple ligne « Aucun… »). */
+export function EmptyState({ icon: Icon, title, children, action, compact = false }: { icon: LucideIcon; title: string; children?: ReactNode; action?: ReactNode; compact?: boolean }) {
+  return (
+    <div className={`vk-empty${compact ? ' is-compact' : ''}`}>
+      <span className="vk-empty-icon" aria-hidden="true"><Icon size={compact ? 20 : 24} strokeWidth={1.8} /></span>
+      <strong>{title}</strong>
+      {children && <p>{children}</p>}
+      {action && <div className="vk-empty-action">{action}</div>}
+    </div>
+  );
+}
+
+/** Barre de composition (ex. composition d'un solde) : segments proportionnels + légende chiffrée. */
+export function SplitBar({ parts, label }: { parts: { label: string; value: number; tone: Tone; hint?: string; display?: string }[]; label: string }) {
+  const total = parts.reduce((a, p) => a + Math.max(0, p.value), 0);
+  return (
+    <div className="vk-split">
+      <div className="vk-split-bar" role="img" aria-label={label}>
+        {total === 0 ? <span className="vk-split-empty" /> : parts.filter((p) => p.value > 0).map((p) => <span key={p.label} className={`vk-split-seg vk-seg-${p.tone}`} style={{ flexGrow: p.value }} />)}
+      </div>
+      <ul className="vk-split-legend">
+        {parts.map((p) => (
+          <li key={p.label}><i className={`vk-seg-${p.tone}`} aria-hidden="true" /><span><b>{p.label}</b>{p.hint && <small>{p.hint}</small>}</span><strong>{p.display ?? p.value}</strong></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Statut de paiement / commande / retrait → ton de la pastille. */
+export const STATUS_TONE: Record<string, Tone> = {
+  succeeded: 'success', paid: 'success', confirmed: 'success', active: 'success', approved: 'success',
+  pending: 'warning', requested: 'warning', processing: 'info', submitted: 'info', paused: 'warning', draft: 'neutral',
+  failed: 'danger', expired: 'neutral', cancelled: 'neutral', refunded: 'info', rejected: 'danger', closed: 'neutral', archived: 'neutral',
+};
