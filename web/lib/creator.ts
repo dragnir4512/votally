@@ -16,7 +16,8 @@ export interface MyContest {
   eventType?: string; eventTypeLabel?: { fr: string; en?: string }; eventTypeVocabulary?: Vocabulary;
   eventTypeDefaultModules?: Module[]; eventTypeAllowedModules?: Module[];
   categoryCode?: string | null; categoryLabel?: string | null; ticketingEnabled?: boolean; ticketsSold?: number;
-  leader?: { name: string; number: number; validVotes: number } | null; sitePublished?: boolean; sitePublishedAt?: string | null; siteDraftVersion?: number | null;
+  leader?: { name: string; number: number; validVotes: number } | null;
+  categoryLeaders?: { category: string; name: string; number: number; validVotes: number }[] | null; sitePublished?: boolean; sitePublishedAt?: string | null; siteDraftVersion?: number | null;
   voteRevenueXaf?: number | null; ticketRevenueXaf?: number | null; moderationHiddenAt?: string | null; moderationReason?: string | null;
   /** Format choisi à la création : avec vote (défaut) ou billetterie seule. */
   eventMode?: 'voting' | 'ticketing_only';

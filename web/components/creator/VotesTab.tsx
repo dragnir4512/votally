@@ -4,10 +4,11 @@ import { api } from '../../lib/client';
 import { dateTime, xaf } from '../../lib/creator';
 import { Download, Info, Medal, ReceiptText, RefreshCw, Trophy } from 'lucide-react';
 import { EmptyState, Panel, StatusPill, STATUS_TONE } from '../ui/Kit';
+import { groupsFromRows, isByCategory } from '../../lib/ranking';
 
 const n = (v: number) => v.toLocaleString('fr-FR');
 
-interface Row { candidateId: string; number: number; name: string; validVotes: number; paidVotes: number; freeVotes: number; rank: number; isActive: boolean }
+interface Row { candidateId: string; number: number; name: string; validVotes: number; paidVotes: number; freeVotes: number; rank: number; isActive: boolean; categoryId?: string | null; categoryName?: string | null; categorySortOrder?: number | null; categoryRank?: number | null }
 interface Order { reference: string; kind: 'free' | 'paid'; status: string; votesCount: number; totalXaf?: number | null; voterPhoneMasked: string | null; createdAt: string }
 const STATUS: Record<string, string> = { pending: 'En attente', confirmed: 'Confirmé', failed: 'Échoué', expired: 'Expiré', cancelled: 'Annulé', refunded: 'Remboursé' };
 
@@ -20,10 +21,11 @@ export default function VotesTab({ contestId, canSeeOrders, isOwner, show = 'all
   }, [contestId, canSeeOrders, show]);
   useEffect(() => { load(); const id = setInterval(load, 20_000); return () => clearInterval(id); }, [load]);
   const total = rows?.reduce((s, r) => s + r.validVotes, 0) ?? 0;
-
-  const max = rows?.reduce((m, r) => Math.max(m, r.validVotes), 0) ?? 0;
-  const podium = (rows ?? []).filter((r) => r.validVotes > 0 && r.isActive).slice(0, 3);
-  const pct = (v: number) => (total ? Math.round((v / total) * 1000) / 10 : 0);
+  // Plusieurs catégories : un classement par catégorie (onglets), jamais de classement unique (lib/ranking).
+  const groups = groupsFromRows(rows ?? []);
+  const byCategory = isByCategory(groups);
+  const [tab, setTab] = useState<string | null>(null);
+  const group = byCategory ? groups.find((g) => g.key === tab) ?? groups[0]! : null;
 
   return (
     <section className="votes-tab">
@@ -32,27 +34,14 @@ export default function VotesTab({ contestId, canSeeOrders, isOwner, show = 'all
           actions={canSeeOrders ? <a className="btn btn-ghost sm" href={`/api/contests/${contestId}/results.csv`}><Download size={15} aria-hidden="true" /> Exporter en CSV</a> : undefined}>
           {!rows ? <p className="muted" role="status">Chargement…</p>
             : rows.length === 0 ? <EmptyState compact icon={Trophy} title="Pas encore de participant">Le classement apparaîtra dès qu’il y aura des participants.</EmptyState>
-            : <>
-              {podium.length > 0 && <ol className="podium" aria-label="Podium">
-                {podium.map((r, i) => <li key={r.candidateId} className={`podium-${i + 1}`}>
-                  <span className="podium-medal"><Medal size={18} aria-hidden="true" />{r.rank}</span>
-                  <strong>{r.name}</strong><small>N° {r.number}</small>
-                  <b>{n(r.validVotes)} <span>votes · {pct(r.validVotes)} %</span></b>
-                </li>)}
-              </ol>}
-              {total === 0 && <p className="vk-note"><Info size={15} aria-hidden="true" /><span>Aucun vote pour l’instant : tous les participants sont à égalité.</span></p>}
-              <ol className="rank-list">
-                {rows.map((r) => <li key={r.candidateId} className={r.isActive ? '' : 'off'}>
-                  <span className="rank-pos">{r.rank}</span>
-                  <div className="rank-main">
-                    <div className="rank-line"><strong>{r.name}</strong><small>N° {r.number}{r.isActive ? '' : ' · désactivé'}</small></div>
-                    <div className="rank-bar" aria-hidden="true"><i style={{ width: `${max ? (r.validVotes / max) * 100 : 0}%` }} /></div>
-                    <small className="rank-split">{n(r.paidVotes)} payant{r.paidVotes > 1 ? 's' : ''} · {n(r.freeVotes)} gratuit{r.freeVotes > 1 ? 's' : ''}</small>
-                  </div>
-                  <div className="rank-score"><b>{n(r.validVotes)}</b><small>{pct(r.validVotes)} %</small></div>
-                </li>)}
-              </ol>
-            </>}
+            : group ? <>
+              <div className="vk-seg rank-cat-tabs" role="tablist" aria-label="Classement par catégorie">
+                {groups.map((g) => <button key={g.key} type="button" role="tab" aria-selected={g.key === group.key} onClick={() => setTab(g.key)}>{g.name} <small>{g.results.length}</small></button>)}
+              </div>
+              <p className="vk-note"><Info size={15} aria-hidden="true" /><span>Chaque catégorie a son propre classement : les participants ne sont comparés qu’à ceux de leur catégorie.</span></p>
+              <Board rows={group.results} />
+            </>
+            : <Board rows={rows} />}
         </Panel>
       )}
       {show === 'orders' && !canSeeOrders && <p className="vk-note"><Info size={15} aria-hidden="true" /><span>Le détail des commandes est réservé au propriétaire et aux gestionnaires.</span></p>}
@@ -71,4 +60,33 @@ export default function VotesTab({ contestId, canSeeOrders, isOwner, show = 'all
       )}
     </section>
   );
+}
+
+/** Podium et liste d'un classement (unique, ou d'une catégorie). */
+function Board({ rows }: { rows: Row[] }) {
+  const total = rows.reduce((s, r) => s + r.validVotes, 0);
+  const max = rows.reduce((m, r) => Math.max(m, r.validVotes), 0);
+  const podium = rows.filter((r) => r.validVotes > 0 && r.isActive).slice(0, 3);
+  const pct = (v: number) => (total ? Math.round((v / total) * 1000) / 10 : 0);
+  return <>
+    {podium.length > 0 && <ol className="podium" aria-label="Podium">
+      {podium.map((r, i) => <li key={r.candidateId} className={`podium-${i + 1}`}>
+        <span className="podium-medal"><Medal size={18} aria-hidden="true" />{r.rank}</span>
+        <strong>{r.name}</strong><small>N° {r.number}</small>
+        <b>{n(r.validVotes)} <span>votes · {pct(r.validVotes)} %</span></b>
+      </li>)}
+    </ol>}
+    {total === 0 && <p className="vk-note"><Info size={15} aria-hidden="true" /><span>Aucun vote pour l’instant : tous les participants sont à égalité.</span></p>}
+    <ol className="rank-list">
+      {rows.map((r) => <li key={r.candidateId} className={r.isActive ? '' : 'off'}>
+        <span className="rank-pos">{r.rank}</span>
+        <div className="rank-main">
+          <div className="rank-line"><strong>{r.name}</strong><small>N° {r.number}{r.isActive ? '' : ' · désactivé'}</small></div>
+          <div className="rank-bar" aria-hidden="true"><i style={{ width: `${max ? (r.validVotes / max) * 100 : 0}%` }} /></div>
+          <small className="rank-split">{n(r.paidVotes)} payant{r.paidVotes > 1 ? 's' : ''} · {n(r.freeVotes)} gratuit{r.freeVotes > 1 ? 's' : ''}</small>
+        </div>
+        <div className="rank-score"><b>{n(r.validVotes)}</b><small>{pct(r.validVotes)} %</small></div>
+      </li>)}
+    </ol>
+  </>;
 }
