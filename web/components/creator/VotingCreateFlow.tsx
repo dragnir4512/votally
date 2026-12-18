@@ -5,6 +5,8 @@ import { Check, Plus } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { uploadFile } from '../../lib/upload';
 import CommissionTerms from './CommissionTerms';
+import CreateLookPicker, { type LookChoice } from './CreateLookPicker';
+import { applyCreationThematique, uploadCreationLogo } from '../../lib/creator-look';
 import { parseBulk, type EventTypeOption, type MyCandidate } from '../../lib/creator';
 import {
   AUDIENCE_HINT, AUDIENCE_ORDER, categoriesFor, cleanProfile, presetCategories, rulesFromTemplate,
@@ -51,6 +53,9 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   const [banner, setBanner] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
   const [bannerSaved, setBannerSaved] = useState(false);
+  const [look, setLook] = useState<LookChoice>({ logo: null, logoPreview: null, thematique: null });
+  const [logoSaved, setLogoSaved] = useState(false);
+  const [lookSaved, setLookSaved] = useState<string | null>(null);
 
   // ---------- Étape 2 : catégories et candidats ----------
   const [audience, setAudience] = useState<Audience | null>(audiences.length ? 'both' : null);
@@ -105,13 +110,16 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
         const r = await api<{ contest: { id: string } }>('/contests', { body: {
           ...common, eventType: eventType.code, voteType: setup.voteType === 'free' ? 'free' : setup.voteType ?? 'paid',
           votePriceXaf: setup.voteType === 'free' ? 0 : 100, resultsDisplay: setup.resultsDisplay ?? 'realtime',
-          rules: rulesFromTemplate(setup, name), theme: { primaryColor: color },
+          rules: rulesFromTemplate(setup, name), theme: { primaryColor: look.thematique?.colors.primary ?? color },
         } });
         id = r.contest.id; setContestId(id); setRules(rulesFromTemplate(setup, name));
+        if (look.thematique) setColor(look.thematique.colors.primary);
       } else {
         await api(`/contests/${id}`, { method: 'PATCH', body: common });
       }
       if (banner && !bannerSaved) { await uploadFile(`/contests/${id}/banner`, banner); setBannerSaved(true); }
+      if (id && look.logo && !logoSaved) { await uploadCreationLogo(id, look.logo); setLogoSaved(true); }
+      if (id && look.thematique && lookSaved !== look.thematique.id) { await applyCreationThematique(id, eventType.code, look.thematique); setLookSaved(look.thematique.id); }
       if (id) {
         const existing = await api<{ categories: Cat[] }>(`/contests/${id}/categories`).catch(() => ({ categories: [] as Cat[] }));
         setCats(existing.categories);
@@ -217,7 +225,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   };
 
   const steps: { n: Step; t: string; s: string }[] = [
-    { n: 1, t: 'L’essentiel', s: 'Nom, affiche, dates' },
+    { n: 1, t: 'L’essentiel', s: 'Nom, logo, thématique' },
     { n: 2, t: pLabel, s: 'Catégories et fiches' },
     { n: 3, t: 'Publication', s: 'Prix du vote et règlement' },
   ];
@@ -239,7 +247,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
           <header className="create-flow-card-heading">
             <span className="create-flow-kicker">ÉTAPE 1 / 3</span>
             <h2>L’essentiel de ton événement</h2>
-            <p>Trois informations suffisent pour commencer. Tout le reste (contacts, réseaux, présentation détaillée) se complète plus tard dans « Informations générales ».</p>
+            <p>Le nom, les dates, ton logo et la thématique de ta page publique. Tout le reste (contacts, réseaux, présentation détaillée) se complète plus tard dans « Informations générales ».</p>
           </header>
           <div className="vc-essentials">
             <label className={`vc-banner${bannerPreview ? ' has-image' : ''}`} style={bannerPreview ? { backgroundImage: `url("${bannerPreview}")` } : undefined}>
@@ -265,6 +273,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
                 <textarea className="input" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="En deux ou trois phrases : le concept, le prix à gagner, la date de la finale…" /></label>
             </div>
           </div>
+          <CreateLookPicker eventType={eventType.code} value={look} onChange={(v) => { if (v.logo !== look.logo) setLogoSaved(false); setLook(v); }} />
           {error && <p className="error" role="alert">{error}</p>}
           <div className="actions create-flow-actions">
             <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Enregistrement…' : `Continuer : les ${pLabel.toLowerCase()}`}</button>

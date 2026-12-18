@@ -11,6 +11,8 @@ import VotingCreateFlow from '../../../components/creator/VotingCreateFlow';
 import { Check } from 'lucide-react';
 import { eventTypeIcon, FORMAT_ICON } from '../../../lib/eventIcons';
 import { IconTile } from '../../../components/ui/Kit';
+import CreateLookPicker, { type LookChoice } from '../../../components/creator/CreateLookPicker';
+import { applyCreationThematique, uploadCreationLogo } from '../../../lib/creator-look';
 
 type Stage = 'type' | 'setup' | 'candidates' | 'voting';
 type Format = 'voting' | 'ticketing_only';
@@ -26,6 +28,7 @@ export default function NouveauConcours() {
   const chosenType = eventTypes?.find((t) => t.code === typeCode) ?? null;
   const pPlural = ticketing ? 'Billets' : chosenType?.vocabulary?.participant?.fr_pl ?? 'Participants';
   const [contestId, setContestId] = useState<string | null>(null);
+  const [look, setLook] = useState<LookChoice>({ logo: null, logoPreview: null, thematique: null });
   return (
     <div className="create-flow">
       <p className="small"><Link href="/espace">← Mes événements</Link></p>
@@ -104,8 +107,15 @@ export default function NouveauConcours() {
           </div>
           {chosenType && <div className="type-chosen"><div><small className="muted">Type d’événement</small><strong>{chosenType.label.fr}</strong></div>
             <button type="button" className="btn btn-outline sm" onClick={() => setStage('type')}>Changer</button></div>}
+          <CreateLookPicker eventType={typeCode ?? 'other'} value={look} onChange={setLook} />
           <TicketingEventForm eventType={typeCode ?? undefined} submitLabel="Enregistrer en brouillon et créer les billets"
-            onSaved={(id) => { setContestId(id); setStage('candidates'); }} />
+            onSaved={async (id) => {
+              setContestId(id);
+              // Logo et thématique : un échec ici n'empêche pas de continuer (modifiables ensuite dans le mini-site).
+              try { if (look.logo) await uploadCreationLogo(id, look.logo); } catch { /* repris dans Informations générales */ }
+              try { if (look.thematique) await applyCreationThematique(id, typeCode ?? 'other', look.thematique); } catch { /* repris dans le mini-site */ }
+              setStage('candidates');
+            }} />
         </section>
       )}
 

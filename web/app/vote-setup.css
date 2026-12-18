@@ -174,3 +174,23 @@
   .vh-hero h1 em { animation: none; background-size: 100% .12em; }
   .vh-pill span::after { animation: none; }
 }
+
+/* Création : logo et thématique du mini-site dès l'étape 1 (CreateLookPicker) */
+.cl-picker { display: grid; gap: 4px; margin-top: 18px; }
+.cl-logo { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; }
+.cl-logo legend { grid-column: 1 / -1; }
+.cl-logo-drop { grid-row: span 2; display: grid; place-items: center; gap: 4px; width: 110px; height: 110px; border: 2px dashed #dcdce2; border-radius: 14px; background: #fafafb; cursor: pointer; overflow: hidden; text-align: center; transition: border-color .2s; }
+.cl-logo-drop:hover, .cl-logo-drop:focus-within { border-color: var(--brand, #D71920); }
+.cl-logo-drop span { font-size: 28px; line-height: 1; color: #8a8a94; }
+.cl-logo-drop small { font-size: 12px; color: #55555f; }
+.cl-logo-drop.has-image { border-style: solid; background: #fff; grid-template-rows: 1fr auto; padding: 6px; }
+.cl-logo-drop.has-image img { max-width: 100%; max-height: 72px; object-fit: contain; }
+.cl-logo .btn { justify-self: start; }
+.cl-theme-grid { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.cl-theme { display: grid; gap: 6px; width: 100%; height: 100%; padding: 0 0 12px; border: 2px solid #e4e4ea; border-radius: 14px; background: #fff; text-align: left; cursor: pointer; overflow: hidden; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.cl-theme:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.cl-theme.on { border-color: var(--brand, #D71920); box-shadow: 0 0 0 3px rgba(215,25,32,.15); }
+.cl-theme .se-th-thumb { display: block; width: 100%; height: auto; border-bottom: 1px solid #eee; }
+.cl-theme-name { display: flex; align-items: center; gap: 6px; padding: 0 12px; font-weight: 700; }
+.cl-theme.on .cl-theme-name { color: var(--brand, #D71920); }
+.cl-theme small { padding: 0 12px; color: #55555f; font-size: 12.5px; line-height: 1.4; }
