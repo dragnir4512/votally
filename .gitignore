@@ -8,3 +8,5 @@ uploads
 api/uploads
 cookies.txt
 api-test.log
+# Captures produites par les parcours navigateur (scripts/e2e)
+captures-*/
