@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SiteRenderer from '../components/site/SiteRenderer';
 import SiteEditor from '../components/editor/SiteEditor';
@@ -163,7 +163,8 @@ describe('Éditeur', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Mobile' })[0]!);
     expect((document.querySelector('.se-canvas') as HTMLElement).style.width).toBe('390px');
     fireEvent.click(screen.getByRole('button', { name: 'Publier' }));
-    expect((await screen.findAllByText('Site publié ✓')).length).toBeGreaterThan(0);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publier le site' }));
+    expect((await screen.findAllByText('Site publié')).length).toBeGreaterThan(0);
     expect(saved.at(-1).themeCode).toBe('dynamic');
   }, 10_000);
 });

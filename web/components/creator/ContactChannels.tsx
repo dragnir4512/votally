@@ -1,8 +1,15 @@
 'use client';
+import { Mail, Phone, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
+import { useCooldown } from '../../lib/useCooldown';
+import { CooldownNote } from '../ui/Forms';
+import { IconTile, Panel, StatusPill } from '../ui/Kit';
+import { ShieldCheck } from 'lucide-react';
 
 type Contacts = { email: string | null; emailVerified: boolean; phone: string | null; phoneVerified: boolean };
+
+/** Coordonnées du compte (connexion et confirmation des retraits) : chaque ajout est vérifié par code. */
 export default function ContactChannels() {
   const [contacts, setContacts] = useState<Contacts | null>(null);
   const [channel, setChannel] = useState<'email' | 'sms'>('sms');
@@ -13,37 +20,63 @@ export default function ContactChannels() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const wait = useCooldown();
   const load = async () => { const r = await api<{ contacts: Contacts }>('/me/contacts'); setContacts(r.contacts); };
   useEffect(() => { void load().catch(() => setError('Impossible de charger les coordonnées.')); }, []);
-  const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); setMessage(''); try { await fn(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'); } finally { setBusy(false); } };
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return; setBusy(true); setError(''); setMessage('');
+    try { await fn(); } catch (e) { if (!wait.fromError(e)) setError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'); } finally { setBusy(false); }
+  };
   const request = () => run(async () => {
-    const r = await api<{ challenge: string; devCode?: string; message: string }>('/me/contacts/challenge', { body: { channel, target } });
-    setChallenge(r.challenge); setDevCode(r.devCode ?? ''); setMessage(r.message);
+    const r = await api<{ challenge: string; devCode?: string; message: string; retryAfter?: number }>('/me/contacts/challenge', { body: { channel, target } });
+    setChallenge(r.challenge); setDevCode(r.devCode ?? ''); setMessage(r.message); wait.start(r.retryAfter);
   });
   const verify = () => run(async () => {
     await api('/me/contacts/verify', { body: { challenge, code } });
     setChallenge(''); setCode(''); setTarget(''); setDevCode(''); setMessage('Coordonnée ajoutée et vérifiée.'); await load();
   });
-  if (!contacts) return <p className="muted">Chargement des coordonnées…</p>;
-  return <section className="account-section">
-    <div className="account-section-heading"><div><span className="account-section-kicker">SÉCURITÉ DU COMPTE</span><h2>Canaux de contact</h2><p>Ajoute et vérifie une deuxième coordonnée pour choisir entre email et SMS à la connexion et lors des retraits.</p></div></div>
-    <div className="account-identity-card" style={{ display: 'block' }}>
-      <p><strong>Email :</strong> {contacts.email ?? 'Non renseigné'} · {contacts.emailVerified ? 'Vérifié' : 'Non vérifié'}</p>
-      <p><strong>Téléphone :</strong> {contacts.phone ?? 'Non renseigné'} · {contacts.phoneVerified ? 'Vérifié' : 'Non vérifié'}</p>
-    </div>
-    <div className="panel" style={{ marginTop: 16 }}>
-      <div className="tabs"><button type="button" className={channel === 'email' ? 'on' : ''} onClick={() => { setChannel('email'); setChallenge(''); }}>Ajouter un email</button><button type="button" className={channel === 'sms' ? 'on' : ''} onClick={() => { setChannel('sms'); setChallenge(''); }}>Ajouter un téléphone</button></div>
-      {!challenge ? <>
-        <label className="field"><span>{channel === 'email' ? 'Adresse email' : 'Numéro de téléphone'}</span><input className="input" type={channel === 'email' ? 'email' : 'tel'} value={target} onChange={(e) => setTarget(e.target.value)} placeholder={channel === 'email' ? 'vous@exemple.com' : '+237 6XXXXXXXX'} /></label>
-        <button className="btn btn-primary" type="button" disabled={busy || !target.trim()} onClick={request}>Envoyer le code de vérification</button>
-      </> : <>
-        <p className="muted">Code envoyé. Saisis le code reçu pour valider cette coordonnée.</p>
-        {devCode && <p className="devhint">Mode développement : code {devCode}</p>}
-        <label className="field"><span>Code à 6 chiffres</span><input className="input code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>
-        <button className="btn btn-primary" type="button" disabled={busy || code.length !== 6} onClick={verify}>Vérifier la coordonnée</button>
+  const pick = (c: 'email' | 'sms') => { setChannel(c); setChallenge(''); setCode(''); setError(''); };
+  return (
+    <Panel icon={ShieldCheck} tone="info" kicker="Sécurité du compte" title="Canaux de contact"
+      description="Ils servent à la connexion en deux étapes et à la confirmation des retraits. Ajoute une deuxième coordonnée pour pouvoir choisir.">
+      {!contacts ? <p className="muted">{error || 'Chargement des coordonnées…'}</p> : <>
+        <div className="vk-contacts">
+          <ContactRow icon={Mail} label="Email" value={contacts.email} verified={contacts.emailVerified} />
+          <ContactRow icon={Phone} label="Téléphone" value={contacts.phone} verified={contacts.phoneVerified} />
+        </div>
+        <div className="vk-add-contact">
+          <div className="vk-seg" role="tablist" aria-label="Type de coordonnée">
+            <button type="button" role="tab" aria-selected={channel === 'email'} className={channel === 'email' ? 'is-on' : ''} onClick={() => pick('email')}><Mail size={15} aria-hidden="true" />{contacts.email ? 'Changer d’email' : 'Ajouter un email'}</button>
+            <button type="button" role="tab" aria-selected={channel === 'sms'} className={channel === 'sms' ? 'is-on' : ''} onClick={() => pick('sms')}><Phone size={15} aria-hidden="true" />{contacts.phone ? 'Changer de téléphone' : 'Ajouter un téléphone'}</button>
+          </div>
+          {!challenge ? <>
+            <label className="field"><span>{channel === 'email' ? 'Adresse email' : 'Numéro de téléphone'}</span><input className="input" type={channel === 'email' ? 'email' : 'tel'} value={target} onChange={(e) => setTarget(e.target.value)} placeholder={channel === 'email' ? 'vous@exemple.com' : '+237 6XX XXX XXX'} /></label>
+            <CooldownNote remaining={wait.remaining} label={wait.label} />
+            <button className="vt-btn vt-btn-dark vt-btn-sm" type="button" disabled={busy || !target.trim() || wait.active} onClick={request}><Plus size={16} aria-hidden="true" />{wait.active ? `Nouveau code dans ${wait.label}` : 'Recevoir un code de vérification'}</button>
+          </> : <>
+            <p className="muted small">Code envoyé à {target}. Saisis-le pour valider cette coordonnée.</p>
+            {devCode && <p className="devhint">Mode développement : code {devCode}</p>}
+            <label className="field"><span>Code à 6 chiffres</span><input className="input code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>
+            <div className="vk-dest-actions">
+              <button className="vt-btn vt-btn-primary vt-btn-sm" type="button" disabled={busy || code.length !== 6} onClick={verify}>Valider</button>
+              <button className="vt-btn vt-btn-outline vt-btn-sm" type="button" disabled={busy || wait.active} onClick={request}>{wait.active ? `Renvoyer (${wait.label})` : 'Renvoyer le code'}</button>
+              <button className="btn btn-link" type="button" onClick={() => setChallenge('')}>Modifier</button>
+            </div>
+          </>}
+          {message && <p className="notice" role="status">{message}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+        </div>
       </>}
-      {message && <p className="notice" role="status">{message}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+    </Panel>
+  );
+}
+
+function ContactRow({ icon, label, value, verified }: { icon: typeof Mail; label: string; value: string | null; verified: boolean }) {
+  return (
+    <div className="vk-contact">
+      <IconTile icon={icon} tone={value && verified ? 'success' : 'neutral'} />
+      <div><span className="vk-contact-label">{label}</span><strong>{value ?? 'Non renseigné'}</strong></div>
+      {value ? (verified ? <StatusPill tone="success">Vérifié</StatusPill> : <StatusPill tone="warning">À vérifier</StatusPill>) : null}
     </div>
-  </section>;
+  );
 }

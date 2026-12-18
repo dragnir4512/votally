@@ -39,13 +39,13 @@ export default function KycForm({ onSubmitted }: { onSubmitted: () => void }) {
           <label className="field"><span>NIU</span><input className="input" value={f.niu} onChange={(e) => set('niu', e.target.value)} /></label>
         </div>
       )}
-      <fieldset className="group"><legend>Compte Mobile Money qui recevra l&apos;argent</legend>
+      <fieldset className="group"><legend>Numéro principal de retrait (Mobile Money)</legend>
         <div className="two">
           <label className="field"><span>Opérateur</span><select className="input" value={f.payoutMethod} onChange={(e) => set('payoutMethod', e.target.value)}><option value="mtn_momo">MTN MoMo</option><option value="orange_money">Orange Money</option></select></label>
           <label className="field"><span>Numéro</span><input className="input" type="tel" required value={f.payoutPhone} onChange={(e) => set('payoutPhone', e.target.value)} placeholder="677000000" /></label>
         </div>
         <label className="field"><span>Nom du titulaire du compte</span><input className="input" value={f.payoutAccountName} onChange={(e) => set('payoutAccountName', e.target.value)} placeholder={f.legalName || 'Doit correspondre à ta pièce'} />
-          <small className="muted">Le compte doit être à ton nom : sinon la demande sera refusée.</small></label>
+          <small className="muted">Le compte doit être à ton nom : sinon la demande sera refusée. Après l’envoi, tu vérifieras ce numéro avec un code reçu par SMS ; tu pourras aussi ajouter un numéro secondaire.</small></label>
       </fieldset>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn btn-primary" type="submit" disabled={busy || !idFile || (type === 'organization' && !orgFile)}>{busy ? 'Envoi…' : 'Envoyer mon dossier'}</button>

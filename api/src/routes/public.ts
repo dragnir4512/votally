@@ -320,7 +320,9 @@ await q(
 // Reçu / suivi : aucune donnée personnelle ; la référence est aléatoire (CSPRNG)
 publicRouter.get('/orders/:reference', ah(async (req, res) => {
   const r = (await q(
-    `SELECT o.reference, o.status, o.kind, o.votes_count, o.total_xaf, o.confirmed_at, c.name AS contest_name, c.slug
+    `SELECT o.reference, o.status, o.kind, o.votes_count, o.total_xaf, o.confirmed_at, c.name AS contest_name, c.slug,
+            -- Refonte (capture 11) : l'écran de confirmation prend la couleur publique de l'événement
+            CASE WHEN c.theme->>'primaryColor' ~* '^#[0-9a-f]{6}$' THEN c.theme->>'primaryColor' END AS accent_color
        FROM vote_orders o JOIN contests c ON c.id = o.contest_id WHERE o.reference = $1`, [req.params.reference])).rows[0];
   if (!r) throw new HttpError(404, 'Commande introuvable', 'not_found');
   // Écran « Vote enregistré » : seulement si le paiement est confirmé ET les votes comptés (voir voting/confirmation.ts)

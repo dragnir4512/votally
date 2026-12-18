@@ -5,6 +5,7 @@ import { uploadFile } from '../../lib/upload';
 import { mediaUrl } from '../../lib/format';
 import { useCatalog } from '../../lib/catalog';
 import { eventInfoOf, type MyContest } from '../../lib/creator';
+import { SiteColorLink } from './ContestForm';
 
 function L({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return <label className="field"><span>{label}</span>{children}{hint && <small className="muted">{hint}</small>}</label>;
@@ -39,8 +40,8 @@ function initialValues(c?: MyContest): V {
  * présentation, contacts et accès. Aucun réglage de vote. Les informations de date et de lieu sont enregistrées
  * dans les réglages des billets (elles s'impriment sur les billets et s'affichent sur la page publique).
  */
-export default function TicketingEventForm({ contest, eventType, isOwner = true, submitLabel, onSaved }:
-  { contest?: MyContest; eventType?: string; isOwner?: boolean; submitLabel: string; onSaved: (contestId: string) => Promise<void> | void }) {
+export default function TicketingEventForm({ contest, eventType, isOwner = true, submitLabel, siteEditorHref, onSaved }:
+  { contest?: MyContest; eventType?: string; isOwner?: boolean; submitLabel: string; siteEditorHref?: string; onSaved: (contestId: string) => Promise<void> | void }) {
   const { categories } = useCatalog();
   const [v, setV] = useState<V>(() => initialValues(contest));
   const [busy, setBusy] = useState(false);
@@ -185,7 +186,8 @@ export default function TicketingEventForm({ contest, eventType, isOwner = true,
       <div className="two">
         <L label="Langue par défaut"><select className="input" value={v.defaultLocale} onChange={(e) => set('defaultLocale', e.target.value as 'fr' | 'en')}>
           <option value="fr">Français</option><option value="en">English</option></select></L>
-        <L label="Couleur principale"><input className="color" type="color" value={v.primaryColor} onChange={(e) => set('primaryColor', e.target.value)} /></L>
+        {siteEditorHref ? <SiteColorLink color={v.primaryColor} href={siteEditorHref} />
+          : <L label="Couleur principale"><input className="color" type="color" value={v.primaryColor} onChange={(e) => set('primaryColor', e.target.value)} /></L>}
       </div>
 
       {error && <p className="error" role="alert">{error}</p>}

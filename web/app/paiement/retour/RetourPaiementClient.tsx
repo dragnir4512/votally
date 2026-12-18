@@ -24,6 +24,8 @@ type Order = {
   totalXaf?: number;
   buyerName?: string;
   needsRefund?: boolean;
+  /** Couleur principale de l'événement (écran « Vote enregistré » à ses couleurs). */
+  accentColor?: string | null;
 };
 type PaymentState = { kind: 'vote' | 'ticket'; order: Order; tickets: Ticket[]; confirmation?: VoteConfirmationData | null };
 
@@ -173,7 +175,9 @@ export default function RetourPaiementClient() {
           <section className="pr-card is-ok">
             <VoteConfirmation data={voteDone} lang="fr" reference={order.reference}
               rankingHref={order.slug ? `/${encodeURIComponent(order.slug)}/classement` : null}
-              shareUrl={order.slug && typeof window !== 'undefined' ? `${window.location.origin}/${encodeURIComponent(order.slug)}` : undefined}
+              accent={order.accentColor}
+              shareUrl={order.slug && typeof window !== 'undefined'
+                ? `${window.location.origin}/${encodeURIComponent(order.slug)}${voteDone.items.length === 1 && voteDone.items[0]!.number != null ? `/c/${voteDone.items[0]!.number}` : ''}` : undefined}
               shareText={tt.t('shareText', { name: voteDone.items.map((i) => i.name).join(', '), contest: order.contestName })} t={tt.t}
               extra={order.slug ? <a href={`/${encodeURIComponent(order.slug)}`} className="pr-link">Retourner à l’événement</a> : null} />
           </section>

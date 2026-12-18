@@ -4,7 +4,8 @@ import { isProd } from './config.js';
 import { reportError } from './monitoring.js';
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string, public code = 'error') { super(message); }
+  /** retryAfter : secondes à attendre avant de réessayer (limites de débit, renvoi d'un code). Transmis au client. */
+  constructor(public status: number, message: string, public code = 'error', public retryAfter?: number) { super(message); }
 }
 
 export const ah = (fn: (req: Request, res: Response, next: NextFunction) => unknown): RequestHandler =>
@@ -26,7 +27,10 @@ export function toCamel<T = any>(row: Record<string, any> | undefined | null): T
 
 /** Traduit les erreurs PostgreSQL (règles métier portées par la base) en réponses HTTP lisibles. */
 export function errorHandler(err: any, req: Request, res: Response, _next: NextFunction) {
-  if (err instanceof HttpError) return res.status(err.status).json({ error: { code: err.code, message: err.message } });
+  if (err instanceof HttpError) {
+    if (err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
+    return res.status(err.status).json({ error: { code: err.code, message: err.message, ...(err.retryAfter ? { retryAfter: err.retryAfter } : {}) } });
+  }
   if (err instanceof ZodError) {
     const details = err.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
     const summary = details.slice(0, 3).map((i) => i.message).join(' · ');

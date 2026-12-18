@@ -5,6 +5,7 @@ import { api, ApiError } from '../../lib/client';
 import { xaf } from '../../lib/creator';
 import TicketScanner from './TicketScanner';
 import TicketDesignPanel from './TicketDesignPanel';
+import { CalendarClock, Eye, Globe, KeyRound, Tag, Ticket as TicketIcon, Users } from 'lucide-react';
 
 type TicketType = {
   id: string; name: string; description: string | null; priceXaf: number;
@@ -198,10 +199,10 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
 
       {isOwner && summary?.grossXaf !== undefined && (
         <div className="panel contest-panel ticket-admin-finance">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">RÉPARTITION</span><h3>Comptabilité billetterie</h3><p>Transactions « billet » (références TK-…) distinctes des votes (VT-…) : commission et comptes séparés.</p></div><span className="contest-panel-symbol">5%</span></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">RÉPARTITION</span><h3>Comptabilité billetterie</h3><p>Transactions « billet » (références TK-…) distinctes des votes (VT-…) : commission et comptes séparés.</p></div></div>
           <dl className="totals contest-finance-totals">
             <div><dt>Ventes confirmées (hors frais)</dt><dd>{xaf(summary.grossXaf)}</dd></div>
-            <div><dt>Commission VOTALLY billetterie (5 %)</dt><dd>− {xaf(summary.commissionXaf ?? 0)}</dd></div>
+            <div><dt>Commission VOTALLY billetterie</dt><dd>− {xaf(summary.commissionXaf ?? 0)}</dd></div>
             <div><dt>Frais de paiement payés par les acheteurs</dt><dd>{xaf(summary.feesXaf ?? 0)}</dd></div>
             <div className="grand"><dt>Net organisateur</dt><dd>{xaf(summary.netXaf ?? 0)}</dd></div>
           </dl>
@@ -234,34 +235,76 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
       <TicketDesignPanel contestId={contestId} canEdit={canEdit} />
 
       {canEdit && (
-        <div className="panel contest-panel ticket-admin-create">
+        <div className="panel contest-panel ticket-admin-create vk-offer">
           <div className="contest-panel-heading"><div><span className="contest-kicker">{editing ? 'MODIFIER L’OFFRE' : 'NOUVELLE OFFRE'}</span><h3>{editing ? `Modifier « ${form.name} »` : 'Créer une catégorie de billet'}</h3><p>Nom libre (Standard, VIP, Pass journée…). Prix en FCFA. Les commandes passées gardent leur prix.</p></div></div>
-          <div className="ticket-type-form">
-            <label>Nom<input value={form.name} onChange={set('name')} maxLength={120} placeholder="Pass VIP" /></label>
-            <label>Prix (FCFA)<input value={form.price} onChange={setNum('price')} inputMode="numeric" /></label>
-            <label>Quantité disponible<input value={form.capacity} onChange={setNum('capacity')} inputMode="numeric" placeholder="Illimitée" /></label>
-            <label>Ordre d’affichage<input value={form.sortOrder} onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value.replace(/[^\d-]/g, '') }))} inputMode="numeric" /></label>
-            <label className="wide">Description<textarea rows={2} value={form.description} onChange={set('description')} maxLength={2000} placeholder="Accès à la soirée de gala, siège réservé" /></label>
-            <label>Début des ventes<input type="datetime-local" value={form.salesStartAt} onChange={set('salesStartAt')} /></label>
-            <label>Fin des ventes<input type="datetime-local" value={form.salesEndAt} onChange={set('salesEndAt')} /></label>
-            <label>Valable à partir du<input type="datetime-local" value={form.accessStartsAt} onChange={set('accessStartsAt')} /></label>
-            <label>Valable jusqu’au<input type="datetime-local" value={form.accessEndsAt} onChange={set('accessEndsAt')} /></label>
-            <label className="wide">Conditions d’accès<textarea rows={2} value={form.accessConditions} onChange={set('accessConditions')} maxLength={2000} placeholder="Pièce d’identité exigée · Entrée par la porte B · Valable le samedi uniquement" /></label>
-            <label>Visibilité
-              <select value={form.visibility} onChange={(e) => setForm((f) => ({ ...f, visibility: e.target.value as Form['visibility'] }))}>
-                <option value="public">Publique (affichée sur le site)</option>
-                <option value="code">Réservée (sur code d’accès)</option>
-              </select>
-            </label>
-            {form.visibility === 'code' && <label>Code d’accès<input value={form.accessCode} onChange={(e) => setForm((f) => ({ ...f, accessCode: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '') }))} maxLength={40} placeholder="PRESSE2026" /></label>}
-            <label>Minimum par commande<input value={form.minPerOrder} onChange={setNum('minPerOrder')} inputMode="numeric" /></label>
-            <label>Maximum par commande<input value={form.maxPerOrder} onChange={setNum('maxPerOrder')} inputMode="numeric" placeholder="Sans limite (100)" /></label>
-            <label>Maximum par acheteur<input value={form.maxPerBuyer} onChange={setNum('maxPerBuyer')} inputMode="numeric" placeholder="Sans limite" /></label>
+          <div className="vk-offer-layout">
+            <div className="vk-offer-fields">
+              <fieldset className="vk-offer-group">
+                <legend><Tag size={16} aria-hidden="true" />L’offre</legend>
+                <div className="vk-offer-row">
+                  <label className="vk-field">Nom<input className="input" value={form.name} onChange={set('name')} maxLength={120} placeholder="Pass VIP" /></label>
+                  <label className="vk-field">Prix (FCFA)<input className="input" value={form.price} onChange={setNum('price')} inputMode="numeric" /></label>
+                </div>
+                <div className="vk-price-presets" role="group" aria-label="Prix fréquents">
+                  {[2000, 5000, 10000, 25000, 50000].map((p) => <button key={p} type="button" aria-pressed={Number(form.price) === p} onClick={() => setForm((f) => ({ ...f, price: String(p) }))}>{xaf(p)}</button>)}
+                </div>
+                <label className="vk-field">Description<textarea className="input" rows={2} value={form.description} onChange={set('description')} maxLength={2000} placeholder="Accès à la soirée de gala, siège réservé" /></label>
+              </fieldset>
+
+              <fieldset className="vk-offer-group">
+                <legend><Users size={16} aria-hidden="true" />Places</legend>
+                <div className="vk-offer-row">
+                  <label className="vk-field">Quantité disponible<input className="input" value={form.capacity} onChange={setNum('capacity')} inputMode="numeric" placeholder="Illimitée" /><small>Vide : sans limite de places.</small></label>
+                  <label className="vk-field">Ordre d’affichage<input className="input" value={form.sortOrder} onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value.replace(/[^\d-]/g, '') }))} inputMode="numeric" /><small>Les plus petits numéros d’abord.</small></label>
+                </div>
+              </fieldset>
+
+              <fieldset className="vk-offer-group">
+                <legend><Eye size={16} aria-hidden="true" />Qui peut l’acheter ?</legend>
+                <div className="vk-choice-cards" role="radiogroup" aria-label="Visibilité">
+                  <label className={form.visibility === 'public' ? 'on' : ''}><input type="radio" name="ticket-visibility" value="public" checked={form.visibility === 'public'} onChange={() => setForm((f) => ({ ...f, visibility: 'public' }))} />
+                    <Globe size={18} aria-hidden="true" /><span><b>Tout le monde</b><small>Affichée sur la page de l’événement</small></span></label>
+                  <label className={form.visibility === 'code' ? 'on' : ''}><input type="radio" name="ticket-visibility" value="code" checked={form.visibility === 'code'} onChange={() => setForm((f) => ({ ...f, visibility: 'code' }))} />
+                    <KeyRound size={18} aria-hidden="true" /><span><b>Sur code d’accès</b><small>Presse, invités, partenaires…</small></span></label>
+                </div>
+                {form.visibility === 'code' && <>
+                  <label className="vk-field">Code d’accès<input className="input" value={form.accessCode} onChange={(e) => setForm((f) => ({ ...f, accessCode: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '') }))} maxLength={40} placeholder="PRESSE2026" /></label>
+                  <p className="muted small">Lien à partager : adresse de l’événement suivie de <code>?code={form.accessCode || 'CODE'}</code>, ou saisie du code dans la fenêtre d’achat.</p>
+                </>}
+              </fieldset>
+
+              <details className="vk-offer-group vk-offer-more" open={Boolean(form.salesStartAt || form.salesEndAt || form.accessStartsAt || form.accessEndsAt || form.accessConditions || form.maxPerOrder || form.maxPerBuyer || (form.minPerOrder && form.minPerOrder !== '1'))}>
+                <summary><CalendarClock size={16} aria-hidden="true" />Dates, conditions et limites <small>facultatif</small></summary>
+                <div className="vk-offer-row">
+                  <label className="vk-field">Début des ventes<input className="input" type="datetime-local" value={form.salesStartAt} onChange={set('salesStartAt')} /></label>
+                  <label className="vk-field">Fin des ventes<input className="input" type="datetime-local" value={form.salesEndAt} onChange={set('salesEndAt')} /></label>
+                  <label className="vk-field">Valable à partir du<input className="input" type="datetime-local" value={form.accessStartsAt} onChange={set('accessStartsAt')} /></label>
+                  <label className="vk-field">Valable jusqu’au<input className="input" type="datetime-local" value={form.accessEndsAt} onChange={set('accessEndsAt')} /></label>
+                </div>
+                <label className="vk-field">Conditions d’accès<textarea className="input" rows={2} value={form.accessConditions} onChange={set('accessConditions')} maxLength={2000} placeholder="Pièce d’identité exigée · Entrée par la porte B · Valable le samedi uniquement" /></label>
+                <div className="vk-offer-row vk-offer-row-3">
+                  <label className="vk-field">Minimum par commande<input className="input" value={form.minPerOrder} onChange={setNum('minPerOrder')} inputMode="numeric" /></label>
+                  <label className="vk-field">Maximum par commande<input className="input" value={form.maxPerOrder} onChange={setNum('maxPerOrder')} inputMode="numeric" placeholder="Sans limite (100)" /></label>
+                  <label className="vk-field">Maximum par acheteur<input className="input" value={form.maxPerBuyer} onChange={setNum('maxPerBuyer')} inputMode="numeric" placeholder="Sans limite" /></label>
+                </div>
+              </details>
+            </div>
+
+            <aside className="vk-offer-preview" aria-label="Aperçu de l’offre">
+              <span className="vk-kicker">Aperçu</span>
+              <div className="vk-offer-ticket">
+                <TicketIcon size={20} aria-hidden="true" />
+                <strong>{form.name.trim() || 'Nom de l’offre'}</strong>
+                <span className="vk-offer-price">{Number(form.price) >= 1 ? xaf(Number(form.price)) : '— FCFA'}</span>
+                {form.description.trim() && <p>{form.description.trim()}</p>}
+                <small>{form.capacity ? `${Number(form.capacity).toLocaleString('fr-FR')} places` : 'Places illimitées'}{form.visibility === 'code' ? ' · sur code' : ''}</small>
+              </div>
+            </aside>
           </div>
-          {form.visibility === 'code' && <p className="muted small">Lien à partager : adresse de l’événement suivie de <code>?code={form.accessCode || 'CODE'}</code>, ou saisie du code dans la fenêtre d’achat.</p>}
           <div className="ticket-filters">
             <button type="button" className="btn btn-primary" disabled={busy || !formValid} onClick={saveType}>{busy ? 'Enregistrement…' : editing ? 'Enregistrer les modifications' : 'Créer l’offre'}</button>
             {editing && <button type="button" className="btn btn-ghost" onClick={() => { setEditing(null); setForm(EMPTY); }}>Annuler</button>}
+            {!formValid && form.name.trim() && <small className="muted">{Number(form.price) >= 1 ? 'Le code d’accès doit compter 4 à 40 caractères (lettres, chiffres, tirets).' : 'Indique un prix d’au moins 1 FCFA.'}</small>}
           </div>
         </div>
       )}

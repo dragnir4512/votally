@@ -6,7 +6,8 @@ import { CARD_MIN_XAF, distribute, formatXaf, inferCameroonPaymentMethod, uuid, 
 import type { T } from '../lib/i18n';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
 import ShareBar from './ShareBar';
-import VoteConfirmation, { type VoteConfirmationData } from './VoteConfirmation';
+import VoteConfirmation, { confirmationVars, type VoteConfirmationData } from './VoteConfirmation';
+import { OperatorMark } from './ui/Operator';
 
 type Step = 'form' | 'pending' | 'done' | 'failed';
 interface Quote { votes: number; subtotalXaf: number; feeXaf: number; totalXaf: number }
@@ -18,11 +19,25 @@ interface Order {
   instructions?: string;
 }
 
-export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, rankingHref, onClose }:
+/** Refonte (capture 19) : le formulaire de vote prend la couleur du concours (texte lisible garanti). */
+export function sheetVars(accent?: string | null): React.CSSProperties {
+  const v = confirmationVars(accent) as Record<string, string>;
+  return { '--payment-red': v['--vc-ink'], '--payment-accent': v['--vc-accent'], '--payment-on': v['--vc-on-accent'] } as React.CSSProperties;
+}
+
+export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, eventUrl, accent, rankingHref, onClose }:
   { contest: ContestPublic; packs: Pack[]; selected: Candidate[]; lang: Lang; tt: T; shareUrl: string;
+    /** Adresse absolue de l'événement (sert à construire le lien du profil du candidat soutenu). */
+    eventUrl?: string;
+    /** Couleur principale de l'événement (mini-site publié) ; à défaut celle de l'événement. */
+    accent?: string | null;
     /** Adresse du classement de l'événement (bouton « Voir le classement » de l'écran de confirmation). */
     rankingHref?: string; onClose: () => void }) {
   const { t, err } = tt;
+  const accentColor = accent ?? (typeof contest.theme?.primaryColor === 'string' ? contest.theme.primaryColor : null);
+  /** Refonte (capture 11) : un seul candidat soutenu → on partage son profil exact, sinon la page de l'événement. */
+  const shareFor = (numbers: (number | null | undefined)[]) =>
+    eventUrl && numbers.length === 1 && numbers[0] != null ? `${eventUrl}/c/${numbers[0]}` : shareUrl;
   const slug = contest.slug;
   const canFree = contest.voteType !== 'paid';
   const canPaid = contest.voteType !== 'free';
@@ -138,9 +153,9 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
   return (
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet payment-sheet" role="dialog" aria-modal="true" aria-label={t('vote')}>
+      <div className="sheet payment-sheet" role="dialog" aria-modal="true" aria-label={t('vote')} style={sheetVars(accentColor)}>
         {!(step === 'done' && confirmation) && <div className="payment-sheet-head">
-          <span className="payment-kicker">VOTALLY · {lang === 'fr' ? 'VOTE SÉCURISÉ' : 'SECURE VOTING'}</span>
+          <span className="payment-kicker">{contest.name} · {lang === 'fr' ? 'vote sécurisé' : 'secure voting'}</span>
           <h2>{t('vote')}</h2>
           <p>{lang === 'fr' ? 'Finalise ton vote en quelques étapes.' : 'Complete your vote in a few steps.'}</p>
         </div>}
@@ -148,7 +163,8 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
         {step === 'done' && confirmation && (
           <VoteConfirmation data={confirmation} lang={lang} reference={receipt} rankingHref={rankingHref ?? `/${encodeURIComponent(slug)}/classement`}
-            shareUrl={shareUrl} t={t} shareText={t('shareText', { name: confirmation.items.map((c) => c.name).join(', '), contest: contest.name })} />
+            accent={accentColor} shareUrl={shareFor(confirmation.items.map((i) => i.number))} t={t}
+            shareText={t('shareText', { name: confirmation.items.map((c) => c.name).join(', '), contest: contest.name })} />
         )}
 
         {step === 'done' && !confirmation && (
@@ -157,7 +173,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
             <h2>{t('doneTitle')}</h2>
             <p className="muted">{t('doneBody', { ref: receipt })}</p>
             <p><strong>{t('shareTitle')}</strong></p>
-            <ShareBar url={shareUrl} t={t} text={t('shareText', { name: selected.map((c) => c.name).join(', '), contest: contest.name })} />
+            <ShareBar url={shareFor(selected.map((c) => c.number))} t={t} text={t('shareText', { name: selected.map((c) => c.name).join(', '), contest: contest.name })} />
             <button className="btn btn-primary block" type="button" onClick={onClose}>{t('close')}</button>
           </div>
         )}
@@ -228,14 +244,14 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
                   {(['mtn_momo', 'orange_money'] as PayMethod[]).map((m) => (
                     <label key={m} className={method === m ? 'on' : ''}>
                       <input type="radio" name="method" checked={method === m} onChange={() => setMethod(m)} />
-                      <span className={m === 'mtn_momo' ? 'payment-provider-mark mtn' : 'payment-provider-mark orange'}>{m === 'mtn_momo' ? 'MTN' : 'OM'}</span>
+                      <OperatorMark method={m} />
                       <span className="payment-method-copy"><strong>{m === 'mtn_momo' ? t('momo') : t('orange')}</strong><small>{lang === 'fr' ? 'Paiement mobile' : 'Mobile payment'}</small></span>
                       <span className="payment-radio-indicator" />
                     </label>
                   ))}
                   <label className={`${method === 'card' ? 'on' : ''}${cardAllowed ? '' : ' payment-card-disabled'}`} aria-disabled={!cardAllowed}>
                     <input type="radio" name="method" checked={method === 'card'} disabled={!cardAllowed} onChange={() => setMethod('card')} />
-                    <span className="payment-provider-mark card-mark">CB</span>
+                    <OperatorMark method="card" />
                     <span className="payment-method-copy"><strong>{t('card')}</strong><small>{cardAllowed ? t('cardInfo') : t('cardMinimum', { amount: formatXaf(CARD_MIN_XAF, lang) })}</small></span>
                     <span className="payment-radio-indicator" />
                   </label>

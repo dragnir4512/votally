@@ -18,13 +18,13 @@ export async function siteMetadata(slug: string, section: PublicSection = 'home'
   const { contest } = r.data;
   const { site } = await loadSite(slug);
   const sc = (contest.siteContent ?? {}) as Record<string, string | undefined>;
-  const name = site?.seo.title || site?.identity.siteName || contest.name;
+  const name = site?.seo.title || contest.name;
   const title = section === 'home' ? name : `${PAGE_TITLE[section]} — ${name}`;
   const fallback = contest.eventMode === 'ticketing_only' ? `${contest.name} : billets en vente sur VOTALLY.` : `${contest.name} : votez en ligne sur VOTALLY.`;
   const description = (site?.seo.description || sc.tagline || contest.description || fallback).slice(0, 170);
   const origin = await siteOrigin();
   const base = await linkBase(slug);
-  const imageKey = site?.seo.imageKey ?? site?.identity.bannerKey ?? contest.bannerKey;
+  const imageKey = site?.seo.imageKey ?? contest.bannerKey;
   const image = imageKey ? new URL(mediaUrl(imageKey)!, origin).toString() : undefined;
   return {
     title, description, metadataBase: new URL(origin),

@@ -8,7 +8,7 @@ import { platformHref } from '../../lib/legal';
 import { formatXaf, initials, mediaUrl } from '../../lib/format';
 import { contrast, designClasses, designVars, fontsHref, onColor, type ResolvedSite, type Section, type SiteData } from '../../lib/site/model';
 import { ownChoices, thematiqueClasses, thematiqueDesign, thematiqueFor, thematiqueVars, universeOf, type Thematique } from '../../lib/site/thematiques';
-import { Countdown, ParticipantsBlock, RankingBlock, ShareBlock, SiteNav, SiteProvider, TicketButton, type NavEntry } from './islands';
+import { CategoryLink, Countdown, ParticipantsBlock, RankingBlock, ShareBlock, SiteNav, SiteProvider, TicketButton, type NavEntry } from './islands';
 
 export type SitePage = 'home' | 'candidates' | 'ranking' | 'rules' | 'about';
 
@@ -83,16 +83,26 @@ export function siteLook(site: ResolvedSite, data: SiteData) {
   return { th, d };
 }
 
+/** Refonte (capture 18) : apparence du mini-site publiée, réutilisée par les pages hors sections (profil d'un candidat). */
+export interface SiteSkin { style: Record<string, string>; fonts: string | null; dark: boolean; primary: string }
+export function siteSkin(site: ResolvedSite, data: SiteData): SiteSkin {
+  const { th, d } = siteLook(site, data);
+  const style = { ...(designVars(d) as Record<string, string>), ...thematiqueVars(th) };
+  style['--vs-on-surface'] = contrast(d.colors.text, d.colors.surface) >= 4.5 ? d.colors.text : onColor(d.colors.surface);
+  return { style, fonts: fontsHref(d), dark: contrast(d.colors.background, '#000000') < 7, primary: style['--vs-primary'] ?? d.colors.primary };
+}
+
 export default function SiteRenderer({ site, data, base, page = 'home', preview = false }: Props) {
   const { contest, candidates } = data;
   const categories = data.categories ?? [];
   const sc = (contest.siteContent ?? {}) as Record<string, string | undefined>;
   const { th, d } = siteLook(site, data);
   const href = makeHref(site, base, page);
-  const logoKey = site.identity.logoKey ?? (typeof contest.theme?.logoKey === 'string' ? contest.theme.logoKey : null);
+  // Nom, logo et bannière : ceux de l'événement (source unique, capture 20).
+  const logoKey = typeof contest.theme?.logoKey === 'string' ? contest.theme.logoKey : null;
   const logo = mediaUrl(logoKey);
-  const banner = mediaUrl(site.identity.bannerKey ?? contest.bannerKey);
-  const siteName = site.identity.siteName || contest.name;
+  const banner = mediaUrl(contest.bannerKey);
+  const siteName = contest.name;
   // Billetterie seule : l'état et le compte à rebours suivent la date de l'événement et la vente des billets.
   const ticketingOnly = contest.eventMode === 'ticketing_only';
   const info = data.eventInfo ?? null;
@@ -348,7 +358,16 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         if (!categories.length && !preview) return null;
         return wrap(<>
           {heading(s, { eyebrow: 'Catégories', title: 'Les catégories' })}
-          {categories.length ? <ul className="vs-cats">{categories.map((k, i) => { const n = candidates.filter((x) => x.categoryId === k.id).length; return <li key={k.id} className="vs-card"><span className="vs-cat-num">{String(i + 1).padStart(2, '0')}</span><h3>{k.name}</h3>{k.description && <p>{k.description}</p>}<small>{n} {n > 1 ? kindWord : kindWord.replace(/s$/, '')}</small></li>; })}</ul>
+          {categories.length ? <ul className="vs-cats">{categories.map((k, i) => {
+            const n = candidates.filter((x) => x.categoryId === k.id).length;
+            const inner = <><span className="vs-cat-num">{String(i + 1).padStart(2, '0')}</span><h3>{k.name}</h3>{k.description && <p>{k.description}</p>}<small>{n} {n > 1 ? kindWord : kindWord.replace(/s$/, '')}</small></>;
+            // Une catégorie avec des participants ouvre leur liste filtrée ; une catégorie vide reste une simple information.
+            const pk = site.sections.find((x) => x.kind === 'participants')?.key;
+            const to = pk && page === 'home' ? `#${pk}` : `${base}/candidats?categorie=${encodeURIComponent(k.id)}`;
+            return <li key={k.id}>{n > 0
+              ? <CategoryLink categoryId={k.id} href={to} className="vs-card vs-cat-link">{inner}<span className="vs-cat-go">Voir les {kindWord}<span aria-hidden="true"> →</span></span></CategoryLink>
+              : <div className="vs-card vs-cat-empty">{inner}</div>}</li>;
+          })}</ul>
             : <p className="vs-empty">Créez des catégories dans l’onglet Votes : elles apparaîtront ici.</p>}
         </>);
       }
@@ -466,7 +485,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   return (
     <div className={`${designClasses(site.themeCode, d)} ${thematiqueClasses(th)} vs-mode-${d.mode}${th.nav === 'tabs' ? ' has-tabs' : ''}`} style={vars as CSSProperties} data-preview={preview ? '1' : undefined} data-thematique={th.id}>
       {fonts && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={fonts} precedence="default" /></>}
-      <SiteProvider data={data} base={base} preview={preview} closed={closed}>
+      <SiteProvider data={data} base={base} preview={preview} closed={closed} accent={d.colors.primary}>
         <div className={`vs${hasBg ? ' has-bg-img' : ''}`} style={hasBg ? ({ '--vs-page-img': `url("${mediaUrl(d.backgroundImageKey!)}")` } as CSSProperties) : undefined}>
           <a className="vs-skip" href="#contenu">Aller au contenu</a>
           {header && (

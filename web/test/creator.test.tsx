@@ -85,7 +85,7 @@ describe('ContestAdmin', () => {
   it('le propriétaire voit les finances d\'un concours payant, pas l\'observateur', async () => {
     setup('owner', contest({ status: 'active' }), [cand(1), cand(2)]);
     await screen.findByText('Recettes des votes');
-    expect((await screen.findAllByText(/920\s?FCFA/)).length).toBe(2);                    // net des votes et solde
+    expect((await screen.findAllByText(/920\s?FCFA/)).length).toBe(3);                    // net des votes, solde (panneau et indicateur)
     cleanup();
     setup('viewer', contest({ status: 'active' }), [cand(1), cand(2)]);
     await screen.findByText(/votes valides/i);

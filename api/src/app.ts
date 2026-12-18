@@ -53,6 +53,14 @@ export async function isAllowedOrigin(origin: string): Promise<boolean> {
   return r.rowCount! > 0;
 }
 
+/** « 45 s », « 3 min », « 1 h 05 » : délai lisible pour les messages de limite de débit. */
+export function formatWait(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+}
+
 const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHandler =>
   (req, res, next) => {
     if (isTest) { next(); return; }
@@ -78,7 +86,7 @@ const limiter = (limit: number, windowMs = 60_000, scope = 'global'): RequestHan
       res.setHeader('RateLimit-Reset', String(retryAfter));
       if (hits > limit) {
         res.setHeader('Retry-After', String(retryAfter));
-        res.status(429).json({ error: { code: 'rate_limited', message: 'Trop de requêtes, réessaie après le délai indiqué' } });
+        res.status(429).json({ error: { code: 'rate_limited', message: `Trop de tentatives. Réessaie dans ${formatWait(retryAfter)}.`, retryAfter } });
         return;
       }
       next();
@@ -155,6 +163,8 @@ export function createApp() {
   app.use('/admin', limiter(300, 60_000, 'admin-global'), adminRouter, adminPlatformRouter);
   app.use('/catalog', limiter(120, 60_000, 'catalog'), catalogRouter);
   app.use('/finance', limiter(120, 60_000, 'finance'), financeRouter);
+  app.use('/me/payout-destinations/:slot/challenge', limiter(3, 15 * 60_000, 'payout-destination-challenge'));
+  app.use('/me/payout-destinations/:slot/verify', limiter(8, 15 * 60_000, 'payout-destination-verify'));
   app.use('/me/contacts/challenge', limiter(3, 15 * 60_000, 'contact-challenge'));
   app.use('/me/contacts/verify', limiter(8, 15 * 60_000, 'contact-verify'));
   // Limite du compte sur /me et /payouts uniquement : sans chemin, elle s'appliquait à toutes les requêtes suivantes.

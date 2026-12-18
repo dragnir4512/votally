@@ -1,5 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { BarChart3, Check, Share2 } from 'lucide-react';
+import { sanitizeColor } from '../lib/format';
+import { contrast, onColor } from '../lib/site/model';
 import type { Lang } from '../lib/types';
 import type { T } from '../lib/i18n';
 import ShareBar from './ShareBar';
@@ -22,12 +25,12 @@ export const thanksName = (item: { name: string; kind?: string }) =>
 const TXT = {
   fr: {
     kicker: 'Vote enregistré', thanksFor: 'Merci pour {name} !', thanks: 'Merci pour tes votes !',
-    addedTo: 'ajoutés à', added: 'ajoutés', vote: 'vote', votes: 'votes', before: 'Avant', now: 'Maintenant',
+    addedTo: 'ajoutés à', added: 'ajoutés', addedToOne: 'ajouté à', addedOne: 'ajouté', vote: 'vote', votes: 'votes', before: 'Avant', now: 'Maintenant',
     ranking: 'Voir le classement', share: 'Partager', later: 'Le classement sera publié par l’organisateur.', ref: 'Référence',
   },
   en: {
     kicker: 'Vote recorded', thanksFor: 'Thank you for {name}!', thanks: 'Thank you for your votes!',
-    addedTo: 'added to', added: 'added', vote: 'vote', votes: 'votes', before: 'Before', now: 'Now',
+    addedTo: 'added to', added: 'added', addedToOne: 'added to', addedOne: 'added', vote: 'vote', votes: 'votes', before: 'Before', now: 'Now',
     ranking: 'See the ranking', share: 'Share', later: 'The organizer will publish the ranking later.', ref: 'Reference',
   },
 };
@@ -38,9 +41,21 @@ const nf = (n: number, lang: Lang) => n.toLocaleString(lang === 'fr' ? 'fr-FR' :
  * Écran « Vote enregistré » : affiché seulement quand le paiement est confirmé par le prestataire ET que les
  * votes sont comptés chez VOTALLY (`counted`). Tous les chiffres viennent de l'API, rien n'est calculé ici.
  */
-export default function VoteConfirmation({ data, lang, reference, rankingHref, shareUrl, shareText, t, extra }: {
+/**
+ * Refonte (capture 11) : couleurs de l'événement (mini-site publié ou couleur principale), plus un vert imposé.
+ * Texte lisible garanti : sur fond blanc, une couleur trop claire est remplacée par l'encre pour les titres.
+ */
+export function confirmationVars(accent?: string | null): CSSProperties {
+  const a = sanitizeColor(accent, '#17704A');
+  return { '--vc-accent': a, '--vc-on-accent': onColor(a), '--vc-ink': contrast(a, '#FFFFFF') >= 3 ? a : '#17171B' } as CSSProperties;
+}
+
+export default function VoteConfirmation({ data, lang, reference, rankingHref, shareUrl, shareText, t, extra, accent }: {
   data: VoteConfirmationData; lang: Lang; reference?: string; rankingHref?: string | null;
+  /** Lien partagé : le profil exact du candidat quand un seul candidat a reçu les votes (calculé par l'appelant). */
   shareUrl?: string; shareText: string; t: T['t']; extra?: React.ReactNode;
+  /** Couleur principale de l'événement. */
+  accent?: string | null;
 }) {
   const x = TXT[lang] ?? TXT.fr;
   const [showShare, setShowShare] = useState(false);
@@ -56,15 +71,15 @@ export default function VoteConfirmation({ data, lang, reference, rankingHref, s
   };
 
   return (
-    <div className="vc" role="status" aria-live="polite">
-      <div className="vc-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" /></svg></div>
+    <div className="vc" role="status" aria-live="polite" style={confirmationVars(accent)}>
+      <div className="vc-check" aria-hidden="true"><Check size={32} strokeWidth={2.6} /></div>
       <p className="vc-kicker">{x.kicker}</p>
       <h2 className="vc-title">{single ? x.thanksFor.replace('{name}', thanksName(single)) : x.thanks}</h2>
 
       {single ? (
-        <p className="vc-added"><strong>+{nf(single.votesAdded, lang)} {word(single.votesAdded)}</strong> {x.addedTo} {single.name}.</p>
+        <p className="vc-added"><strong>+{nf(single.votesAdded, lang)} {word(single.votesAdded)}</strong> {single.votesAdded === 1 ? x.addedToOne : x.addedTo} {single.name}.</p>
       ) : (
-        <p className="vc-added"><strong>+{nf(data.votesAdded, lang)} {word(data.votesAdded)}</strong> {x.added}.</p>
+        <p className="vc-added"><strong>+{nf(data.votesAdded, lang)} {word(data.votesAdded)}</strong> {data.votesAdded === 1 ? x.addedOne : x.added}.</p>
       )}
 
       {data.showCounts && (
@@ -87,12 +102,12 @@ export default function VoteConfirmation({ data, lang, reference, rankingHref, s
       <div className="vc-actions">
         {data.resultsVisible && rankingHref && (
           <a className="vc-btn vc-primary" href={rankingHref}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-6M12 20V8M17 20v-9" /></svg>{x.ranking}
+            <BarChart3 size={18} aria-hidden="true" />{x.ranking}
           </a>
         )}
         {shareUrl && (
           <button type="button" className="vc-btn vc-outline" onClick={share} aria-expanded={showShare}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.9l7.6-4.3M8.2 13.1l7.6 4.3" /></svg>{x.share}
+            <Share2 size={18} aria-hidden="true" />{x.share}
           </button>
         )}
         {showShare && shareUrl && <ShareBar url={shareUrl} text={shareText} t={t} />}

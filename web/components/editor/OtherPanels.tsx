@@ -1,4 +1,5 @@
 'use client';
+import { useConfirm } from '../ui/Kit';
 import { useState } from 'react';
 import { api, ApiError } from '../../lib/client';
 import { uploadFile } from '../../lib/upload';
@@ -62,6 +63,7 @@ export function SettingsPanel({ doc, change, canEdit, isOwner, contestId, slug, 
 }) {
   const nav = doc.settings.nav ?? {}; const seo = doc.settings.seo ?? {};
   const disabled = !canEdit;
+  const { confirm, dialog } = useConfirm();
   const [domain, setDomain] = useState(website.customDomain ?? '');
   const [dns, setDns] = useState<{ domain: string | null; token: string | null; verified: boolean }>({ domain: website.customDomain, token: website.domainToken, verified: !!website.domainVerifiedAt });
   const [msg, setMsg] = useState('');
@@ -73,7 +75,7 @@ export function SettingsPanel({ doc, change, canEdit, isOwner, contestId, slug, 
         <label className="se-field"><span className="se-label">Titre pour Google ({(seo.title ?? '').length}/70)</span><input className="input" maxLength={70} value={seo.title ?? ''} placeholder="Nom de l’événement" disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'title'], e.target.value), 'seoTitle')} /></label>
         <label className="se-field"><span className="se-label">Description ({(seo.description ?? '').length}/170)</span><textarea className="input" rows={3} maxLength={170} value={seo.description ?? ''} placeholder="Accroche ou description de l’événement" disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'description'], e.target.value), 'seoDesc')} /></label>
         <label className="se-toggle"><input type="checkbox" checked={!!seo.noIndex} disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['seo', 'noIndex'], e.target.checked))} /><span>Masquer le site des moteurs de recherche</span></label>
-        <div className="se-serp" aria-label="Aperçu dans Google"><small>{slug}.{root}</small><b>{seo.title || doc.settings.identity?.siteName || slug}</b><p>{seo.description || 'Description de l’événement…'}</p></div>
+        <div className="se-serp" aria-label="Aperçu dans Google"><small>{slug}.{root}</small><b>{seo.title || slug}</b><p>{seo.description || 'Description de l’événement…'}</p></div>
       </fieldset>
 
       <fieldset className="se-group"><legend>Adresse du site</legend>
@@ -93,10 +95,11 @@ export function SettingsPanel({ doc, change, canEdit, isOwner, contestId, slug, 
         </> : <p className="se-hint">Seul le propriétaire peut configurer un domaine personnalisé.</p>}
       </fieldset>
 
+      {dialog}
       <fieldset className="se-group"><legend>Publication</legend>
         <p className="se-hint">{published.version ? `Version publiée : n° ${published.version}.` : 'Le design n’a jamais été publié : le public voit la page standard de l’événement.'} Publier le site ne change pas l’ouverture des votes.</p>
         {isOwner && published.version && <button type="button" className="btn btn-ghost sm danger" onClick={() => act(async () => {
-          if (!window.confirm('Revenir à la page standard ? Votre brouillon est conservé et pourra être republié.')) return;
+          if (!(await confirm({ title: 'Revenir à la page standard ?', confirmLabel: 'Dépublier', danger: true, message: 'Votre brouillon est conservé et pourra être republié.' }))) return;
           await api(`/contests/${contestId}/website/unpublish`, { method: 'POST', body: {} }); onUnpublished();
         })}>Dépublier ce design</button>}
       </fieldset>

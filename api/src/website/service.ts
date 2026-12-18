@@ -56,7 +56,6 @@ async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: stri
   const ticketingOnly = c.event_mode === 'ticketing_only';
   if (!ticketingOnly && c.starts_at && new Date(c.starts_at).getTime() > Date.now()) sections.push(sec('countdown', {}, 'compte-a-rebours'));
   if (ticketingOnly) sections.push(sec('tickets', {}, 'billetterie'));
-  sections.push(sec('about', {}, 'presentation'));
   if (!ticketingOnly) {
     if (cats.rows[0].n > 0) sections.push(sec('categories', {}, 'categories'));
     sections.push(sec('participants', {}, 'participants'));
@@ -65,6 +64,8 @@ async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: stri
   }
   if (media.rows[0].photos > 0) sections.push(sec('gallery', {}, 'galerie'));
   if (media.rows[0].videos > 0) sections.push(sec('videos', {}, 'videos'));
+  // Refonte (capture 15) : la présentation vient après l'essentiel (participants, classement, billets, médias).
+  sections.push(sec('about', {}, 'presentation'));
   sections.push(sec('cta', {}, 'partager'));
   if (site.contactEmail || site.contactPhone || site.instagramUrl || site.facebookUrl || site.websiteUrl) sections.push(sec('contact', {}, 'contact'));
   sections.push(sec('footer', {}, 'pied-de-page'));
@@ -135,7 +136,7 @@ export async function draftDocument(contestId: string) {
   const w = (await q('SELECT * FROM event_websites WHERE contest_id = $1', [contestId])).rows[0];
   if (!w) throw new HttpError(404, 'Site introuvable', 'not_found');
   return {
-    version: w.draft_version as number, themeCode: w.theme_code as string, settings: w.settings as WebsiteSettings,
+    version: w.draft_version as number, themeCode: w.theme_code as string, settings: withoutSharedIdentity(w.settings as WebsiteSettings),
     sections: await loadSections(contestId, 'draft'),
     publishedVersion: w.published_version as number | null, publishedAt: w.published_at as string | null,
     customDomain: w.custom_domain as string | null, domainToken: w.domain_token as string | null, domainVerifiedAt: w.domain_verified_at as string | null,
@@ -143,11 +144,22 @@ export async function draftDocument(contestId: string) {
   };
 }
 
+/**
+ * Refonte (capture 20) : le nom, le logo et la bannière n'ont qu'une source, l'événement (contests.name,
+ * contests.theme.logoKey, contests.banner_key). L'éditeur les modifie par les routes de l'événement ; le brouillon
+ * du site ne les stocke plus (une ancienne valeur envoyée par un éditeur resté ouvert est ignorée, jamais recopiée).
+ */
+export function withoutSharedIdentity<T extends { identity?: Record<string, unknown> }>(settings: T): T {
+  if (!settings.identity) return settings;
+  const { siteName: _n, logoKey: _l, bannerKey: _b, ...rest } = settings.identity;
+  return { ...settings, identity: rest };
+}
+
 export async function saveDraft(db: Db, contestId: string, doc: WebsiteDocument): Promise<number> {
   await themeOrThrow(doc.themeCode);
   const upd = await db.query(`UPDATE event_websites SET theme_code = $3, settings = $4, draft_version = draft_version + 1
                                WHERE contest_id = $1 AND draft_version = $2 RETURNING draft_version`,
-    [contestId, doc.version, doc.themeCode, JSON.stringify(doc.settings)]);
+    [contestId, doc.version, doc.themeCode, JSON.stringify(withoutSharedIdentity(doc.settings))]);
   if (!upd.rows[0]) throw new HttpError(409, 'Le site a été modifié ailleurs entre-temps. Recharge l’éditeur pour récupérer la dernière version.', 'version_conflict');
   await db.query(`DELETE FROM website_sections WHERE contest_id = $1 AND stage = 'draft'`, [contestId]);
   await insertSections(db, contestId, 'draft', doc.sections);
@@ -166,6 +178,12 @@ export async function publishDraft(db: Db, contestId: string, userId: string) {
   const r = await db.query(`UPDATE event_websites SET published_theme_code = theme_code, published_settings = settings,
                               published_version = draft_version, published_at = now(), published_by = $2
                              WHERE contest_id = $1 RETURNING published_version, published_at`, [contestId, userId]);
+  // Couleur principale : celle du mini-site publié devient celle de l'événement (page standard, billets, confirmations,
+  // carte dans « Découvrir »). Une seule couleur publique à la fois ; l'éditeur est le seul endroit où la modifier.
+  await db.query(`UPDATE contests c SET theme = jsonb_set(c.theme, '{primaryColor}', to_jsonb(x.color), true)
+                    FROM (SELECT COALESCE(w.settings #>> '{design,colors,primary}', t.defaults #>> '{design,colors,primary}') AS color
+                            FROM event_websites w JOIN website_themes t ON t.code = w.theme_code WHERE w.contest_id = $1) x
+                   WHERE c.id = $1 AND x.color ~* '^#[0-9a-f]{6}$' AND c.theme->>'primaryColor' IS DISTINCT FROM x.color`, [contestId]);
   return toCamel(r.rows[0]);
 }
 
@@ -215,7 +233,8 @@ export async function publicSitePayload(contestId: string, stage: Stage) {
   const themeCode = stage === 'published' ? w?.published_theme_code : w?.theme_code;
   if (!w || !themeCode) return { site: null, media, ticketTypes, ticketingEnabled };
   const theme = await themeOrThrow(themeCode);
-  const settings = (stage === 'published' ? w.published_settings : w.settings) as WebsiteSettings;
+  // Nom, logo et bannière : toujours ceux de l'événement (anciens sites publiés compris).
+  const settings = withoutSharedIdentity((stage === 'published' ? w.published_settings : w.settings) as WebsiteSettings);
   const sections = await loadSections(contestId, stage);
   return { site: { ...resolveSite(theme, settings, sections, stage === 'published'), version: stage === 'published' ? w.published_version : w.draft_version }, media, ticketTypes, ticketingEnabled };
 }

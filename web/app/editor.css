@@ -142,3 +142,25 @@
 .se-mode-swatch i { position: absolute; right: 8px; bottom: 8px; width: 22px; height: 8px; border-radius: 4px; }
 .se-save-saved::before { color: #2BB673; } .se-save-dirty::before, .se-save-saving::before { color: #E8A317; }
 @media (max-width: 900px) { .se-side { max-height: 60vh; } .se-rail { width: 70px; } }
+.se-shared { margin: 0 0 1rem; padding: .65rem .8rem; border-radius: 10px; background: #EEF3F9; color: #2D4E73; font-size: .8rem; line-height: 1.45; }
+
+/* ---------- Refonte (captures 12 à 14) : étapes, vrais aperçus des thématiques, aperçu plein écran ---------- */
+.se-steps { display: flex; gap: .25rem; list-style: none; margin: 0 auto 0 0; padding: 0; }
+.se-steps button { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .6rem; border: 0; border-radius: 999px; background: transparent; color: #5b5b66; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.se-steps button span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #e4e5ea; font-size: .72rem; font-weight: 800; }
+.se-steps button[aria-current="step"] { background: #17171b; color: #fff; } .se-steps button[aria-current="step"] span { background: #fff; color: #17171b; }
+.se-steps button.is-done span { background: #1E7A46; color: #fff; }
+@media (max-width: 1560px) { .se-steps button { font-size: 0; gap: 0; padding: .35rem; } .se-steps button span { font-size: .72rem; } }
+.se-rail-item { display: contents; }
+.se-rail-step { display: block; margin: .5rem auto .15rem; width: 18px; height: 18px; border-radius: 50%; background: #e4e5ea; color: #5b5b66; font-size: .66rem; font-weight: 800; text-align: center; line-height: 18px; }
+.se-next { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #e6e6ea; }
+.se-fullpreview { margin-bottom: .8rem; }
+.se-th-live { position: relative; height: 220px; overflow: hidden; border-bottom: 1px solid #e6e6ea; background: #f3f3f5; pointer-events: none; user-select: none; }
+.se-th-live-canvas { width: 1280px; transform: scale(.26); transform-origin: 0 0; }
+.se-th-live-canvas .vs-votebar, .se-th-live-canvas .vs-tabs { display: none !important; }
+.se-th-live-wait { position: absolute; inset: 0; background: linear-gradient(90deg, #f3f3f5, #e9e9ee, #f3f3f5); }
+.se-draft-preview { position: fixed; inset: 0; z-index: 100; overflow: auto; background: #fff; }
+.se-draft-bar { position: sticky; top: 0; z-index: 200; display: flex; align-items: center; gap: .6rem; padding: .55rem 1rem; background: #17171b; color: #fff; font: 14px/1.4 system-ui, sans-serif; }
+.se-draft-bar span { flex: 1; } .se-draft-close { color: #fff; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; }
+.se-draft-close:hover { background: rgba(255,255,255,.12); }
+.se-draft-msg { padding: 3rem 1rem; text-align: center; color: #5b5b66; }

@@ -393,6 +393,20 @@ contestsRouter.post('/:id/logo', rawFile, ah(async (req, res) => {
   res.status(201).json({ logoKey: row.rows[0].theme.logoKey });
 }));
 
+// Retirer le logo ou la bannière (depuis « Informations générales » comme depuis l'éditeur du mini-site : même donnée).
+contestsRouter.delete('/:id/logo', ah(async (req, res) => {
+  const id = uuidParam(req, 'id');
+  await needRole(req, id, ['owner', 'manager']);
+  await q(`UPDATE contests SET theme = theme - 'logoKey' WHERE id = $1`, [id]);
+  res.json({ logoKey: null });
+}));
+contestsRouter.delete('/:id/banner', ah(async (req, res) => {
+  const id = uuidParam(req, 'id');
+  await needRole(req, id, ['owner', 'manager']);
+  await q('UPDATE contests SET banner_key = NULL WHERE id = $1', [id]);
+  res.json({ bannerKey: null });
+}));
+
 // ---------- Packs de votes ----------
 contestsRouter.post('/:id/packs', ah(async (req, res) => {
   const id = uuidParam(req, 'id');

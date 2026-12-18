@@ -30,12 +30,18 @@ export function maskPhone(p: string): string {
 }
 
 // ---------- Codes à usage unique ----------
+/** Délai minimal entre deux envois de code au même destinataire (renvoyé au client pour son compte à rebours). */
+export const OTP_RESEND_SECONDS = 60;
 const hashCode = (code: string, target: Buffer) => sha256(code + config.PHONE_HASH_PEPPER + target.toString('hex'));
 export async function issueOtp(c: Db, purpose: string, channel: 'sms' | 'email', target: string, ip?: string): Promise<string> {
   const th = hashTarget(target);
   await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || encode($2, 'hex'), 0))", [purpose, th]);
   const last = await c.query('SELECT created_at FROM otp_codes WHERE purpose = $1 AND target_hash = $2 ORDER BY created_at DESC LIMIT 1', [purpose, th]);
-  if (last.rows[0] && Date.now() - new Date(last.rows[0].created_at).getTime() < 60_000) throw new HttpError(429, 'Patiente 60 secondes avant de redemander un code', 'otp_throttled');
+  const elapsed = last.rows[0] ? Date.now() - new Date(last.rows[0].created_at).getTime() : Infinity;
+  if (elapsed < OTP_RESEND_SECONDS * 1000) {
+    const wait = Math.max(1, Math.ceil((OTP_RESEND_SECONDS * 1000 - elapsed) / 1000));
+    throw new HttpError(429, `Un code vient d’être envoyé. Tu pourras en demander un nouveau dans ${wait} s.`, 'otp_throttled', wait);
+  }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await c.query(`INSERT INTO otp_codes (purpose, channel, target_hash, code_hash, expires_at, ip)
      VALUES ($1, $2, $3, $4, now() + make_interval(mins => COALESCE(setting_int('otp_ttl_minutes'), 10)::int), $5)`,

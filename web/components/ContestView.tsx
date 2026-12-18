@@ -124,7 +124,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
                 </p>
                 <div className="ev-actions">
                   <a className="vt-btn vt-btn-primary vt-btn-lg" href={route('/candidats')}>{canVote ? (fr ? 'Voter maintenant' : 'Vote now') : `${fr ? 'Voir les' : 'See the'} ${pLabel.toLowerCase()}`}</a>
-                  {contest.ticketingEnabled && <TicketSheet slug={contest.slug} lang={lang} buttonClassName="vt-btn vt-btn-inverse vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
+                  {contest.ticketingEnabled && <TicketSheet slug={contest.slug} lang={lang} accent={color} buttonClassName="vt-btn vt-btn-inverse vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
                   <a className="vt-btn vt-btn-inverse vt-btn-lg" href={route('/classement')}>{fr ? 'Classement' : 'Ranking'}</a>
                 </div>
               </div>
@@ -277,7 +277,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
           </div>
         </div>
       )}
-      {sheet && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={pageUrl || ''} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
+      {sheet && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={pageUrl || ''} eventUrl={pageUrl || undefined} accent={color} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
     </div>
   );
 }

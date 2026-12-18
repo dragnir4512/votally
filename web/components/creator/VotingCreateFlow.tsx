@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Check, Plus } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { uploadFile } from '../../lib/upload';
+import CommissionTerms from './CommissionTerms';
 import { parseBulk, type EventTypeOption, type MyCandidate } from '../../lib/creator';
 import {
   AUDIENCE_HINT, AUDIENCE_ORDER, categoriesFor, cleanProfile, presetCategories, rulesFromTemplate,
@@ -294,10 +296,10 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
 
           <fieldset className="vc-block">
             <legend>Catégories <small>facultatif</small></legend>
-            {suggestions.length > 0 && <div className="vc-chips">
+            {suggestions.length > 0 && <div className="vc-cat-tiles">
               {suggestions.map((n) => (
                 <button key={n} type="button" className={picked.includes(n) ? 'on' : ''} aria-pressed={picked.includes(n)} onClick={() => toggleCat(n)}>
-                  {picked.includes(n) ? '✓ ' : '+ '}{n}
+                  <span className="vc-cat-ico" aria-hidden="true">{picked.includes(n) ? <Check size={15} strokeWidth={3} /> : <Plus size={15} />}</span>{n}
                 </button>
               ))}
             </div>}
@@ -392,7 +394,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
                 {PRICES.map((p) => <button key={p} type="button" className={!customPrice && price === p ? 'on' : ''} aria-pressed={!customPrice && price === p} onClick={() => { setPrice(p); setCustomPrice(''); }}>{p} FCFA</button>)}
                 <input className="input" type="number" min={100} step={1} inputMode="numeric" value={customPrice} onChange={(e) => setCustomPrice(e.target.value)} placeholder="Autre" aria-label="Autre prix en FCFA" />
               </div>
-              <small className="muted">Commission VOTALLY : 8 %. Tu peux aussi proposer des packs (10 votes, 50 votes…) après la publication.</small>
+              <small className="muted">Tu pourras aussi proposer des packs (10 votes, 50 votes…) après la publication.</small>
             </div>}
             {voteType !== 'paid' && <label className="field vc-narrow"><span>Votes gratuits par personne et par jour</span>
               <select className="input" value={freePerDay} onChange={(e) => setFreePerDay(Number(e.target.value))}>{[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
@@ -404,6 +406,8 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
               <span><b>Je vends aussi des billets</b> (finale, soirée de gala…)<br /><small className="muted">Après cette étape, tu arrives directement dans la rubrique « Billetterie » pour créer tes offres. Le vote et les billets sont sur la même page.</small></span>
             </label>
           )}
+
+          {(voteType !== 'free' || wantsTickets) && <CommissionTerms scope={voteType === 'free' ? 'tickets' : wantsTickets ? 'all' : 'votes'} />}
 
           <label className="field vc-block"><span>Règlement <small className="muted">pré-rempli pour ce type d’événement, modifiable</small></span>
             <textarea className="input" rows={7} maxLength={20000} value={rules} onChange={(e) => setRules(e.target.value)} /></label>

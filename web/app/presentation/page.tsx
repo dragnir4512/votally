@@ -23,7 +23,6 @@ const FAQ = [
   { q: 'Mon événement doit-il apparaître dans « Découvrir » ?', a: 'Vous choisissez. Un événement public peut être retiré de la découverte dans ses paramètres ; un événement privé n’y apparaît jamais.' },
 ];
 
-const pct = (bps: number) => `${(bps / 100).toLocaleString('fr-FR')} %`;
 
 export default async function Presentation() {
   let catalog: Catalog | null = null;
@@ -59,18 +58,18 @@ export default async function Presentation() {
           </section>
         )}
 
-        {catalog && (
-          <section className="vt-section">
-            <div className="vt-container vt-split">
-              <div><p className="vt-kicker">Tarifs</p><h2>Gratuit pour démarrer. Une commission seulement quand vous encaissez.</h2><p className="vt-lead">Pas d’abonnement, pas de frais de création. Les montants nets sont visibles en temps réel dans votre tableau de bord.</p></div>
-              <div className="vt-pricing">
-                <div><strong>{pct(catalog.pricing.voteCommissionBps)}</strong><span>sur les votes payants</span></div>
-                <div><strong>{pct(catalog.pricing.ticketCommissionBps)}</strong><span>sur les billets vendus</span></div>
-                <div><strong>0 FCFA</strong><span>pour les votes gratuits et la création d’événements</span></div>
-              </div>
+        <section className="vt-section">
+          <div className="vt-container vt-split">
+            <div><p className="vt-kicker">Tarifs</p><h2>Des commissions imbattables pour maximiser vos revenus.</h2>
+              <p className="vt-lead">Profitez de commissions parmi les plus compétitives du marché : pas d’abonnement, pas de frais de création, et vos recettes nettes visibles en temps réel. Les conditions exactes vous sont présentées à la création de votre événement.</p>
+              <div className="vt-inline-actions"><Link className="vt-btn vt-btn-primary" href="/inscription">Créer mon événement</Link><Link className="vt-link-arrow" href="/legal/conditions">Conditions détaillées →</Link></div></div>
+            <div className="vt-pricing vt-pricing-plain">
+              <div><strong>0 FCFA</strong><span>pour ouvrir un compte et créer vos événements</span></div>
+              <div><strong>Aucun abonnement</strong><span>vous ne payez que lorsque vous encaissez</span></div>
+              <div><strong>Retraits libres</strong><span>vers MTN Mobile Money ou Orange Money, à tout moment</span></div>
             </div>
-          </section>
-        )}
+          </div>
+        </section>
 
         <section className="vt-section vt-section-soft">
           <div className="vt-container vt-narrow">
