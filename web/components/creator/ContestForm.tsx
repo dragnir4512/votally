@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { ApiError } from '../../lib/client';
-import { buildPayload, emptyForm, type FormValues } from '../../lib/creator';
+import { buildPayload, emptyForm, UNLIMITED, type FormValues } from '../../lib/creator';
 import { useCatalog } from '../../lib/catalog';
 
 /** Couleur en lecture seule quand le mini-site la gère (évite deux couleurs différentes selon l'écran). */
@@ -56,7 +56,7 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
       setError('Le nombre maximum de candidats par vote doit être compris entre 1 et 50.');
       return;
     }
-    if (free && (!Number.isInteger(freeVotes) || freeVotes < 0 || freeVotes > 100)) {
+    if (free && v.freeVotesPerPeriod !== UNLIMITED && (!Number.isInteger(freeVotes) || freeVotes < 0 || freeVotes > 100)) {
       setError('Le nombre de votes gratuits doit être compris entre 0 et 100.');
       return;
     }
@@ -128,12 +128,18 @@ export default function ContestForm({ initial = emptyForm, locked, submitLabel, 
         <L label="Candidats par vote (maximum)"><input className="input" type="number" min={1} max={50} step={1} required value={v.maxChoicesPerVote} onChange={(e) => set('maxChoicesPerVote', e.target.value)} /></L>
       </fieldset>
 
-      {free && (
+      {free && (<>
         <div className="two">
-          <L label="Votes gratuits par numéro"><input className="input" type="number" min={0} max={100} step={1} required disabled={!isOwner} value={v.freeVotesPerPeriod} onChange={(e) => set('freeVotesPerPeriod', e.target.value)} /></L>
-          <L label="…toutes les (heures)"><input className="input" type="number" min={1} max={720} step={1} required disabled={!isOwner} value={v.freeVotePeriodHours} onChange={(e) => set('freeVotePeriodHours', e.target.value)} /></L>
+          <L label="Votes gratuits par numéro" hint="Avec plusieurs catégories, la limite s’applique dans chaque catégorie.">
+            {v.freeVotesPerPeriod === UNLIMITED
+              ? <input className="input" value="Illimité" readOnly disabled aria-label="Votes gratuits par numéro" />
+              : <input className="input" type="number" min={0} max={100} step={1} required disabled={!isOwner} value={v.freeVotesPerPeriod} onChange={(e) => set('freeVotesPerPeriod', e.target.value)} />}</L>
+          {v.freeVotesPerPeriod !== UNLIMITED && <L label="…toutes les (heures)"><input className="input" type="number" min={1} max={720} step={1} required disabled={!isOwner} value={v.freeVotePeriodHours} onChange={(e) => set('freeVotePeriodHours', e.target.value)} /></L>}
         </div>
-      )}
+        {v.voteType === 'free' && <label className="check-line"><input type="checkbox" disabled={!isOwner} checked={v.freeVotesPerPeriod === UNLIMITED}
+          onChange={(e) => set('freeVotesPerPeriod', e.target.checked ? UNLIMITED : '1')} /> Votes gratuits illimités</label>}
+        {v.voteType === 'free' && v.freeVotesPerPeriod === UNLIMITED && <p className="vk-callout is-warning" role="note">Une même personne pourra voter autant de fois qu’elle veut : la triche devient facile. À réserver aux petits événements ou aux sondages.</p>}
+      </>)}
       <div className="two">
         <L label="Début du vote"><input className="input" type="datetime-local" disabled={!isOwner} value={v.startsAt} onChange={(e) => set('startsAt', e.target.value)} /></L>
         <L label="Fin du vote" hint="La date de fin doit être postérieure à la date de début."><input className="input" type="datetime-local" disabled={!isOwner} value={v.endsAt} onChange={(e) => set('endsAt', e.target.value)} /></L>

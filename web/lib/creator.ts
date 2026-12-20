@@ -10,7 +10,7 @@ export interface MyContest {
   id: string; name: string; slug: string; description: string | null; rules: string | null; organizerName: string | null; category?: string | null;
   status: Status; voteType: VoteType; votePriceXaf: number; startsAt: string | null; endsAt: string | null;
   visibility: 'public' | 'private'; hasPassword: boolean; listedInDiscovery?: boolean; resultsDisplay: 'realtime' | 'on_close' | 'hidden';
-  maxChoicesPerVote: number; freeVotesPerPeriod: number; freeVotePeriodHours: number; defaultLocale: 'fr' | 'en';
+  maxChoicesPerVote: number; freeVotesPerPeriod: number | null; freeVotePeriodHours: number; defaultLocale: 'fr' | 'en';
   theme: Record<string, unknown>; siteContent?: Record<string, unknown>; bannerKey?: string | null; myRole?: Role; candidatesCount?: number; totalVotes?: number;
   // Phase 6 : type d'événement, catégorie, options et indicateurs du tableau de bord (renvoyés par l'API).
   eventType?: string; eventTypeLabel?: { fr: string; en?: string }; eventTypeVocabulary?: Vocabulary;
@@ -116,10 +116,13 @@ export const emptyForm: FormValues = {
   resultsDisplay: 'realtime', defaultLocale: 'fr', primaryColor: '#D71920', template: 'editorial', tagline: '', objectives: '', concept: '', location: '', eligibility: '', contactEmail: '', contactPhone: '', websiteUrl: '', instagramUrl: '', facebookUrl: '',
 };
 
+/** Valeur du formulaire pour « votes gratuits illimités » (envoyée à l'API comme null). */
+export const UNLIMITED = 'illimite';
+
 export function formFromContest(c: MyContest): FormValues {
   return {
     name: c.name, description: c.description ?? '', rules: c.rules ?? '', organizerName: c.organizerName ?? '', category: c.category ?? '', categoryCode: c.categoryCode ?? '', voteType: c.voteType,
-    votePriceXaf: String(c.votePriceXaf || 100), maxChoicesPerVote: String(c.maxChoicesPerVote), freeVotesPerPeriod: String(c.freeVotesPerPeriod),
+    votePriceXaf: String(c.votePriceXaf || 100), maxChoicesPerVote: String(c.maxChoicesPerVote), freeVotesPerPeriod: c.freeVotesPerPeriod == null ? UNLIMITED : String(c.freeVotesPerPeriod),
     freeVotePeriodHours: String(c.freeVotePeriodHours), startsAt: toInput(c.startsAt), endsAt: toInput(c.endsAt), visibility: c.visibility,
     accessPassword: '', listedInDiscovery: c.listedInDiscovery !== false, resultsDisplay: c.resultsDisplay, defaultLocale: c.defaultLocale,
     primaryColor: typeof c.theme?.primaryColor === 'string' ? (c.theme.primaryColor as string) : '#D71920',
@@ -133,7 +136,8 @@ export function buildPayload(v: FormValues, opts: { locked: boolean; existingThe
   const nz = (s: string) => (s.trim() === '' ? null : s.trim());
   const body: Record<string, unknown> = {
     name: v.name.trim(), description: nz(v.description), rules: nz(v.rules), organizerName: nz(v.organizerName), categoryCode: nz(v.categoryCode),
-    freeVotesPerPeriod: Number(v.freeVotesPerPeriod) || 0, freeVotePeriodHours: Number(v.freeVotePeriodHours) || 24,
+    // « Illimité » (null) seulement pour un vote 100 % gratuit ; sinon on revient à 1 par période.
+    freeVotesPerPeriod: v.freeVotesPerPeriod === UNLIMITED ? (v.voteType === 'free' ? null : 1) : Number(v.freeVotesPerPeriod) || 0, freeVotePeriodHours: Number(v.freeVotePeriodHours) || 24,
     startsAt: v.startsAt ? new Date(v.startsAt).toISOString() : null, endsAt: v.endsAt ? new Date(v.endsAt).toISOString() : null,
     visibility: v.visibility, listedInDiscovery: v.listedInDiscovery, resultsDisplay: v.resultsDisplay, defaultLocale: v.defaultLocale,
     theme: { ...(opts.existingTheme ?? {}), primaryColor: v.primaryColor, template: v.template },

@@ -76,7 +76,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   const [voteType, setVoteType] = useState<'free' | 'paid' | 'mixed'>(setup.voteType ?? 'paid');
   const [price, setPrice] = useState(100);
   const [customPrice, setCustomPrice] = useState('');
-  const [freePerDay, setFreePerDay] = useState(1);
+  const [freePerDay, setFreePerDay] = useState<number | null>(1);   // null : illimité (vote 100 % gratuit seulement)
   const [rules, setRules] = useState('');
   const [resultsDisplay, setResultsDisplay] = useState<'realtime' | 'on_close' | 'hidden'>(setup.resultsDisplay ?? 'realtime');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
@@ -210,7 +210,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
     setBusy(true); setError(null);
     try {
       await api(`/contests/${contestId}`, { method: 'PATCH', body: {
-        voteType, votePriceXaf: voteType === 'free' ? 0 : finalPrice, freeVotesPerPeriod: voteType === 'paid' ? 0 : freePerDay, freeVotePeriodHours: 24,
+        voteType, votePriceXaf: voteType === 'free' ? 0 : finalPrice, freeVotesPerPeriod: voteType === 'paid' ? 0 : voteType === 'free' ? freePerDay : freePerDay ?? 1, freeVotePeriodHours: 24,
         rules: rules.trim() || null, resultsDisplay, visibility, listedInDiscovery: visibility === 'public' && listed, maxChoicesPerVote: maxChoices,
         ...(visibility === 'private' ? { accessPassword: password.trim() } : { accessPassword: null }),
       } });
@@ -420,7 +420,12 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
               <small className="muted">Tu pourras aussi proposer des packs (10 votes, 50 votes…) après la publication.</small>
             </div>}
             {voteType !== 'paid' && <label className="field vc-narrow"><span>Votes gratuits par personne et par jour</span>
-              <select className="input" value={freePerDay} onChange={(e) => setFreePerDay(Number(e.target.value))}>{[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>}
+              <select className="input" value={voteType === 'free' && freePerDay == null ? 'illimite' : String(freePerDay ?? 1)} onChange={(e) => setFreePerDay(e.target.value === 'illimite' ? null : Number(e.target.value))}>
+                {[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+                {voteType === 'free' && <option value="illimite">Illimité</option>}
+              </select>
+              <small className="muted">Avec plusieurs catégories (awards, Miss et Mister…), cette limite s’applique dans chaque catégorie.</small></label>}
+            {voteType === 'free' && freePerDay == null && <p className="vk-callout is-warning vc-block" role="note">Votes illimités : une même personne peut voter autant de fois qu’elle veut, ce qui rend la triche facile. À réserver aux petits événements ou aux sondages.</p>}
           </fieldset>
 
           {ticketingPossible && (

@@ -213,7 +213,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
               </div>
             )}
 
-            {mode === 'free' && <p className="muted small">{t('freeVoteInfo', { n: contest.freeVotesPerPeriod, h: contest.freeVotePeriodHours })}</p>}
+            {mode === 'free' && <p className="muted small">{contest.freeVotesPerPeriod == null ? t('freeVoteUnlimited') : t('freeVoteInfo', { n: contest.freeVotesPerPeriod, h: contest.freeVotePeriodHours })}</p>}
             {freeTooMany && <p className="error">{t('freeLimit', { n: contest.maxChoicesPerVote })}</p>}
 
             {mode === 'paid' && (

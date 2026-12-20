@@ -6,7 +6,7 @@ export interface ContestPublic {
   status: 'active' | 'paused' | 'closed';
   voteType: 'free' | 'paid' | 'mixed'; votePriceXaf: number; currency: string;
   startsAt: string | null; endsAt: string | null;
-  maxChoicesPerVote: number; freeVotesPerPeriod: number; freeVotePeriodHours: number;
+  maxChoicesPerVote: number; freeVotesPerPeriod: number | null; freeVotePeriodHours: number;
   resultsDisplay: 'realtime' | 'on_close' | 'hidden';
   defaultLocale: Lang; theme: Record<string, unknown>; bannerKey: string | null; siteContent: Record<string, unknown>;
   /** Billetterie activée par l'organisateur (phase 4). Absent = ancienne API : considéré désactivé. */

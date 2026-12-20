@@ -47,7 +47,7 @@ const contestShape = {
   accessPassword: z.string().min(4).max(100).nullish(),
   resultsDisplay: z.enum(['realtime', 'on_close', 'hidden']),
   maxChoicesPerVote: z.number().int().min(1).max(50),
-  freeVotesPerPeriod: z.number().int().min(0).max(100),
+  freeVotesPerPeriod: z.number().int().min(0).max(100).nullable(),   // null : illimité (vote 100 % gratuit seulement, migration 040)
   freeVotePeriodHours: z.number().int().min(1).max(720),
   defaultLocale: z.enum(['fr', 'en']),
   theme: z.record(z.string(), z.any()),
@@ -233,7 +233,7 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
       b.voteType !== undefined && b.voteType !== current.vote_type ||
       b.votePriceXaf !== undefined && b.votePriceXaf !== Number(current.vote_price_xaf) ||
       b.maxChoicesPerVote !== undefined && b.maxChoicesPerVote !== Number(current.max_choices_per_vote) ||
-      b.freeVotesPerPeriod !== undefined && b.freeVotesPerPeriod !== Number(current.free_votes_per_period) ||
+      b.freeVotesPerPeriod !== undefined && b.freeVotesPerPeriod !== (current.free_votes_per_period == null ? null : Number(current.free_votes_per_period)) ||
       b.freeVotePeriodHours !== undefined && b.freeVotePeriodHours !== Number(current.free_vote_period_hours) ||
       b.startsAt !== undefined && !sameDate(b.startsAt, current.starts_at) ||
       b.endsAt !== undefined && !sameDate(b.endsAt, current.ends_at) ||

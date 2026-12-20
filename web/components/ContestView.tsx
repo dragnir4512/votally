@@ -139,7 +139,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
                   <div><dt>{pLabel}</dt><dd>{candidates.length}</dd></div>
                   <div><dt>{fr ? 'Prix du vote' : 'Vote price'}</dt><dd>{votePrice}</dd></div>
                   {contest.maxChoicesPerVote > 1 && <div><dt>{fr ? 'Choix par vote' : 'Choices per vote'}</dt><dd>{contest.maxChoicesPerVote}</dd></div>}
-                  {contest.voteType !== 'paid' && contest.freeVotesPerPeriod > 0 && <div><dt>{fr ? 'Vote gratuit' : 'Free vote'}</dt><dd>{contest.freeVotesPerPeriod} / {contest.freeVotePeriodHours} h</dd></div>}
+                  {contest.voteType !== 'paid' && contest.freeVotesPerPeriod !== 0 && <div><dt>{fr ? 'Vote gratuit' : 'Free vote'}</dt><dd>{contest.freeVotesPerPeriod == null ? (fr ? 'Illimité' : 'Unlimited') : `${contest.freeVotesPerPeriod} / ${contest.freeVotePeriodHours} h`}</dd></div>}
                 </dl>
               </aside>
             </div>
