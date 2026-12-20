@@ -11,10 +11,11 @@ import VoteSheet from '../VoteSheet';
 import ShareBar from '../ShareBar';
 import TicketSheet from '../TicketSheet';
 import { mediaLink } from '../../lib/setup';
+import { groupsFromApi, groupsFromRows, isByCategory, type RankGroup } from '../../lib/ranking';
 
 export interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes?: number; percent?: number; rank: number; categoryRank?: number }
-type RankGroup = { categoryId: string | null; categoryName: string | null; results: Row[] };
-type Results = { state: 'idle' | 'loading' | 'ok' | 'hidden' | 'error'; rows: Row[] | null; groups?: RankGroup[] };
+type ApiRankGroup = { categoryId: string | null; categoryName: string | null; results: Row[] };
+type Results = { state: 'idle' | 'loading' | 'ok' | 'hidden' | 'error'; rows: Row[] | null; groups?: RankGroup<Row>[] };
 
 type Ctx = {
   lang: Lang; setLang: (l: Lang) => void; t: ReturnType<typeof useLang>['t']; err: ReturnType<typeof useLang>['err'];
@@ -29,14 +30,16 @@ function useResults(data: SiteData, preview: boolean, closed: boolean): Results 
   const [res, setRes] = useState<Results>({ state: 'idle', rows: null });
   useEffect(() => {
     if (preview) {   // aperçu : ordre des participants, sans votes inventés
-      setRes({ state: 'ok', rows: candidates.map((c, i) => ({ candidateId: c.id, number: c.number, name: c.name, imageKey: c.imageKey, rank: i + 1 })) });
+      const rows = candidates.map((c, i) => ({ candidateId: c.id, number: c.number, name: c.name, imageKey: c.imageKey, rank: i + 1, categoryId: c.categoryId ?? null,
+        categoryName: (data.categories ?? []).find((k) => k.id === c.categoryId)?.name ?? null, categorySortOrder: (data.categories ?? []).findIndex((k) => k.id === c.categoryId) }));
+      setRes({ state: 'ok', rows, groups: groupsFromRows(rows.map((r) => ({ ...r, categoryRank: rows.filter((x) => x.categoryId === r.categoryId && x.rank <= r.rank).length }))) });
       return;
     }
     if (contest.resultsDisplay === 'hidden') { setRes({ state: 'hidden', rows: null }); return; }
     let alive = true;
     setRes((r) => (r.rows ? r : { state: 'loading', rows: null }));
-    const load = () => api<{ results: Row[]; byCategory?: RankGroup[] }>(`/public/contests/${contest.slug}/results`)
-      .then((r) => { if (alive) setRes({ state: 'ok', rows: r.results, groups: (r.byCategory ?? []).filter((g) => g.categoryId) }); })
+    const load = () => api<{ results: Row[]; byCategory?: ApiRankGroup[] }>(`/public/contests/${contest.slug}/results`)
+      .then((r) => { if (alive) setRes({ state: 'ok', rows: r.results, groups: groupsFromApi(r.byCategory) }); })
       .catch((e) => { if (alive) setRes({ state: e instanceof ApiError && e.code === 'results_hidden' ? 'hidden' : 'error', rows: null }); });
     load();
     const i = closed ? null : window.setInterval(load, 15_000);
@@ -80,7 +83,7 @@ export function SiteProvider({ data, base, preview = false, closed = false, acce
           </div>
         </div>
       )}
-      {sheet && !preview && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={origin ? `${origin}${base}` : ''} eventUrl={origin ? `${origin}${base}` : undefined} accent={accent} rankingHref={`${base}/classement`} onClose={() => setSheet(false)} />}
+      {sheet && !preview && <VoteSheet contest={contest} packs={packs} selected={chosen} lang={lang} tt={{ t, err }} shareUrl={origin ? `${origin}${base}` : ''} eventUrl={origin ? `${origin}${base}` : undefined} accent={accent} rankingHref={`${base}/classement${chosen[0]?.categoryId && chosen.every((c) => c.categoryId === chosen[0]!.categoryId) ? `?categorie=${encodeURIComponent(chosen[0]!.categoryId)}` : ''}`} onClose={() => setSheet(false)} />}
     </SiteCtx.Provider>
   );
 }
@@ -143,9 +146,11 @@ export function ParticipantsBlock({ candidates, categories, card, show, kindLabe
   const catName = (id?: string | null) => (id ? categories.find((k) => k.id === id)?.name : undefined);
   const votesOf = useMemo(() => {
     const m = new Map<string, Row>();
-    if (show.votes && !preview) for (const r of results.rows ?? []) m.set(r.candidateId, r);
+    // Plusieurs catégories : le rang affiché sur la carte est celui de la catégorie (lib/ranking).
+    const byCat = isByCategory(results.groups ?? []);
+    if (show.votes && !preview) for (const r of results.rows ?? []) m.set(r.candidateId, byCat ? { ...r, rank: r.categoryRank ?? r.rank } : r);
     return m;
-  }, [results.rows, show.votes, preview]);
+  }, [results.rows, results.groups, show.votes, preview]);
   return (
     <>
       {(show.search || (show.categories && usedCats.length > 1)) && (
@@ -212,23 +217,28 @@ export function RankingBlock({ podium, limit, final = false, closed, full = fals
   return <RankingTabs podium={podium} limit={limit} full={full} />;
 }
 
-/** Classement complet : onglets Général / une catégorie (Miss, Mister…) quand l'événement en a plusieurs. */
+/**
+ * Classement : unique, ou un classement par catégorie (onglets Miss, Mister, Meilleur artiste…) dès que l'événement
+ * a au moins deux catégories — jamais de classement « général » qui mélangerait des catégories (lib/ranking).
+ */
 function RankingTabs({ podium, limit, full }: { podium: PodiumKind; limit: number; full: boolean }) {
-  const { results } = useSite();
-  const [tab, setTab] = useState<string>('all');
-  const groups = full ? results.groups ?? [] : [];
-  const group = tab === 'all' ? null : groups.find((g) => g.categoryId === tab) ?? null;
-  const tabs = groups.length >= 2 && (
+  const { results, base, preview } = useSite();
+  const [tab, setTab] = useState<string | null>(null);
+  const groups = results.groups ?? [];
+  if (!isByCategory(groups)) return <RankingBoard rows={results.rows!} podium={podium} limit={limit} full={full} total={results.rows!.length} />;
+  const wanted = tab ?? (typeof window !== 'undefined' && !preview ? new URLSearchParams(window.location.search).get('categorie') : null);
+  const group = groups.find((g) => g.key === wanted) ?? groups[0]!;
+  return <>
     <div className="vs-chips vs-cat-tabs results-tabs" role="tablist" aria-label="Classement par catégorie">
-      <button type="button" role="tab" aria-selected={!group} aria-pressed={!group} onClick={() => setTab('all')}>Général</button>
-      {groups.map((g) => <button key={g.categoryId} type="button" role="tab" aria-selected={group?.categoryId === g.categoryId} aria-pressed={group?.categoryId === g.categoryId} onClick={() => setTab(g.categoryId!)}>{g.categoryName}</button>)}
-    </div>);
-  const source = group ? group.results.map((x) => ({ ...x, rank: x.categoryRank ?? x.rank })) : results.rows!;
-  if (group && !source.length) return <>{tabs}<p className="vs-empty">Aucun participant classé dans cette catégorie.</p></>;
-  return <>{tabs}<RankingBoard rows={source} podium={podium} limit={limit} full={full} total={results.rows!.length} /></>;
+      {groups.map((g) => <button key={g.key} type="button" role="tab" aria-selected={group.key === g.key} aria-pressed={group.key === g.key} onClick={() => setTab(g.key)}>{g.name}</button>)}
+    </div>
+    <p className="vs-hint">Chaque catégorie a son propre classement.</p>
+    <RankingBoard key={group.key} rows={group.results} podium={podium} limit={limit} full={full} total={group.results.length}
+      moreHref={!full && group.categoryId ? `${base}/classement?categorie=${encodeURIComponent(group.categoryId)}` : undefined} />
+  </>;
 }
 
-function RankingBoard({ rows: all, podium, limit, full, total }: { rows: Row[]; podium: PodiumKind; limit: number; full: boolean; total: number }) {
+function RankingBoard({ rows: all, podium, limit, full, total, moreHref }: { rows: Row[]; podium: PodiumKind; limit: number; full: boolean; total: number; moreHref?: string }) {
   const rows = full ? all : all.slice(0, limit);
   const top = rows.slice(0, 3); const rest = rows.slice(3);
   const metric = (r: Row) => (r.validVotes !== undefined ? votesText(r.validVotes) : r.percent !== undefined ? `${r.percent} %` : null);
@@ -266,7 +276,9 @@ function RankingBoard({ rows: all, podium, limit, full, total }: { rows: Row[]; 
           ))}
         </ol>
       )}
-      {!full && total > rows.length && <p className="vs-rank-more">+ {total - rows.length} autres au classement complet</p>}
+      {!full && total > rows.length && (moreHref
+        ? <p className="vs-rank-more"><a href={moreHref}>+ {total - rows.length} autres dans cette catégorie</a></p>
+        : <p className="vs-rank-more">+ {total - rows.length} autres au classement complet</p>)}
     </div>
   );
 }

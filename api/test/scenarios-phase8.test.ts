@@ -251,7 +251,7 @@ describe('Scénario C — événement sans billetterie (vote gratuit)', () => {
     // Quota : 1 vote gratuit par 24 h et par numéro.
     const again = await request(app).post(`/public/contests/${slug}/votes/free`).send({ phone: voters[0], choices: [{ candidateId: cands[0].id, quantity: 1 }] });
     expect(again.status).toBe(422);
-    expect(again.body.error.message).toMatch(/Quota/);
+    expect(again.body.error.message).toMatch(/votes gratuits/);
     // Pas de paiement possible sur un vote gratuit.
     expect((await request(app).post(`/public/contests/${slug}/orders`).send({ method: 'mtn_momo', phone: phone(), choices: [{ candidateId: cands[0].id, quantity: 1 }] })).status).toBeGreaterThanOrEqual(400);
 

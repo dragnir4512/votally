@@ -5,6 +5,7 @@ import { Activity, Armchair, BarChart3, CalendarDays, CheckCircle2, ChevronRight
   Settings, Share2, ShieldAlert, Ticket, Trophy, Users, Vote, Wallet, Zap, type LucideIcon } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { IconTile, Panel, StatTile, StatusPill, useConfirm } from '../ui/Kit';
+import { groupsFromRows, isByCategory } from '../../lib/ranking';
 import { eventDateText, eventInfoOf, eventModules, eventTypeName, isTicketingOnly, participantsLabel, publicUrls, publishChecklist, ROLE_LABEL, STATUS_LABEL, VOTE_TYPE_LABEL, xaf,
   type Dashboard, type MyCandidate, type MyContest, type Role } from '../../lib/creator';
 import CandidatesTab from './CandidatesTab';
@@ -51,7 +52,7 @@ export function tabsFor(contest: MyContest, role: Role): TabDef[] {
 }
 
 type TicketSummary = { sold: number; checkedIn: number; remaining: number | null; ordersPending: number; buyers: number; grossXaf?: number; commissionXaf?: number; netXaf?: number };
-type RankRow = { candidateId: string; number: number; name: string; validVotes: number; rank: number; isActive: boolean };
+type RankRow = { candidateId: string; number: number; name: string; validVotes: number; rank: number; isActive: boolean; categoryId?: string | null; categoryName?: string | null; categorySortOrder?: number | null; categoryRank?: number | null };
 type DayPoint = { day: string; value: number };
 
 const fmt = (v: number | undefined | null) => (v ?? 0).toLocaleString('fr-FR');
@@ -138,6 +139,9 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
   const done = checklist.filter((c) => c.ok).length;
   const pLabel = participantsLabel(contest);
   const top = (ranking ?? []).filter((r) => r.isActive !== false).slice(0, 5);
+  // Plusieurs catégories : le meneur de chaque catégorie, pas un classement unique (lib/ranking).
+  const rankGroups = groupsFromRows((ranking ?? []).filter((r) => r.isActive !== false));
+  const byCategory = isByCategory(rankGroups);
   const topMax = Math.max(1, ...top.map((r) => r.validVotes));
 
   const shortcuts: { key: string; icon: LucideIcon; label: string; hint: string; onClick?: () => void; href?: string; show: boolean }[] = [
@@ -193,9 +197,14 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
           </Panel>
         )}
         {voting && (
-          <Panel icon={Trophy} title="Classement en direct" description={top.length ? `Les ${top.length} premiers` : undefined}
+          <Panel icon={Trophy} title="Classement en direct" description={byCategory ? `En tête de chacune des ${rankGroups.length} catégories` : top.length ? `Les ${top.length} premiers` : undefined}
             actions={<button type="button" className="btn btn-ghost sm" onClick={() => goTo('results')}>Tout voir</button>}>
-            {ranking === null ? <p className="muted">Chargement…</p> : top.length === 0 || top.every((r) => r.validVotes === 0)
+            {ranking === null ? <p className="muted">Chargement…</p> : byCategory
+              ? (rankGroups.every((g) => g.results.every((r) => r.validVotes === 0))
+                ? <p className="vk-empty-line">Aucun vote pour l’instant. Partage le lien de l’événement pour lancer la compétition.</p>
+                : <ul className="vk-rank vk-rank-cats">{rankGroups.map((g) => { const lead = g.results[0]!; return (
+                  <li key={g.key}><span className="vk-rank-cat">{g.name}</span><span className="vk-rank-name">{lead.validVotes > 0 ? lead.name : 'Aucun vote'}{lead.validVotes > 0 && <small>N° {lead.number}</small>}</span><b>{fmt(lead.validVotes)}</b></li>); })}</ul>)
+              : top.length === 0 || top.every((r) => r.validVotes === 0)
               ? <p className="vk-empty-line">Aucun vote pour l’instant. Partage le lien de l’événement pour lancer la compétition.</p>
               : <ol className="vk-rank">{top.map((r) => (
                 <li key={r.candidateId}><span className="vk-rank-pos">{r.rank}</span><span className="vk-rank-name">{r.name}<small>N° {r.number}</small></span>

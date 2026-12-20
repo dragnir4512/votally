@@ -183,7 +183,7 @@ await step('Vote payant et classement par catégorie', v, async () => {
   await v.locator('.results-tabs').getByRole('tab', { name: 'Mister' }).click();
   await shot(v, 'public-classement-mister');
   const t = await text(v);
-  check('Classement : onglets Général / Miss / Mister / Miss Photogénie', /Général/.test(t) && /Miss Photogénie/.test(t));
+  check('Classement par catégorie : onglets Miss / Mister / Miss Photogénie, sans classement unique « Général »', !/Général/.test(t) && /Miss Photogénie/.test(t));
 });
 
 await step('Fiche candidate : détails et affiche', v, async () => {

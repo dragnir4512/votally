@@ -39,6 +39,9 @@ export function errorHandler(err: any, req: Request, res: Response, _next: NextF
   const code: string | undefined = err?.code;
   if (code === '23505') return res.status(409).json({ error: { code: 'conflict', message: 'Cette valeur existe déjà' } });
   if (code === '23503') return res.status(409).json({ error: { code: 'reference', message: 'Référence invalide ou encore utilisée' } });
+  if (code === '23514' && String(err.constraint ?? '').endsWith('free_unlimited_only_free')) {
+    return res.status(422).json({ error: { code: 'free_unlimited_only_free', message: 'Les votes gratuits illimités sont réservés aux concours 100 % gratuits.' } });
+  }
   if (code === '23514' || code === '23000') {
     // Avec err.constraint : un CHECK de table ; sans : une règle métier levée par un trigger (message déjà en français)
     return res.status(422).json({ error: { code: err.constraint ? 'constraint' : 'business_rule',

@@ -28,7 +28,7 @@ export interface VotingSession {
   status: 'scheduled' | 'open' | 'paused' | 'closed'; is_primary: boolean; follows_event_status: boolean;
   vote_type: 'free' | 'paid' | 'mixed'; vote_price_xaf: number; max_choices_per_vote: number;
   max_votes_per_order: number | null; max_votes_per_voter: number | null;
-  free_votes_per_period: number; free_vote_period_hours: number;
+  free_votes_per_period: number | null; free_vote_period_hours: number;
   results_display: 'realtime' | 'on_close' | 'hidden'; show_vote_counts: boolean; results_published_at: Date | null;
   participation_conditions: string | null; specific_rules: string | null; settings: Record<string, unknown>;
   starts_at: Date | null; ends_at: Date | null; opened_at: Date | null; closed_at: Date | null; sort_order: number;

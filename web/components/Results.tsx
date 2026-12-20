@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/client';
 import { initials, mediaUrl } from '../lib/format';
 import type { T } from '../lib/i18n';
+import { groupsFromApi, isByCategory, type RankGroup } from '../lib/ranking';
 
 interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes: number; rank: number; percent: number; categoryRank?: number }
 interface Group { categoryId: string | null; categoryName: string | null; totalVotes: number; results: Row[] }
@@ -14,9 +15,10 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
   const [contestStatus, setContestStatus] = useState<'active' | 'paused' | 'closed'>('active');
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [loadError, setLoadError] = useState(false);
-  // Classement par catégorie (Miss / Mister, une catégorie d'awards…) : un onglet par catégorie, « Général » sinon.
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [tab, setTab] = useState<string>('all');
+  // Plusieurs catégories (Miss / Mister, awards…) : un classement par catégorie, sans classement unique (lib/ranking).
+  const [groups, setGroups] = useState<RankGroup<Row>[]>([]);
+  const [tab, setTab] = useState<string | null>(null);
+  const [groupTotals, setGroupTotals] = useState<Record<string, number>>({});
 
   useEffect(() => {
     let alive = true;
@@ -24,7 +26,8 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
       try {
         const r = await api<{ results: Row[]; totalVotes: number; status: 'active' | 'paused' | 'closed'; byCategory?: Group[] }>(`/public/contests/${slug}/results`);
         if (alive) {
-          setRows(r.results); setTotal(r.totalVotes); setContestStatus(r.status); setGroups((r.byCategory ?? []).filter((g) => g.categoryId));
+          setRows(r.results); setTotal(r.totalVotes); setContestStatus(r.status); setGroups(groupsFromApi(r.byCategory));
+          setGroupTotals(Object.fromEntries((r.byCategory ?? []).map((g) => [g.categoryId ?? 'none', g.totalVotes ?? 0])));
           setHidden(false); setLoadError(false); setUpdatedAt(Date.now());
         }
       } catch (e) {
@@ -42,15 +45,17 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
 
   if (hidden) return <p className="muted center pad">{t('resultsHidden')}</p>;
   if (!rows) return <p className="muted center pad">{loadError ? 'Impossible de charger le classement. Réessayez dans quelques instants.' : t('loading')}</p>;
-  const group = tab === 'all' ? null : groups.find((g) => g.categoryId === tab) ?? null;
-  const tabs = groups.length >= 2 && (
+  const byCat = isByCategory(groups);
+  if (!byCat) return <Board rows={rows} total={total} contestStatus={contestStatus} updatedAt={updatedAt} t={t} />;
+  const wanted = tab ?? (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('categorie') : null);
+  const group = groups.find((g) => g.key === wanted) ?? groups[0]!;
+  return <>
     <div className="results-tabs" role="tablist" aria-label="Classement par catégorie">
-      <button type="button" role="tab" aria-selected={!group} className={!group ? 'on' : ''} onClick={() => setTab('all')}>Général</button>
-      {groups.map((g) => <button key={g.categoryId} type="button" role="tab" aria-selected={group?.categoryId === g.categoryId} className={group?.categoryId === g.categoryId ? 'on' : ''} onClick={() => setTab(g.categoryId!)}>{g.categoryName}</button>)}
+      {groups.map((g) => <button key={g.key} type="button" role="tab" aria-selected={group.key === g.key} className={group.key === g.key ? 'on' : ''} onClick={() => setTab(g.key)}>{g.name}</button>)}
     </div>
-  );
-  if (group) { return <>{tabs}<Board rows={group.results.map((x) => ({ ...x, rank: x.categoryRank ?? x.rank }))} total={group.totalVotes} contestStatus={contestStatus} updatedAt={updatedAt} t={t} /></>; }
-  return <>{tabs}<Board rows={rows} total={total} contestStatus={contestStatus} updatedAt={updatedAt} t={t} /></>;
+    <p className="results-cat-note">Chaque catégorie a son propre classement.</p>
+    <Board rows={group.results} total={groupTotals[group.key] ?? group.results.reduce((a, x) => a + x.validVotes, 0)} contestStatus={contestStatus} updatedAt={updatedAt} t={t} />
+  </>;
 }
 
 function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; total: number; contestStatus: 'active' | 'paused' | 'closed'; updatedAt: number | null; t: T['t'] }) {

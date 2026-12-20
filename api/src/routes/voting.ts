@@ -79,7 +79,7 @@ const sessionShape = {
   maxChoicesPerVote: z.number().int().min(1).max(50),
   maxVotesPerOrder: z.number().int().min(1).max(100000).nullish(),
   maxVotesPerVoter: z.number().int().min(1).max(10000000).nullish(),
-  freeVotesPerPeriod: z.number().int().min(0).max(100),
+  freeVotesPerPeriod: z.number().int().min(0).max(100).nullable(),   // null : illimité (vote 100 % gratuit seulement)
   freeVotePeriodHours: z.number().int().min(1).max(720),
   resultsDisplay: z.enum(['realtime', 'on_close', 'hidden']),
   showVoteCounts: z.boolean(),

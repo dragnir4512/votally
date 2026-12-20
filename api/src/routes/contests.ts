@@ -47,7 +47,7 @@ const contestShape = {
   accessPassword: z.string().min(4).max(100).nullish(),
   resultsDisplay: z.enum(['realtime', 'on_close', 'hidden']),
   maxChoicesPerVote: z.number().int().min(1).max(50),
-  freeVotesPerPeriod: z.number().int().min(0).max(100),
+  freeVotesPerPeriod: z.number().int().min(0).max(100).nullable(),   // null : illimité (vote 100 % gratuit seulement, migration 040)
   freeVotePeriodHours: z.number().int().min(1).max(720),
   defaultLocale: z.enum(['fr', 'en']),
   theme: z.record(z.string(), z.any()),
@@ -173,6 +173,12 @@ contestsRouter.get('/', ah(async (req, res) => {
             (SELECT COALESCE(sum(valid_votes), 0) FROM candidate_vote_counts WHERE contest_id = c.id) AS total_votes,
             (SELECT json_build_object('name', cr.name, 'number', cr.number, 'validVotes', cr.valid_votes)
                FROM contest_results cr WHERE cr.contest_id = c.id AND cr.valid_votes > 0 ORDER BY cr.rank, cr.number LIMIT 1) AS leader,
+            -- Au moins deux catégories : un meneur par catégorie (pas de classement unique, demande du 18/12/2026).
+            (SELECT CASE WHEN count(*) >= 2 THEN json_agg(json_build_object('category', x.cat_name, 'name', x.name, 'number', x.number, 'validVotes', x.valid_votes) ORDER BY x.sort_order, x.cat_name) END
+               FROM (SELECT DISTINCT ON (cd.category_id) cd.category_id, ec.name AS cat_name, ec.sort_order, cr.name, cr.number, cr.valid_votes
+                       FROM contest_results cr JOIN candidates cd ON cd.id = cr.candidate_id JOIN event_categories ec ON ec.id = cd.category_id
+                      WHERE cr.contest_id = c.id AND cr.is_active
+                      ORDER BY cd.category_id, cr.valid_votes DESC, cr.number) x) AS category_leaders,
             (SELECT count(*) FROM tickets t JOIN ticket_orders o ON o.id = t.order_id
               WHERE o.contest_id = c.id AND o.status = 'confirmed')::int AS tickets_sold,
             w.published_version IS NOT NULL AS site_published,
@@ -227,7 +233,7 @@ contestsRouter.patch('/:id', ah(async (req, res) => {
       b.voteType !== undefined && b.voteType !== current.vote_type ||
       b.votePriceXaf !== undefined && b.votePriceXaf !== Number(current.vote_price_xaf) ||
       b.maxChoicesPerVote !== undefined && b.maxChoicesPerVote !== Number(current.max_choices_per_vote) ||
-      b.freeVotesPerPeriod !== undefined && b.freeVotesPerPeriod !== Number(current.free_votes_per_period) ||
+      b.freeVotesPerPeriod !== undefined && b.freeVotesPerPeriod !== (current.free_votes_per_period == null ? null : Number(current.free_votes_per_period)) ||
       b.freeVotePeriodHours !== undefined && b.freeVotePeriodHours !== Number(current.free_vote_period_hours) ||
       b.startsAt !== undefined && !sameDate(b.startsAt, current.starts_at) ||
       b.endsAt !== undefined && !sameDate(b.endsAt, current.ends_at) ||
@@ -547,15 +553,33 @@ contestsRouter.get('/:id/stats', ah(async (req, res) => {
 contestsRouter.get('/:id/results', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner', 'manager', 'viewer']);
-  res.json({ results: (await q('SELECT * FROM contest_results WHERE contest_id = $1 ORDER BY rank, number', [id])).rows.map((x) => toCamel(x)) });
+  res.json({ results: (await q(RESULTS_WITH_CATEGORIES + ' ORDER BY cr.rank, cr.number', [id])).rows.map((x) => toCamel(x)) });
 }));
+
+/**
+ * Classement de l'organisateur avec la catégorie et le rang dans la catégorie : dès que l'événement a au moins deux
+ * catégories, chaque catégorie a son propre classement (même règle que la page publique, web/lib/ranking.ts).
+ */
+const RESULTS_WITH_CATEGORIES = `
+  SELECT cr.*, cr.rank::int AS rank, cd.category_id, ec.name AS category_name, ec.sort_order AS category_sort_order,
+         (rank() OVER (PARTITION BY cd.category_id ORDER BY cr.valid_votes DESC))::int AS category_rank
+    FROM contest_results cr JOIN candidates cd ON cd.id = cr.candidate_id
+    LEFT JOIN event_categories ec ON ec.id = cd.category_id
+   WHERE cr.contest_id = $1`;
 
 contestsRouter.get('/:id/results.csv', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner', 'manager']);
-  const r = await q('SELECT rank, number, name, valid_votes, paid_votes, free_votes FROM contest_results WHERE contest_id = $1 ORDER BY rank, number', [id]);
+  const r = await q(RESULTS_WITH_CATEGORIES + ' ORDER BY cr.rank, cr.number', [id]);
   const esc = (v: unknown) => { const s = String(v ?? ''); return /[",\n;]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };   // anti injection de formules
-  const csv = ['rang,numero,nom,votes_valides,votes_payants,votes_gratuits', ...r.rows.map((x) => [x.rank, x.number, x.name, x.valid_votes, x.paid_votes, x.free_votes].map(esc).join(','))].join('\n');
+  // Plusieurs catégories : un classement par catégorie (rang dans la catégorie), catégories dans leur ordre.
+  const byCategory = new Set(r.rows.filter((x) => x.category_id).map((x) => x.category_id)).size >= 2;
+  const rows = byCategory
+    ? [...r.rows].sort((a, b) => (a.category_id ? a.category_sort_order ?? 0 : Infinity) - (b.category_id ? b.category_sort_order ?? 0 : Infinity)
+        || String(a.category_name ?? '').localeCompare(String(b.category_name ?? '')) || a.category_rank - b.category_rank || a.number - b.number)
+    : r.rows;
+  const csv = [byCategory ? 'categorie,rang_dans_la_categorie,numero,nom,votes_valides,votes_payants,votes_gratuits' : 'rang,numero,nom,votes_valides,votes_payants,votes_gratuits',
+    ...rows.map((x) => (byCategory ? [x.category_name ?? 'Autres participants', x.category_rank] : [x.rank]).concat([x.number, x.name, x.valid_votes, x.paid_votes, x.free_votes]).map(esc).join(','))].join('\n');
   res.type('text/csv').attachment('resultats.csv').send('\uFEFF' + csv);
 }));
 

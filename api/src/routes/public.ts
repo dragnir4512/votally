@@ -144,6 +144,14 @@ publicRouter.post('/contests/:slug/votes/free', ah(async (req, res) => {
     }
     await cx.query('SELECT confirm_free_order($1)', [o.id]);
     return o;
+  }).catch((e: any) => {
+    // Quota atteint : message clair, y compris en production (où les messages des règles de la base sont masqués).
+    if (e?.code === '23514' && /Quota de votes gratuits atteint/.test(String(e.message))) {
+      throw new HttpError(422, /catégorie/.test(String(e.message))
+        ? 'Tu as déjà utilisé tes votes gratuits dans cette catégorie pour le moment. Tu peux voter dans une autre catégorie ou revenir plus tard.'
+        : 'Tu as déjà utilisé tes votes gratuits pour le moment. Reviens plus tard pour voter à nouveau.', 'free_quota_reached');
+    }
+    throw e;
   });
   res.status(201).json({ reference: out.reference, votes, status: 'confirmed', votingSessionId: s.id });
 }));

@@ -645,3 +645,7 @@ td .vk-empty { margin: .4rem 0; }
 .vk-drop.has-file .vk-drop-box { border-style: solid; border-color: #9fd2b5; background: #f1faf4; color: #17633e; }
 form .role-cards { margin: 4px 0 12px; }
 @keyframes vk-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.vk-rank-cats li { grid-template-columns: minmax(90px, .9fr) minmax(0, 1.4fr) auto; padding-bottom: .5rem; border-bottom: 1px solid #f0f0f3; }
+.vk-rank-cats li:last-child { border-bottom: 0; }
+.vk-rank-cat { display: inline-block; justify-self: start; padding: 2px 8px; border-radius: 6px; background: #f2f2f5; color: #3b3b42; font-size: .74rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.rank-cat-tabs { margin-bottom: 10px; flex-wrap: wrap; } .rank-cat-tabs small { opacity: .6; margin-left: 3px; }
