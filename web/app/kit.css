@@ -649,3 +649,9 @@ form .role-cards { margin: 4px 0 12px; }
 .vk-rank-cats li:last-child { border-bottom: 0; }
 .vk-rank-cat { display: inline-block; justify-self: start; padding: 2px 8px; border-radius: 6px; background: #f2f2f5; color: #3b3b42; font-size: .74rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .rank-cat-tabs { margin-bottom: 10px; flex-wrap: wrap; } .rank-cat-tabs small { opacity: .6; margin-left: 3px; }
+
+/* Annulation de l'événement (041) */
+.vk-banner { margin: 0 0 1rem; padding: .85rem 1rem; border-radius: 12px; line-height: 1.5; }
+.vk-banner.is-danger { background: var(--vk-danger-soft); color: var(--vk-danger); border: 1px solid color-mix(in srgb, var(--vk-danger) 25%, transparent); }
+.contest-cancel-form { display: grid; gap: .5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(0,0,0,.08); }
+.contest-cancel-form textarea { resize: vertical; }

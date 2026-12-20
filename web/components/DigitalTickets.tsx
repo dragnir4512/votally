@@ -14,6 +14,8 @@ type Ticket = {
 type Order = {
   reference: string; status: string; buyerName: string; totalXaf: number; createdAt: string;
   confirmedAt: string | null; contestName: string; slug: string; eventLocation: string | null; needsRefund: boolean;
+  /** Événement annulé par l'organisateur (041). */
+  eventCancelledAt?: string | null;
 };
 type Receipt = { order: Order; tickets: Ticket[]; look: TicketLook | null; event: TicketEventInfo | null };
 
@@ -96,7 +98,9 @@ export default function DigitalTickets({ reference }: { reference: string }) {
         <section className="tkp-state is-failed" role="alert">
           <div>
             <h2>{order.status === 'refunded' ? 'Commande remboursée' : order.status === 'cancelled' ? 'Paiement annulé ou refusé' : 'Paiement non abouti'}</h2>
-            <p>{order.needsRefund
+            <p>{order.status === 'refunded' && order.eventCancelledAt
+              ? 'L’événement a été annulé. Le montant de cette commande t’a été remboursé.'
+              : order.needsRefund
               ? 'Le paiement est arrivé après la libération des places : aucun billet n’a été émis et le montant est inscrit au remboursement.'
               : `Aucun billet n’a été émis pour cette commande. Tu peux recommencer l’achat depuis la page de l’événement. Si ton compte a été débité, garde la référence ${order.reference} et contacte l’organisateur.`}</p>
             {order.slug && <a className="btn btn-primary" href={`/${encodeURIComponent(order.slug)}`}>Retour à l’événement</a>}
@@ -104,7 +108,16 @@ export default function DigitalTickets({ reference }: { reference: string }) {
         </section>
       )}
 
-      {order?.status === 'confirmed' && (
+      {order?.status === 'confirmed' && order.eventCancelledAt && (
+        <section className="tkp-state is-failed" role="alert">
+          <div>
+            <h2>Événement annulé</h2>
+            <p>L’organisateur a annulé cet événement. Ta commande {order.reference} va être remboursée sur le numéro Mobile Money utilisé pour le paiement. Garde cette référence.</p>
+          </div>
+        </section>
+      )}
+
+      {order?.status === 'confirmed' && !order.eventCancelledAt && (
         <>
           <div className="tkp-actions">
             <a className="btn btn-primary" href={pdfHref}>Télécharger {tickets.length > 1 ? `les ${tickets.length} billets` : 'le billet'} (PDF)</a>

@@ -8,14 +8,14 @@ export default function EventCard({ e }: { e: EventSummary }) {
   if (e.mode === 'ticketing_only') return <TicketingEventCard e={e} />;
   const banner = mediaUrl(e.bannerKey);
   const accent = sanitizeColor(e.primaryColor, '#D71920');
-  const timing = timingLabel(e.phase, e.voting);
+  const timing = e.cancelled ? 'Événement annulé' : timingLabel(e.phase, e.voting);
   const vote = voteLabel(e.voting);
   return (
     <article className={`vt-event-card phase-${e.phase}`}>
-      <Link href={`/${e.slug}`} className="vt-event-link" aria-label={`${e.name}, ${PHASE_LABEL[e.phase]}`}>
+      <Link href={`/${e.slug}`} className="vt-event-link" aria-label={`${e.name}, ${e.cancelled ? 'Annulé' : PHASE_LABEL[e.phase]}`}>
         <div className="vt-event-media" style={banner ? { backgroundImage: `url("${banner}")` } : { ['--accent' as string]: accent }}>
           {!banner && <span className="vt-event-monogram" aria-hidden="true">{e.name.trim().charAt(0).toUpperCase()}</span>}
-          <span className={`vt-phase vt-phase-${e.phase}`}><i aria-hidden="true" />{PHASE_LABEL[e.phase]}</span>
+          <span className={`vt-phase vt-phase-${e.phase}`}><i aria-hidden="true" />{e.cancelled ? 'Annulé' : PHASE_LABEL[e.phase]}</span>
         </div>
         <div className="vt-event-body">
           <p className="vt-event-kicker">{e.eventType.label}{e.category ? ` · ${e.category.label}` : ''}</p>
@@ -27,7 +27,7 @@ export default function EventCard({ e }: { e: EventSummary }) {
             {vote && <div><dt>Vote</dt><dd>{vote}</dd></div>}
           </dl>
           <p className="vt-event-foot">
-            <span>{[timing ?? e.location, e.ticketing ? (e.ticketing.fromXaf ? `Billets dès ${fcfa(e.ticketing.fromXaf)}` : 'Billetterie ouverte') : null].filter(Boolean).join(' · ')}</span>
+            <span>{[timing ?? e.location, e.ticketing && e.ticketing.open !== false ? (e.ticketing.fromXaf ? `Billets dès ${fcfa(e.ticketing.fromXaf)}` : 'Billetterie ouverte') : null].filter(Boolean).join(' · ')}</span>
             <span className="vt-event-go" aria-hidden="true">→</span>
           </p>
         </div>
@@ -40,7 +40,7 @@ export default function EventCard({ e }: { e: EventSummary }) {
 function TicketingEventCard({ e }: { e: EventSummary }) {
   const banner = mediaUrl(e.bannerKey);
   const accent = sanitizeColor(e.primaryColor, '#D71920');
-  const label = TICKET_PHASE_LABEL[e.phase];
+  const label = e.cancelled ? 'Annulé' : TICKET_PHASE_LABEL[e.phase];
   const when = eventDateLabel(e.eventDate);
   const price = e.ticketing?.fromXaf ? `Dès ${fcfa(e.ticketing.fromXaf)}` : null;
   return (

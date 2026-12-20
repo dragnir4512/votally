@@ -24,6 +24,8 @@ type Order = {
   totalXaf?: number;
   buyerName?: string;
   needsRefund?: boolean;
+  /** Billetterie : événement annulé par l'organisateur (041). */
+  eventCancelledAt?: string | null;
   /** Couleur principale de l'événement (écran « Vote enregistré » à ses couleurs). */
   accentColor?: string | null;
 };
@@ -149,13 +151,15 @@ export default function RetourPaiementClient() {
   const title = confirmed
     ? 'Paiement confirmé'
     : failed
-      ? (order?.status === 'needs_refund' || order?.needsRefund ? 'Remboursement à traiter' : 'Paiement non abouti')
+      ? (isTicket && order?.eventCancelledAt ? 'Événement annulé' : order?.status === 'needs_refund' || order?.needsRefund ? 'Remboursement à traiter' : 'Paiement non abouti')
       : leftCheckout ? 'Paiement interrompu' : 'Vérification du paiement';
 
   const message = confirmed
     ? (isTicket
       ? 'Ton paiement est confirmé. Tes billets sont disponibles au téléchargement.'
       : (voteCounting ? 'Ton paiement est confirmé. Nous comptabilisons tes votes, cela ne prend que quelques secondes.' : 'Ton paiement a été confirmé. Tes votes ont été enregistrés.'))
+    : isTicket && order?.eventCancelledAt && (order.needsRefund || order.status === 'refunded')
+      ? (order.status === 'refunded' ? 'L’événement a été annulé et ta commande a été remboursée.' : 'L’événement a été annulé. Ta commande va être remboursée sur le numéro Mobile Money utilisé pour le paiement.')
     : order?.status === 'needs_refund' || order?.needsRefund
       ? 'Le paiement est arrivé après la libération du stock. Aucun billet n’a été émis ; le montant est inscrit au remboursement.'
       : failed

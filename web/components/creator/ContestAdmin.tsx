@@ -93,6 +93,9 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelInfo, setCancelInfo] = useState<string | null>(null);
   const [ranking, setRanking] = useState<RankRow[] | null>(null);
   const [activity, setActivity] = useState<DayPoint[] | null>(null);
   const { confirm, dialog } = useConfirm();
@@ -134,6 +137,20 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
     setBusy(true); setError(null);
     try { await api(`/contests/${contest.id}/actions/${action}`, { method: 'POST', body: {} }); await reload(); }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Erreur'); } finally { setBusy(false); }
+  };
+  // Audit point 8 : annulation définitive (ventes arrêtées, billets payés remboursés par VOTALLY).
+  const cancelEvent = async () => {
+    const reason = cancelReason.trim();
+    if (reason.length < 3) { setError('Indique la raison de l’annulation (elle est affichée aux acheteurs).'); return; }
+    if (!(await confirm({ title: 'Annuler définitivement l’événement ?', confirmLabel: 'Annuler l’événement', danger: true,
+      message: 'La vente de billets et les votes s’arrêtent tout de suite. Chaque billet payé sera remboursé à son acheteur, et les retraits de cet événement sont bloqués jusqu’à la fin des remboursements. Cette action ne peut pas être annulée.' }))) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await api<{ ticketPaymentsToRefund: number }>(`/contests/${contest.id}/cancel`, { method: 'POST', body: { reason } });
+      setCancelOpen(false); setCancelReason('');
+      setCancelInfo(r.ticketPaymentsToRefund > 0 ? `${r.ticketPaymentsToRefund} commande(s) de billets seront remboursées par l’équipe VOTALLY.` : 'Aucun billet payé à rembourser.');
+      await reload();
+    } catch (e) { setError(e instanceof ApiError ? e.message : 'Erreur'); } finally { setBusy(false); }
   };
   const copy = async (key: string, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(key); } catch { window.prompt('Copie ce lien', text); } };
   const done = checklist.filter((c) => c.ok).length;
@@ -233,17 +250,39 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
         </Panel>
       )}
 
+      {contest.cancelledAt && (
+        <div className="vk-banner is-danger" role="status">
+          <strong>Événement annulé le {new Date(contest.cancelledAt).toLocaleDateString('fr-FR')}.</strong>{' '}
+          {contest.cancellationReason ? `Raison : ${contest.cancellationReason}. ` : ''}
+          Les billets payés sont remboursés aux acheteurs par l’équipe VOTALLY{contest.payoutFrozenAt ? ' ; les retraits de cet événement restent bloqués jusqu’à la fin des remboursements.' : '.'}
+          {cancelInfo && <> {cancelInfo}</>}
+        </div>
+      )}
+
       {isOwner && contest.status !== 'draft' && contest.status !== 'archived' && (
-        <Panel icon={Power} kicker="Actions" title="Cycle de vie de l’événement" description="Les actions disponibles dépendent de son statut actuel.">
+        <Panel icon={Power} kicker="Actions" title="Cycle de vie de l’événement" description={ticketingOnly ? 'Les actions disponibles dépendent de son statut actuel.'
+          : contest.ticketingEnabled ? 'La pause et la clôture concernent les votes : la billetterie reste ouverte jusqu’à la fin du jour de l’événement.' : 'Les votes se ferment tout seuls à la date de fin. Tu peux aussi les arrêter avant.'}>
           <div className="actions contest-inline-actions">
-            {contest.status === 'active' && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => act('pause', { title: 'Suspendre l’événement ?', label: 'Suspendre',
-              message: ticketingOnly ? 'La vente de billets sera interrompue jusqu’à la reprise. Les billets vendus restent valables.' : 'Les votes seront interrompus jusqu’à la reprise. Les votes déjà comptés sont conservés.' })}>Mettre en pause</button>}
+            {contest.status === 'active' && <button type="button" className="btn btn-outline" disabled={busy} onClick={() => act('pause', { title: ticketingOnly ? 'Suspendre l’événement ?' : 'Mettre les votes en pause ?', label: 'Suspendre',
+              message: ticketingOnly ? 'La vente de billets sera interrompue jusqu’à la reprise. Les billets vendus restent valables.' : `Les votes seront interrompus jusqu’à la reprise. Les votes déjà comptés sont conservés.${contest.ticketingEnabled ? ' La vente de billets continue.' : ''}` })}>{ticketingOnly ? 'Mettre en pause' : 'Mettre les votes en pause'}</button>}
             {contest.status === 'paused' && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act('resume')}>Reprendre</button>}
             {(contest.status === 'active' || contest.status === 'paused') &&
               <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={() => act('close', { title: 'Clôturer l’événement ?', label: 'Clôturer définitivement', danger: true,
-                message: ticketingOnly ? 'La vente de billets sera arrêtée définitivement (les billets vendus restent valables).' : 'Les votes seront bloqués définitivement. Cette action ne peut pas être annulée.' })}>Clôturer</button>}
+                message: ticketingOnly ? 'La vente de billets sera arrêtée définitivement (les billets vendus restent valables).' : `Les votes seront bloqués définitivement. Cette action ne peut pas être annulée.${contest.ticketingEnabled ? ' La vente de billets continue jusqu’à la fin du jour de l’événement.' : ''}` })}>{ticketingOnly ? 'Clôturer' : 'Clôturer les votes'}</button>}
             {contest.status === 'closed' && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('archive', { title: 'Archiver cet événement ?', label: 'Archiver', message: 'Il restera consultable dans « Mes événements », rangé avec les événements terminés.' })}>Archiver</button>}
+            {!contest.cancelledAt && !cancelOpen && <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={() => setCancelOpen(true)}>Annuler l’événement</button>}
           </div>
+          {!contest.cancelledAt && cancelOpen && (
+            <div className="contest-cancel-form">
+              <label className="field-label" htmlFor="cancel-reason">Raison de l’annulation (visible par les acheteurs)</label>
+              <textarea id="cancel-reason" className="input" rows={2} maxLength={500} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Ex. : salle indisponible, événement reporté sans date" />
+              <p className="muted small">Les billets payés seront remboursés aux acheteurs. Les retraits de cet événement seront bloqués jusqu’à la fin des remboursements.</p>
+              <div className="actions contest-inline-actions">
+                <button type="button" className="btn btn-ghost danger" disabled={busy} onClick={cancelEvent}>Confirmer l’annulation</button>
+                <button type="button" className="btn btn-outline" disabled={busy} onClick={() => { setCancelOpen(false); setCancelReason(''); }}>Ne pas annuler</button>
+              </div>
+            </div>
+          )}
         </Panel>
       )}
       {error && <p className="error" role="alert">{error}</p>}

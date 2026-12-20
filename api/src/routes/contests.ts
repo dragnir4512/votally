@@ -291,6 +291,22 @@ contestsRouter.post('/:id/actions/:action', ah(async (req, res) => {
   res.json({ contest: publicContest(row) });
 }));
 
+// Audit point 8 : annulation (définitive). Ventes arrêtées, billets payés à rembourser, retraits de l'événement gelés.
+contestsRouter.post('/:id/cancel', ah(async (req, res) => {
+  const id = uuidParam(req, 'id');
+  await needRole(req, id, ['owner']);
+  const b = z.object({ reason: z.string().trim().min(3, 'Indique la raison de l’annulation').max(500) }).parse(req.body);
+  const cur = (await q('SELECT status, cancelled_at FROM contests WHERE id = $1', [id])).rows[0];
+  if (cur?.cancelled_at) throw new HttpError(409, 'Cet événement est déjà annulé', 'already_cancelled');
+  if (!cur || !['active', 'paused', 'closed'].includes(cur.status)) throw new HttpError(409, 'Seul un événement publié peut être annulé', 'not_cancellable');
+  const out = await withTx(req.user!.id, async (c) => {
+    const r = (await c.query('SELECT cancel_event($1, $2, $3) AS r', [id, req.user!.id, b.reason])).rows[0].r;
+    const row = (await c.query('SELECT * FROM contests WHERE id = $1', [id])).rows[0];
+    return { r, row };
+  });
+  res.json({ contest: publicContest(out.row), ticketPaymentsToRefund: out.r.ticketPaymentsToRefund, pendingOrdersCancelled: out.r.pendingOrdersCancelled });
+}));
+
 contestsRouter.delete('/:id', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner']);

@@ -21,6 +21,8 @@ export interface MyContest {
   voteRevenueXaf?: number | null; ticketRevenueXaf?: number | null; moderationHiddenAt?: string | null; moderationReason?: string | null;
   /** Format choisi à la création : avec vote (défaut) ou billetterie seule. */
   eventMode?: 'voting' | 'ticketing_only';
+  /** Annulation de l'événement (041) : ventes arrêtées, billets payés remboursés. */
+  cancelledAt?: string | null; cancellationReason?: string | null; payoutFrozenAt?: string | null;
   /** Détail : nombre d'offres de billets actives (conditions de publication). */
   activeTicketTypes?: number;
   /** Détail : date, heures et lieu (réglages des billets). Liste : `ticketSettings.event`. */
