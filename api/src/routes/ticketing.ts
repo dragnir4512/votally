@@ -64,7 +64,8 @@ function assertOrderLimits(type: { name: string; min_per_order: number; max_per_
 
 async function loadTicketContest(slug: string, password?: string) {
   const contest = (await q(
-    `SELECT id, name, slug, status, visibility, access_password_hash, ticketing_enabled
+    `SELECT id, name, slug, status, visibility, access_password_hash, ticketing_enabled,
+            ticket_sales_state(event_mode, status, ticketing_enabled, cancelled_at, ticket_settings) AS sales_state
        FROM contests WHERE slug = $1 AND status IN ('active','paused','closed') AND moderation_hidden_at IS NULL`,
     [slug.toLowerCase()],
   )).rows[0];
@@ -79,8 +80,13 @@ async function loadTicketContest(slug: string, password?: string) {
   if (!contest.ticketing_enabled) {
     throw new HttpError(404, 'Pas de billetterie pour cet événement', 'ticketing_disabled');
   }
-  if (contest.status !== 'active') {
-    throw new HttpError(409, 'La billetterie de cet événement est fermée', 'ticket_sales_closed');
+  // Événement avec vote : la pause ou la clôture des votes n'arrête pas la vente (audit, point 5).
+  // La vente s'arrête à la fin du jour de l'événement (point 6) ou à son annulation (point 8).
+  if (contest.sales_state !== 'open') {
+    const message = contest.sales_state === 'cancelled' ? 'Cet événement est annulé : la vente de billets est arrêtée'
+      : contest.sales_state === 'ended' ? 'La vente de billets est terminée pour cet événement'
+        : 'La billetterie de cet événement est fermée';
+    throw new HttpError(409, message, contest.sales_state === 'cancelled' ? 'event_cancelled' : 'ticket_sales_closed');
   }
   return contest;
 }
@@ -287,7 +293,7 @@ ticketingRouter.get('/ticket-orders/:reference', ah(async (req, res) => {
   const order = (await q(
     `SELECT o.contest_id, o.reference, o.status, o.buyer_name, o.subtotal_xaf, o.fee_xaf,
             o.total_xaf, o.created_at, o.confirmed_at, o.expires_at, c.name AS contest_name, c.slug,
-            c.site_content->>'location' AS event_location,
+            c.site_content->>'location' AS event_location, c.cancelled_at AS event_cancelled_at,
             EXISTS (SELECT 1 FROM ticket_payments p WHERE p.order_id = o.id AND p.needs_refund) AS needs_refund
        FROM ticket_orders o JOIN contests c ON c.id = o.contest_id
       WHERE o.reference = $1`,

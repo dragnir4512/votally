@@ -13,7 +13,7 @@ adminRouter.get('/overview', perm('overview.read'), ah(async (_req, res) => {
   const r = (await q(
     `SELECT (SELECT count(*) FROM creator_kyc WHERE status = 'pending') AS pending_kyc,
             (SELECT count(*) FROM fraud_flags WHERE status = 'open') AS open_fraud_flags,
-            (SELECT count(*) FROM payments WHERE needs_refund) AS refunds_due,
+            (SELECT count(*) FROM payments WHERE needs_refund) + (SELECT count(*) FROM ticket_payments WHERE needs_refund) AS refunds_due,
             (SELECT count(*) FROM webhook_events WHERE processed_at IS NULL) AS unprocessed_webhooks,
             (SELECT count(*) FROM payouts WHERE status IN ('requested','processing')) AS payouts_in_flight,
             (SELECT count(*) FROM payouts WHERE status = 'failed' AND requested_at > now() - interval '7 days') AS payouts_failed_7d,
@@ -146,9 +146,19 @@ adminRouter.get('/files/:key', perm('kyc.review'), ah(async (req, res) => {
 // ---------- Remboursements ----------
 adminRouter.get('/refunds', perm('finance.read'), ah(async (_req, res) => {
   const r = await q(
-    `SELECT p.id, p.provider, p.method, p.amount_xaf, p.provider_reference, p.initiated_at, o.reference AS order_reference, c.name AS contest_name
-       FROM payments p JOIN vote_orders o ON o.id = p.order_id JOIN contests c ON c.id = o.contest_id
-      WHERE p.needs_refund ORDER BY p.initiated_at LIMIT 100`);
+    `SELECT * FROM (
+       SELECT 'vote'::text AS kind, p.id, p.provider, p.method, p.amount_xaf, p.provider_reference, p.initiated_at,
+              o.reference AS order_reference, c.name AS contest_name, NULL::text AS buyer_name, NULL::text AS buyer_phone_masked,
+              NULL::text AS buyer_email, c.cancelled_at IS NOT NULL AS event_cancelled
+         FROM payments p JOIN vote_orders o ON o.id = p.order_id JOIN contests c ON c.id = o.contest_id
+        WHERE p.needs_refund
+       UNION ALL
+       -- Billets : paiement tardif ou événement annulé (audit point 8).
+       SELECT 'ticket', p.id, p.provider, p.method, p.amount_xaf, p.provider_reference, p.initiated_at,
+              o.reference, c.name, o.buyer_name, o.buyer_phone_masked, o.buyer_email, c.cancelled_at IS NOT NULL
+         FROM ticket_payments p JOIN ticket_orders o ON o.id = p.order_id JOIN contests c ON c.id = o.contest_id
+        WHERE p.needs_refund
+     ) x ORDER BY initiated_at LIMIT 200`);
   res.json({ items: r.rows.map((x) => toCamel(x)) });
 }));
 
@@ -157,6 +167,14 @@ adminRouter.post('/payments/:id/refund', perm('finance.manage'), ah(async (req, 
   const id = uuidParam(req, 'id');
   const b = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body);
   await withTx(req.user!.id, (c) => c.query('SELECT refund_payment($1, $2, $3)', [id, req.user!.id, b.reason]));
+  res.json({ ok: true });
+}));
+
+// Billets : à appeler APRÈS avoir remboursé l'acheteur chez l'agrégateur (écriture inverse, billets « remboursés »).
+adminRouter.post('/ticket-payments/:id/refund', perm('finance.manage'), ah(async (req, res) => {
+  const id = uuidParam(req, 'id');
+  const b = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body);
+  await withTx(req.user!.id, (c) => c.query('SELECT refund_ticket_payment($1, $2, $3)', [id, req.user!.id, b.reason]));
   res.json({ ok: true });
 }));
 

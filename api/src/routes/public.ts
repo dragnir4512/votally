@@ -52,7 +52,7 @@ function assertVotingEvent(c: { event_mode?: string }) {
 // ---------- Page du concours ----------
 /** Données publiques d'un événement (aussi utilisées par l'aperçu du mini-site, même pour un brouillon). */
 export async function publicContestPayload(c: any) {
-  const [cands, sessions, categories, catalog] = await Promise.all([
+  const [cands, sessions, categories, catalog, sales] = await Promise.all([
     q(`SELECT id, number, name, description, image_key, kind, kind_label, category_id, profile
          FROM candidates WHERE contest_id = $1 AND is_active ORDER BY sort_order, number`, [c.id]),
     listSessions(c.id),
@@ -60,6 +60,8 @@ export async function publicContestPayload(c: any) {
     // Phase 7 : type d'événement (vocabulaire des participants) et catégorie de la plateforme, pour l'interface publique.
     q(`SELECT et.code, et.label, et.vocabulary, et.setup, pc.code AS category_code, pc.label AS category_label
          FROM event_types et LEFT JOIN platform_categories pc ON pc.code = $2 WHERE et.code = $1`, [c.event_type ?? 'contest', c.category_code ?? null]),
+    // État de la vente des billets calculé par la base (pause des votes, fin du jour de l'événement, annulation).
+    q('SELECT contest_ticket_sales_state($1) AS state', [c.id]),
   ]);
   const et = catalog.rows[0];
   // Les règles affichées au niveau du concours sont celles de la session principale (compatibilité des pages existantes).
@@ -71,7 +73,9 @@ export async function publicContestPayload(c: any) {
       status: c.status, vote_type: rules.vote_type, vote_price_xaf: rules.vote_price_xaf, currency: c.currency, starts_at: rules.starts_at, ends_at: rules.ends_at,
       max_choices_per_vote: rules.max_choices_per_vote, free_votes_per_period: rules.free_votes_per_period, free_vote_period_hours: rules.free_vote_period_hours,
       results_display: rules.results_display, default_locale: c.default_locale, theme: c.theme, banner_key: c.banner_key, site_content: c.site_content,
-      ticketing_enabled: c.ticketing_enabled === true, event_mode: c.event_mode ?? 'voting' }),
+      ticketing_enabled: c.ticketing_enabled === true, event_mode: c.event_mode ?? 'voting',
+      ticket_sales_state: sales.rows[0]?.state ?? 'disabled',
+      cancelled_at: c.cancelled_at ?? null, cancellation_reason: c.cancelled_at ? c.cancellation_reason ?? null : null }),
     /** Date, heures et lieu de l'événement (réglages des billets, lieu de création par défaut). */
     eventInfo: resolveEventInfo(c.site_content, readTicketSettings(c.ticket_settings)),
     candidates: cands.rows.map((x) => toCamel(x)),

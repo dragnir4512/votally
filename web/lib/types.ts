@@ -13,6 +13,16 @@ export interface ContestPublic {
   ticketingEnabled?: boolean;
   /** Format de l'événement : avec vote (historique, valeur par défaut) ou billetterie seule. */
   eventMode?: 'voting' | 'ticketing_only';
+  /** État de la vente des billets calculé par l'API (041). Absent = ancienne API. */
+  ticketSalesState?: TicketSalesState;
+  /** Événement annulé par l'organisateur (041) : billets payés remboursés. */
+  cancelledAt?: string | null; cancellationReason?: string | null;
+}
+export type TicketSalesState = 'open' | 'paused' | 'ended' | 'cancelled' | 'disabled' | 'draft';
+/** Billets achetables maintenant ? Avec vote, la pause ou la clôture des votes n'arrête pas la vente. */
+export function ticketSalesOpen(c: { ticketSalesState?: TicketSalesState; ticketingEnabled?: boolean; status?: string }): boolean {
+  if (c.ticketSalesState) return c.ticketSalesState === 'open';
+  return c.ticketingEnabled === true && c.status === 'active';
 }
 /** Date, heures et lieu de l'événement (réglages des billets). */
 export interface EventInfo { date: string | null; startTime: string | null; doorsTime: string | null; venue: string | null; city: string | null; practicalInfo: string | null; instructions: string | null }

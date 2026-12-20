@@ -2,7 +2,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { api } from '../lib/client';
 import { formatXaf, mediaUrl, sanitizeColor } from '../lib/format';
-import type { ContestPage } from '../lib/types';
+import { ticketSalesOpen, type ContestPage } from '../lib/types';
 import ShareBar from './ShareBar';
 import TicketSheet, { type TicketType } from './TicketSheet';
 import { useLang } from './useLang';
@@ -32,9 +32,11 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
   const info = eventInfo ?? null;
   const day = eventDay(info?.date);
   const past = day !== null && day.getTime() + 86_400_000 < Date.now();
-  const selling = contest.status === 'active' && contest.ticketingEnabled !== false && !past;
-  const phase = contest.status === 'closed' || past ? 'ended' : selling ? 'live' : 'paused';
-  const phaseLabel = { ended: fr ? 'Événement terminé' : 'Event over', paused: fr ? 'Ventes en pause' : 'Sales paused', live: fr ? 'Billets en vente' : 'Tickets on sale' }[phase];
+  const cancelled = !!contest.cancelledAt || contest.ticketSalesState === 'cancelled';
+  const selling = ticketSalesOpen(contest) && !past;
+  const phase = cancelled || contest.status === 'closed' || past || contest.ticketSalesState === 'ended' ? 'ended' : selling ? 'live' : 'paused';
+  const phaseLabel = cancelled ? (fr ? 'Événement annulé' : 'Event cancelled')
+    : { ended: fr ? 'Événement terminé' : 'Event over', paused: fr ? 'Ventes en pause' : 'Sales paused', live: fr ? 'Billets en vente' : 'Tickets on sale' }[phase];
   const locale = fr ? 'fr-FR' : 'en-GB';
   const dayLong = day?.toLocaleDateString(locale, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) ?? null;
   const time = (v: string | null | undefined) => (v ? (fr ? v.replace(':', 'h') : v) : null);
@@ -90,7 +92,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
                   {selling
                     ? (offers === null ? <span className="vt-btn vt-btn-primary vt-btn-lg" aria-busy="true">{fr ? 'Chargement des billets…' : 'Loading tickets…'}</span>
                       : <TicketSheet slug={contest.slug} lang={lang} accent={color} preloaded={offers} buttonClassName="vt-btn vt-btn-primary vt-btn-lg" label={fr ? 'Réserver mes billets' : 'Get tickets'} />)
-                    : <span className="tk-closed">{phase === 'ended' ? (fr ? 'La vente de billets est terminée.' : 'Ticket sales have ended.') : (fr ? 'La vente de billets est momentanément suspendue.' : 'Ticket sales are paused for now.')}</span>}
+                    : <span className="tk-closed">{cancelled ? (fr ? `Cet événement est annulé. Les billets payés sont remboursés sur le numéro Mobile Money utilisé${contest.cancellationReason ? ` (raison : ${contest.cancellationReason})` : ''}.` : 'This event is cancelled. Paid tickets are refunded to the Mobile Money number used.') : phase === 'ended' ? (fr ? 'La vente de billets est terminée.' : 'Ticket sales have ended.') : (fr ? 'La vente de billets est momentanément suspendue.' : 'Ticket sales are paused for now.')}</span>}
                   <a className="vt-btn vt-btn-inverse vt-btn-lg" href={route('/a-propos')}>{fr ? 'Infos pratiques' : 'Practical info'}</a>
                 </div>
               </div>

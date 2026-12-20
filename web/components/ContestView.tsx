@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { formatXaf, mediaUrl, sanitizeColor } from '../lib/format';
-import type { ContestPage } from '../lib/types';
+import { ticketSalesOpen, type ContestPage } from '../lib/types';
 import CandidateCard from './CandidateCard';
 import Results from './Results';
 import ShareBar from './ShareBar';
@@ -124,7 +124,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
                 </p>
                 <div className="ev-actions">
                   <a className="vt-btn vt-btn-primary vt-btn-lg" href={route('/candidats')}>{canVote ? (fr ? 'Voter maintenant' : 'Vote now') : `${fr ? 'Voir les' : 'See the'} ${pLabel.toLowerCase()}`}</a>
-                  {contest.ticketingEnabled && <TicketSheet slug={contest.slug} lang={lang} accent={color} buttonClassName="vt-btn vt-btn-inverse vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
+                  {ticketSalesOpen(contest) && <TicketSheet slug={contest.slug} lang={lang} accent={color} buttonClassName="vt-btn vt-btn-inverse vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
                   <a className="vt-btn vt-btn-inverse vt-btn-lg" href={route('/classement')}>{fr ? 'Classement' : 'Ranking'}</a>
                 </div>
               </div>

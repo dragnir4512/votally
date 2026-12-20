@@ -6,6 +6,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { platformHref } from '../../lib/legal';
 import { formatXaf, initials, mediaUrl } from '../../lib/format';
+import { ticketSalesOpen } from '../../lib/types';
 import { contrast, designClasses, designVars, fontsHref, onColor, type ResolvedSite, type Section, type SiteData } from '../../lib/site/model';
 import { ownChoices, thematiqueClasses, thematiqueDesign, thematiqueFor, thematiqueVars, universeOf, type Thematique } from '../../lib/site/thematiques';
 import { CategoryLink, Countdown, ParticipantsBlock, RankingBlock, ShareBlock, SiteNav, SiteProvider, TicketButton, type NavEntry } from './islands';
@@ -112,7 +113,8 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     : contest.status === 'closed' || (contest.endsAt ? Date.parse(contest.endsAt) <= Date.now() : false);
   const upcoming = ticketingOnly ? false : contest.startsAt ? Date.parse(contest.startsAt) > Date.now() : false;
   const live = !closed && !upcoming && contest.status === 'active';
-  const statusText = ticketingOnly
+  const cancelled = !!contest.cancelledAt;
+  const statusText = cancelled ? 'Événement annulé' : ticketingOnly
     ? (closed ? 'Événement terminé' : contest.status === 'paused' || data.ticketingEnabled === false ? 'Ventes en pause' : 'Billets en vente')
     : closed ? 'Votes clôturés' : contest.status === 'paused' ? 'Votes en pause' : upcoming && contest.startsAt ? `Ouverture le ${fmtDate(contest.startsAt)}` : 'Les votes sont ouverts';
   const ticketFrom = data.ticketTypes.length ? Math.min(...data.ticketTypes.map((t) => t.priceXaf)) : null;
@@ -421,7 +423,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
           {heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place' })}
           {types.length ? <ul className="vs-tickets">{types.map((t) => <li key={t.id} className="vs-card vs-ticket"><h3>{t.name}</h3><p className="vs-price">{t.priceXaf === 0 ? 'Gratuit' : formatXaf(t.priceXaf, 'fr')}</p>{t.description && <p>{t.description}</p>}{t.accessConditions && <p className="vs-ticket-conditions">{t.accessConditions}</p>}{soon(t) && <p className="vs-ticket-soon">Bientôt en vente</p>}</li>)}</ul>
             : <p className="vs-empty">Créez des tarifs dans l’onglet Billetterie : ils apparaîtront ici.</p>}
-          {types.length > 0 && contest.status === 'active' && <TicketButton priceFrom={from} />}
+          {types.length > 0 && ticketSalesOpen(contest) && <TicketButton priceFrom={from} />}
         </>);
       }
       case 'partners': {

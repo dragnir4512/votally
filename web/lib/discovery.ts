@@ -14,6 +14,8 @@ export interface EventSummary {
   eventType: { code: string; label: string; participantLabel: string; participantLabelPlural: string };
   category: { code: string; label: string } | null;
   status: 'active' | 'paused' | 'closed'; phase: EventPhase;
+  /** Événement annulé par l'organisateur (041). */
+  cancelled?: boolean;
   tagline: string | null; location: string | null; bannerKey: string | null; primaryColor: string | null;
   voting: { voteType: 'free' | 'paid' | 'mixed'; votePriceXaf: number; startsAt: string | null; endsAt: string | null } | null;
   participantsCount: number; totalVotes: number | null; ticketing: { open?: boolean; fromXaf: number | null } | null;

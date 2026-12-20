@@ -75,7 +75,8 @@ discoveryRouter.get('/events', ah(async (req, res) => {
             c.category_code, pc.label AS category_label, c.status, c.banner_key, c.theme, c.site_content, c.ticketing_enabled,
             c.event_mode, c.ticket_settings -> 'event' AS event_info,
             s.vote_type, s.vote_price_xaf, s.starts_at, s.ends_at, s.results_display, s.show_vote_counts, s.results_published_at,
-            s.status AS session_status, ${PHASE} AS phase,
+            s.status AS session_status, ${PHASE} AS phase, c.cancelled_at IS NOT NULL AS cancelled,
+            ticket_sales_state(c.event_mode, c.status, c.ticketing_enabled, c.cancelled_at, c.ticket_settings) AS sales_state,
             (SELECT count(*) FROM candidates WHERE contest_id = c.id AND is_active)::int AS participants_count,
             ${VOTES} AS total_votes,
             (SELECT min(price_xaf) FROM ticket_types tt WHERE tt.contest_id = c.id AND tt.is_active AND tt.visibility = 'public')::int AS ticket_from_xaf
@@ -98,7 +99,7 @@ function card(r: any) {
     slug: r.slug, name: r.name, organizerName: r.organizer_name,
     eventType: { code: r.event_type, label: r.event_type_label?.fr ?? r.event_type, participantLabel: voc.fr ?? 'Participant', participantLabelPlural: voc.fr_pl ?? 'Participants' },
     category: r.category_code ? { code: r.category_code, label: r.category_label ?? r.category_code } : null,
-    status: r.status, phase: r.phase,
+    status: r.status, phase: r.phase, cancelled: r.cancelled === true,
     tagline: typeof site.tagline === 'string' ? site.tagline : null,
     location: str(ev.venue) ?? str(site.location),
     /** Billetterie seule : date et heure de l'événement, ville (null si non renseignées). */
@@ -108,7 +109,7 @@ function card(r: any) {
     voting: r.session_status == null || ticketingOnly ? null : { voteType: r.vote_type, votePriceXaf: Number(r.vote_price_xaf), startsAt: r.starts_at, endsAt: r.ends_at },
     participantsCount: r.participants_count,
     totalVotes: resultsPublic && !ticketingOnly ? Number(r.total_votes) : null,
-    ticketing: r.ticketing_enabled === true || ticketingOnly ? { open: r.ticketing_enabled === true, fromXaf: r.ticket_from_xaf ?? null } : null,
+    ticketing: r.ticketing_enabled === true || ticketingOnly ? { open: r.sales_state === 'open', fromXaf: r.ticket_from_xaf ?? null } : null,
   };
 }
 

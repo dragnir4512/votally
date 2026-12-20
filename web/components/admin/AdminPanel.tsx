@@ -71,18 +71,21 @@ function Kyc() {
 
 function Refunds() {
   const { items, load } = useList<any>('/admin/refunds'); const [error, setError] = useState<string | null>(null);
-  const done = async (id: string) => {
-    const reason = window.prompt('Motif du remboursement (le votant doit déjà avoir été remboursé chez l\'agrégateur) :', 'Concours clos, remboursé via agrégateur');
+  const done = async (r: { id: string; kind: string; eventCancelled?: boolean }) => {
+    const ticket = r.kind === 'ticket';
+    const reason = window.prompt(`Motif du remboursement (${ticket ? 'l\'acheteur' : 'le votant'} doit déjà avoir été remboursé chez l'agrégateur) :`,
+      ticket && r.eventCancelled ? 'Événement annulé, remboursé via agrégateur' : 'Remboursé via agrégateur');
     if (!reason) return;
-    try { await api(`/admin/payments/${id}/refund`, { body: { reason } }); await load(); } catch (e) { setError(msg(e)); }
+    try { await api(ticket ? `/admin/ticket-payments/${r.id}/refund` : `/admin/payments/${r.id}/refund`, { body: { reason } }); await load(); } catch (e) { setError(msg(e)); }
   };
   return (
     <section>
-      <p className="muted small">Paiements encaissés dont les votes n&apos;ont pas pu être comptés. <strong>Rembourse d&apos;abord le votant chez l&apos;agrégateur</strong>, puis valide ici pour passer l&apos;écriture comptable.</p>
-      <div className="tablewrap"><table className="table"><thead><tr><th>Date</th><th>Concours</th><th>Commande</th><th>Montant</th><th>Agrégateur</th><th /></tr></thead>
-        <tbody>{items?.length === 0 && <tr><td colSpan={6} className="muted">Rien à rembourser.</td></tr>}
-          {items?.map((r) => <tr key={r.id}><td>{dateTime(r.initiatedAt)}</td><td>{r.contestName}</td><td><code>{r.orderReference}</code></td><td>{xaf(r.amountXaf)}</td><td>{r.provider} · <code>{r.providerReference}</code></td>
-            <td><button type="button" className="btn btn-outline sm" onClick={() => done(r.id)}>Marquer remboursé</button></td></tr>)}</tbody></table></div>
+      <p className="muted small">Paiements encaissés à rendre : votes qui n&apos;ont pas pu être comptés, billets payés trop tard ou billets d&apos;un événement annulé. <strong>Rembourse d&apos;abord la personne chez l&apos;agrégateur</strong>, puis valide ici pour passer l&apos;écriture comptable.</p>
+      <div className="tablewrap"><table className="table"><thead><tr><th>Date</th><th>Type</th><th>Événement</th><th>Commande</th><th>Acheteur</th><th>Montant</th><th>Agrégateur</th><th /></tr></thead>
+        <tbody>{items?.length === 0 && <tr><td colSpan={8} className="muted">Rien à rembourser.</td></tr>}
+          {items?.map((r) => <tr key={r.id}><td>{dateTime(r.initiatedAt)}</td><td>{r.kind === 'ticket' ? (r.eventCancelled ? 'Billet · événement annulé' : 'Billet') : 'Vote'}</td><td>{r.contestName}</td><td><code>{r.orderReference}</code></td>
+            <td>{r.kind === 'ticket' ? [r.buyerName, r.buyerPhoneMasked, r.buyerEmail].filter(Boolean).join(' · ') : '—'}</td><td>{xaf(r.amountXaf)}</td><td>{r.provider} · <code>{r.providerReference}</code></td>
+            <td><button type="button" className="btn btn-outline sm" onClick={() => done(r)}>Marquer remboursé</button></td></tr>)}</tbody></table></div>
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   );
