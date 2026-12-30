@@ -91,6 +91,9 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
 
   const fail = (e: unknown, fallback: string) => setError(e instanceof ApiError ? e.message : fallback);
   const named = rows.filter((r) => r.name.trim());
+  // Même règle que la base (042) : au moins 2 candidats dans chaque catégorie cochée pour publier.
+  const shortCats = picked.map((p) => ({ name: p, n: picked.length === 1 ? named.length : named.filter((r) => r.category.toLowerCase() === p.toLowerCase()).length })).filter((x) => x.n < 2);
+  const shortText = shortCats.map((x) => `${x.name} (${x.n})`).join(', ');
 
   // ----- Étape 1 -> 2 -----
   const saveEssentials = async (e: React.FormEvent) => {
@@ -207,6 +210,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
     if (voteType !== 'free' && (!Number.isInteger(finalPrice) || finalPrice < 100)) { setError('Le prix d’un vote doit être un nombre entier d’au moins 100 FCFA.'); return; }
     if (visibility === 'private' && password.trim().length < 4) { setError('Choisis un mot de passe d’au moins 4 caractères pour un événement privé.'); return; }
     if (publish && !rules.trim()) { setError('Le règlement est obligatoire pour publier.'); return; }
+    if (publish && shortCats.length) { setError(`Chaque catégorie doit compter au moins 2 ${pLabel.toLowerCase()} pour publier. À compléter ou à décocher à l’étape 2 : ${shortText}.`); return; }
     setBusy(true); setError(null);
     try {
       await api(`/contests/${contestId}`, { method: 'PATCH', body: {
@@ -383,6 +387,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
             </div>}
           </fieldset>
 
+          {named.length > 0 && shortCats.length > 0 && <p className="notice small" role="status">Pour publier, il faudra au moins 2 {pLabel.toLowerCase()} par catégorie. À compléter ou à décocher : {shortText}.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="actions create-flow-actions">
             <button type="button" className="btn btn-primary" disabled={busy} onClick={saveCandidates}>{busy ? 'Enregistrement…' : 'Continuer : la thématique'}</button>

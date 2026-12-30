@@ -206,7 +206,11 @@ contestsRouter.get('/:id', ah(async (req, res) => {
             et.allowed_modules AS event_type_allowed_modules, pc.label AS category_label, w.published_version IS NOT NULL AS site_published,
             w.published_at AS site_published_at, w.draft_version AS site_draft_version,
             (SELECT count(*)::int FROM ticket_types t WHERE t.contest_id = c.id AND t.is_active) AS active_ticket_types,
-            c.ticket_settings -> 'event' AS event_info
+            c.ticket_settings -> 'event' AS event_info,
+            (SELECT COALESCE(json_agg(json_build_object('name', x.name, 'candidates', x.n) ORDER BY x.sort_order, x.name), '[]'::json)
+               FROM (SELECT k.name, k.sort_order, count(d.id)::int AS n FROM event_categories k
+                       LEFT JOIN candidates d ON d.category_id = k.id AND d.is_active
+                      WHERE k.contest_id = c.id AND k.is_active GROUP BY k.id) x) AS active_categories
        FROM contests c JOIN event_types et ON et.code = c.event_type LEFT JOIN platform_categories pc ON pc.code = c.category_code
        LEFT JOIN event_websites w ON w.contest_id = c.id WHERE c.id = $1`, [id])).rows[0];
   res.json({ contest: publicContest(c), myRole: role });
@@ -287,7 +291,11 @@ contestsRouter.post('/:id/actions/:action', ah(async (req, res) => {
   await needRole(req, id, ['owner']);
   const to = TRANSITIONS[req.params.action as string];
   if (!to) throw new HttpError(404, 'Action inconnue', 'not_found');
-  const row = await withTx(req.user!.id, async (c) => (await c.query('UPDATE contests SET status = $2 WHERE id = $1 RETURNING *', [id, to])).rows[0]);
+  const row = await withTx(req.user!.id, async (c) => (await c.query('UPDATE contests SET status = $2 WHERE id = $1 RETURNING *', [id, to])).rows[0]).catch((e: any) => {
+    // Conditions de publication et transitions levées par la base : messages rédigés par nous, à afficher aussi en production.
+    if (e?.code === '23514' && !e.constraint) throw new HttpError(422, e.message, 'business_rule');
+    throw e;
+  });
   res.json({ contest: publicContest(row) });
 }));
 

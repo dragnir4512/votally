@@ -6,6 +6,9 @@ export const CARD_MIN_XAF = 2000;
 export const formatXaf = (n: number, lang: Lang) =>
   `${new Intl.NumberFormat(lang === 'fr' ? 'fr-FR' : 'en-US').format(n)} FCFA`;
 
+/** Prix d'un billet : « Gratuit » à 0 FCFA (migration 042). */
+export const ticketPrice = (n: number, lang: Lang) => (n === 0 ? (lang === 'fr' ? 'Gratuit' : 'Free') : formatXaf(n, lang));
+
 /** Répartit `total` votes sur `n` candidats (au moins 1 chacun, reste donné aux premiers). */
 export function distribute(total: number, n: number): number[] {
   if (n <= 0 || total < n) return [];

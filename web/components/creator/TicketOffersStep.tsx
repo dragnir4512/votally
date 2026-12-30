@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
-import { xaf } from '../../lib/creator';
+import { ticketPrice } from '../../lib/format';
 import CommissionTerms from './CommissionTerms';
 
 type Offer = { id: string; name: string; priceXaf: number; capacity: number | null; isActive: boolean };
@@ -30,7 +30,7 @@ export default function TicketOffersStep({ contestId, onDone }: { contestId: str
     e.preventDefault();
     const p = Number(price); const cap = capacity.trim() ? Number(capacity) : null;
     if (!name.trim()) { setError('Donne un nom à l’offre (ex. Standard, VIP).'); return; }
-    if (!Number.isInteger(p) || p < 1) { setError('Le prix doit être un nombre entier de FCFA (au moins 1).'); return; }
+    if (price.trim() === '' || !Number.isInteger(p) || p < 0) { setError('Indique le prix en FCFA (nombre entier), ou 0 pour un billet gratuit.'); return; }
     if (cap !== null && (!Number.isInteger(cap) || cap < 1)) { setError('La quantité doit être un nombre entier positif, ou vide pour ne pas limiter.'); return; }
     setBusy(true); setError(null);
     try {
@@ -57,14 +57,14 @@ export default function TicketOffersStep({ contestId, onDone }: { contestId: str
     <div className="offers-quick">
       {offers && offers.length > 0 && (
         <ul className="offers-quick-list" aria-label="Offres créées">
-          {offers.map((o) => <li key={o.id}><span><b>{o.name}</b><br /><small>{o.capacity ? `${o.capacity} places` : 'Quantité non limitée'}</small></span><b>{xaf(o.priceXaf)}</b></li>)}
+          {offers.map((o) => <li key={o.id}><span><b>{o.name}</b><br /><small>{o.capacity ? `${o.capacity} places` : 'Quantité non limitée'}</small></span><b>{ticketPrice(o.priceXaf, 'fr')}</b></li>)}
         </ul>
       )}
       <form className="form" onSubmit={add} aria-label="Ajouter une offre de billet">
         <div className="two">
           <label className="field"><span>Nom de l’offre *</span><input className="input" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Standard, VIP, Étudiant…" /></label>
           <div className="two">
-            <label className="field"><span>Prix (FCFA) *</span><input className="input" type="number" min={1} step={1} inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+            <label className="field"><span>Prix (FCFA) *</span><input className="input" type="number" min={0} step={1} inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0 = gratuit" /></label>
             <label className="field"><span>Quantité</span><input className="input" type="number" min={1} step={1} inputMode="numeric" value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="Illimitée" /></label>
           </div>
         </div>

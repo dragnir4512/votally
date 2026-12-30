@@ -305,7 +305,7 @@ export function ShareBlock({ text }: { text: string }) {
 
 export function TicketButton({ priceFrom }: { priceFrom: number | null }) {
   const { slug, preview, lang, accent } = useSite();
-  if (preview) return <span className="vs-btn vs-btn-main" aria-disabled="true">Acheter un billet{priceFrom !== null ? ` · dès ${formatXaf(priceFrom, lang)}` : ''}</span>;
+  if (preview) return <span className="vs-btn vs-btn-main" aria-disabled="true">Acheter un billet{priceFrom ? ` · dès ${formatXaf(priceFrom, lang)}` : ''}</span>;
   return <div className="vs-ticket-action"><TicketSheet slug={slug} lang={lang} accent={accent} /></div>;
 }
 

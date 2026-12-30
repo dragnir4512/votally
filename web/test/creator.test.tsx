@@ -62,6 +62,10 @@ describe('utilitaires organisateur', () => {
   it('liste de contrôle avant publication', () => {
     expect(publishChecklist(contest({ rules: '' }), 1).map((c) => c.ok)).toEqual([false, false, true]);
     expect(publishChecklist(contest(), 2).every((c) => c.ok)).toBe(true);
+    // Audit, point 4 : chaque catégorie visible doit compter au moins 2 candidats.
+    const cats = publishChecklist(contest({ activeCategories: [{ name: 'Miss', candidates: 2 }, { name: 'Mister', candidates: 1 }] }), 3).at(-1)!;
+    expect(cats).toEqual({ ok: false, label: 'Au moins 2 candidats par catégorie. À compléter ou à masquer : Mister (1)' });
+    expect(publishChecklist(contest({ activeCategories: [{ name: 'Miss', candidates: 2 }] }), 2).every((c) => c.ok)).toBe(true);
     expect(publishChecklist(contest({ endsAt: new Date(Date.now() - 1000).toISOString() }), 2)[2]!.ok).toBe(false);
   });
 

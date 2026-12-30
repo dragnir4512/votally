@@ -6,6 +6,8 @@ import { pool, q } from '../src/db';
 import { createTicketPdf } from '../src/ticket-pdf';
 import { readTicketSettings, resolveTicketLook, ticketSettingsSchema, THEMATIQUE_LOOKS } from '../src/ticketing/look';
 
+// Toujours dans le futur : la vente s'arrête après le jour de l'événement (migration 041).
+const EVENT_DAY = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 const app = createApp();
 const rnd = () => Math.random().toString(36).slice(2, 9);
 const phone = () => `6${String(Math.floor(70000000 + Math.random() * 9999999))}`;
@@ -43,7 +45,7 @@ describe('Billets personnalisés — réglages', () => {
     expect(ticketSettingsSchema.safeParse({ design: { layout: 'neon' } }).success).toBe(false);
     expect(ticketSettingsSchema.safeParse({ qr: 'x' }).success).toBe(false);
     expect(ticketSettingsSchema.safeParse({ design: { customText: 'x'.repeat(141) } }).success).toBe(false);
-    const ok = ticketSettingsSchema.parse({ event: { date: '2026-12-20', startTime: '19:30', venue: '  Palais des Congrès ' } });
+    const ok = ticketSettingsSchema.parse({ event: { date: EVENT_DAY, startTime: '19:30', venue: '  Palais des Congrès ' } });
     expect(ok.event.venue).toBe('Palais des Congrès');
     expect(readTicketSettings({ design: { primary: 'nope' } })).toEqual(ticketSettingsSchema.parse({}));
   });
@@ -94,13 +96,13 @@ describe('Billets personnalisés — réglages', () => {
     expect((await owner.get(`/contests/${contestId}/ticket-settings`)).body.event.venue).toBe('Hôtel Hilton, Yaoundé');
 
     const settings = {
-      event: { date: '2026-12-20', startTime: '19:30', doorsTime: '18:30', venue: 'Palais des Congrès', city: 'Yaoundé', practicalInfo: 'Parking gratuit', instructions: 'Présentez le QR code à l’entrée' },
+      event: { date: EVENT_DAY, startTime: '19:30', doorsTime: '18:30', venue: 'Palais des Congrès', city: 'Yaoundé', practicalInfo: 'Parking gratuit', instructions: 'Présentez le QR code à l’entrée' },
       logoKey: asset,
       design: { layout: 'affiche', primary: '#7A1F2B', accent: '#C9A227', backgroundImageKey: asset, artImageKey: null, customText: 'Tenue de soirée exigée' },
     };
     const saved = await owner.put(`/contests/${contestId}/ticket-settings`).send(settings);
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-    expect(saved.body.event.date).toBe('2026-12-20');
+    expect(saved.body.event.date).toBe(EVENT_DAY);
     expect(saved.body.look.logoKey).toBe(asset);
     const audit = await q(`SELECT action FROM audit_logs WHERE object_id = $1 AND action = 'ticketing.settings_updated'`, [contestId]);
     expect(audit.rowCount).toBe(1);
@@ -122,7 +124,7 @@ describe('Billets personnalisés — réglages', () => {
   it('billet acheté : PDF habillé, informations de l’événement, QR sans donnée sensible, passage unique', async () => {
     const owner = await creator();
     const ev = await event(owner);
-    await owner.put(`/contests/${ev.contestId}/ticket-settings`).send({ event: { date: '2026-12-20', startTime: '20:00', venue: 'Palais des Congrès', city: 'Yaoundé' } }).expect(200);
+    await owner.put(`/contests/${ev.contestId}/ticket-settings`).send({ event: { date: EVENT_DAY, startTime: '20:00', venue: 'Palais des Congrès', city: 'Yaoundé' } }).expect(200);
     const type = await owner.post(`/contests/${ev.contestId}/ticket-types`).send({ name: 'VIP', priceXaf: 5000 });
     expect(type.status).toBe(201);
     await owner.patch(`/contests/${ev.contestId}/ticketing`).send({ enabled: true }).expect(200);
@@ -145,7 +147,7 @@ describe('Billets personnalisés — réglages', () => {
     const receipt = (await request(app).get(`/public/ticket-orders/${ref}`)).body;
     expect(receipt.tickets).toHaveLength(2);
     expect(receipt.event.venue).toBe('Palais des Congrès');
-    expect(receipt.event.date).toBe('2026-12-20');
+    expect(receipt.event.date).toBe(EVENT_DAY);
     expect(receipt.look.colors.primary).toMatch(/^#[0-9A-Fa-f]{6}$/);
     for (const t of receipt.tickets) {
       expect(t.qrPayload).not.toContain(buyerPhone.slice(-6));
@@ -171,7 +173,7 @@ describe('Billets personnalisés — réglages', () => {
       for (const layout of ['affiche', 'editorial', 'classique'] as const) {
         const look = resolveTicketLook({ themeCode: th.code, ownDesign: null, siteLogoKey: null, contestLogoKey: null, eventType: null, category: null }, readTicketSettings({ design: { layout } }));
         const buf = await createTicketPdf([{ ticketCode: 'VTL-TEST', qrToken: 'x'.repeat(40), ticketType: 'Standard', contestName: 'Événement test', buyerName: 'Prénom Nom', orderReference: 'TK-TEST' }],
-          { look, event: { date: '2026-12-20', startTime: '19:00', doorsTime: null, venue: 'Lieu', city: null, practicalInfo: null, instructions: null } });
+          { look, event: { date: EVENT_DAY, startTime: '19:00', doorsTime: null, venue: 'Lieu', city: null, practicalInfo: null, instructions: null } });
         expect(buf.subarray(0, 8).toString()).toBe('%PDF-1.4');
       }
     }

@@ -262,7 +262,7 @@ function ticketPage(t: TicketPdfItem, index: number, total: number, brand: Ticke
   c.text(t.orderReference, rx, top - 106, fit(t.orderReference, W - rx - M, 7.5, 5, 'F1'), 'F1', '#17171B');
   if (t.ticketId) { c.label('Identifiant', rx, top - 126, 6, '#8E8E96'); c.text(t.ticketId, rx, top - 138, fit(t.ticketId, W - rx - M, 6.5, 4.5, 'F1'), 'F1', '#17171B'); }
   c.text(`Billet ${index + 1} / ${total} · un seul passage`, rx, top - 160, 7.5, 'F2', col.primary);
-  c.text('Billetterie VOTALLY · valable uniquement après paiement confirmé', M, 16, 6.5, 'F1', '#8E8E96');
+  c.text('Billetterie VOTALLY · valable uniquement pour une commande confirmée', M, 16, 6.5, 'F1', '#8E8E96');
   if (brand?.specimen) {
     c.fill('#FFFFFF').rect(M - 6, top - 22 - qrSize / 2 - 13, qrSize, 26);
     c.text('SPÉCIMEN — NON VALABLE', M + 2, top - 22 - qrSize / 2 - 4, 9.5, 'F2', '#C1121F');
