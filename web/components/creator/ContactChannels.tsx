@@ -14,6 +14,7 @@ export default function ContactChannels() {
   const [contacts, setContacts] = useState<Contacts | null>(null);
   const [channel, setChannel] = useState<'email' | 'sms'>('sms');
   const [target, setTarget] = useState('');
+  const [password, setPassword] = useState('');
   const [challenge, setChallenge] = useState('');
   const [code, setCode] = useState('');
   const [devCode, setDevCode] = useState('');
@@ -28,12 +29,12 @@ export default function ContactChannels() {
     try { await fn(); } catch (e) { if (!wait.fromError(e)) setError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'); } finally { setBusy(false); }
   };
   const request = () => run(async () => {
-    const r = await api<{ challenge: string; devCode?: string; message: string; retryAfter?: number }>('/me/contacts/challenge', { body: { channel, target } });
+    const r = await api<{ challenge: string; devCode?: string; message: string; retryAfter?: number }>('/me/contacts/challenge', { body: { channel, target, currentPassword: password } });
     setChallenge(r.challenge); setDevCode(r.devCode ?? ''); setMessage(r.message); wait.start(r.retryAfter);
   });
   const verify = () => run(async () => {
     await api('/me/contacts/verify', { body: { challenge, code } });
-    setChallenge(''); setCode(''); setTarget(''); setDevCode(''); setMessage('Coordonnée ajoutée et vérifiée.'); await load();
+    setChallenge(''); setCode(''); setTarget(''); setPassword(''); setDevCode(''); setMessage('Coordonnée ajoutée et vérifiée.'); await load();
   });
   const pick = (c: 'email' | 'sms') => { setChannel(c); setChallenge(''); setCode(''); setError(''); };
   return (
@@ -51,8 +52,10 @@ export default function ContactChannels() {
           </div>
           {!challenge ? <>
             <label className="field"><span>{channel === 'email' ? 'Adresse email' : 'Numéro de téléphone'}</span><input className="input" type={channel === 'email' ? 'email' : 'tel'} value={target} onChange={(e) => setTarget(e.target.value)} placeholder={channel === 'email' ? 'vous@exemple.com' : '+237 6XX XXX XXX'} /></label>
+            <label className="field"><span>Mot de passe actuel</span><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            <p className="muted small">Il confirme que c’est bien toi : ces coordonnées reçoivent les codes de connexion et de retrait.</p>
             <CooldownNote remaining={wait.remaining} label={wait.label} />
-            <button className="vt-btn vt-btn-dark vt-btn-sm" type="button" disabled={busy || !target.trim() || wait.active} onClick={request}><Plus size={16} aria-hidden="true" />{wait.active ? `Nouveau code dans ${wait.label}` : 'Recevoir un code de vérification'}</button>
+            <button className="vt-btn vt-btn-dark vt-btn-sm" type="button" disabled={busy || !target.trim() || !password || wait.active} onClick={request}><Plus size={16} aria-hidden="true" />{wait.active ? `Nouveau code dans ${wait.label}` : 'Recevoir un code de vérification'}</button>
           </> : <>
             <p className="muted small">Code envoyé à {target}. Saisis-le pour valider cette coordonnée.</p>
             {devCode && <p className="devhint">Mode développement : code {devCode}</p>}

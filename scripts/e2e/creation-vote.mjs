@@ -96,7 +96,7 @@ await step('Étape 2 · Miss et Mister, candidats', p, async () => {
   check('Miss et Mister : Miss et Mister cochées par défaut', on.some((x) => /^Miss$/.test(x.trim())) && on.some((x) => /^Mister$/.test(x.trim())), on.join(' | '));
   const people = [['Aïcha Mbarga', 'Miss', 0, { Âge: '22', Ville: 'Douala', 'Études ou métier': 'Étudiante en droit', Taille: '1,76 m' }],
     ['Brenda Tchoua', 'Miss', 2, { Âge: '21', Ville: 'Bertoua' }], ['Paul Ndi', 'Mister', 1, { Âge: '23', Ville: 'Yaoundé' }],
-    ['Eric Mba', 'Mister', 3, {}], ['Chantal Eyenga', 'Miss Photogénie', 4, {}]];
+    ['Eric Mba', 'Mister', 3, {}], ['Chantal Eyenga', 'Miss Photogénie', 4, {}], ['Diane Fotso', 'Miss Photogénie', 5, {}]];
   for (const [i, [name, cat, img, details]] of people.entries()) {
     if (i >= 2) await p.getByRole('button', { name: /\+ Ajouter un/ }).click();
     const row = p.locator('.vc-row').nth(i);
@@ -118,7 +118,7 @@ await step('Étape 2 · Miss et Mister, candidats', p, async () => {
   const cands = (await (await p.request.get(`${WEB}/api/contests/${contestId}/candidates`)).json()).candidates;
   const cats = (await (await p.request.get(`${WEB}/api/contests/${contestId}/categories`)).json()).categories;
   const aicha = cands.find((c) => c.name === 'Aïcha Mbarga');
-  check('5 candidats enregistrés avec photo', cands.length === 5 && cands.every((c) => c.imageKey), `${cands.length} candidats, ${cands.filter((c) => c.imageKey).length} photos`);
+  check('6 candidats enregistrés avec photo', cands.length === 6 && cands.every((c) => c.imageKey), `${cands.length} candidats, ${cands.filter((c) => c.imageKey).length} photos`);
   check('3 catégories créées (Miss, Mister, Miss Photogénie)', cats.filter((c) => c.isActive).map((c) => c.name).sort().join(',') === 'Miss,Miss Photogénie,Mister', cats.map((c) => c.name).join(','));
   check('Fiche d’Aïcha : âge, ville, études, taille', aicha.profile.age === 22 && aicha.profile.city === 'Douala' && aicha.profile.height === '1,76 m', JSON.stringify(aicha.profile));
   void cur;

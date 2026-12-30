@@ -1,5 +1,6 @@
-import { Router } from 'express';
-import bcrypt from 'bcryptjs';
+import { EVENT_ACCESS_ATTEMPTS, countAttempt } from '../attempts.js';
+import { eventPasswordOk } from './public.js';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
 import { q, withTx } from '../db.js';
@@ -63,7 +64,23 @@ function assertOrderLimits(type: { name: string; min_per_order: number; max_per_
   }
 }
 
-async function loadTicketContest(slug: string, password?: string) {
+/** Exécute une recherche par code d'accès : les codes faux sont limités par événement et par adresse IP. */
+async function withAccessCode<T>(req: Request, contestId: string, find: () => Promise<T>): Promise<T> {
+  const release = await countAttempt('ticket-code', `${contestId}:${req.ip}`, EVENT_ACCESS_ATTEMPTS);
+  const found = await find();
+  if (found) await release();
+  return found;
+}
+
+/** Offre achetable : publique, ou réservée si le code est le bon. Un code faux n'est compté que s'il est nécessaire. */
+async function findType(req: Request, db: Parameters<typeof purchasableType>[0], ticketTypeId: string, contestId: string, code: string | null) {
+  const open = await purchasableType(db, ticketTypeId, contestId, null);
+  if (open || !code) return open;
+  return withAccessCode(req, contestId, () => purchasableType(db, ticketTypeId, contestId, code));
+}
+
+async function loadTicketContest(req: Request) {
+  const slug = req.params.slug as string;
   const contest = (await q(
     `SELECT id, name, slug, status, visibility, access_password_hash, ticketing_enabled,
             ticket_sales_state(event_mode, status, ticketing_enabled, cancelled_at, ticket_settings) AS sales_state
@@ -72,7 +89,7 @@ async function loadTicketContest(slug: string, password?: string) {
   )).rows[0];
   if (!contest) throw new HttpError(404, 'Événement introuvable', 'not_found');
   if (contest.visibility === 'private' && contest.access_password_hash) {
-    if (!password || !(await bcrypt.compare(password, contest.access_password_hash))) {
+    if (!(await eventPasswordOk(req, contest, req.header('x-contest-password')))) {
       throw new HttpError(401, 'Mot de passe de l’événement requis', 'password_required');
     }
   }
@@ -93,11 +110,10 @@ async function loadTicketContest(slug: string, password?: string) {
 }
 
 ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
-  const contest = await loadTicketContest(
-    req.params.slug as string,
-    req.header('x-contest-password') ?? undefined,
-  );
+  const contest = await loadTicketContest(req);
   const code = accessCodeSchema.parse(typeof req.query.code === 'string' ? req.query.code : undefined) || null;
+  if (code) await withAccessCode(req, contest.id, async () => (await q(
+    `SELECT 1 FROM ticket_types WHERE contest_id = $1 AND is_active AND visibility = 'code' AND access_code = $2 LIMIT 1`, [contest.id, code])).rows[0]);
   const rows = await q(
     `SELECT t.id, t.name, t.description, t.price_xaf, t.capacity,
             t.sales_start_at, t.sales_end_at, t.access_conditions, t.visibility,
@@ -130,14 +146,11 @@ ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
 
 ticketingRouter.post('/contests/:slug/ticket-quote', ah(async (req, res) => {
   const body = z.object({ items: itemsSchema, accessCode: accessCodeSchema }).parse(req.body);
-  const contest = await loadTicketContest(
-    req.params.slug as string,
-    req.header('x-contest-password') ?? undefined,
-  );
+  const contest = await loadTicketContest(req);
   let subtotal = 0;
   const lines = [];
   for (const item of body.items) {
-    const type = await purchasableType({ query: q }, item.ticketTypeId, contest.id, body.accessCode || null);
+    const type = await findType(req, { query: q }, item.ticketTypeId, contest.id, body.accessCode || null);
     if (!type) throw new HttpError(400, 'Type de billet indisponible', 'ticket_type_unavailable');
     assertOrderLimits(type, item.quantity);
     const lineTotal = Number(type.price_xaf) * item.quantity;
@@ -154,10 +167,7 @@ ticketingRouter.post('/contests/:slug/ticket-quote', ah(async (req, res) => {
 
 ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
   const body = checkoutSchema.parse(req.body);
-  const contest = await loadTicketContest(
-    req.params.slug as string,
-    req.header('x-contest-password') ?? undefined,
-  );
+  const contest = await loadTicketContest(req);
   const provider = defaultPaymentProvider();
   const phone = normalizePhone(body.phone);
   const idem = req.header('idempotency-key')?.slice(0, 100) || null;
@@ -186,7 +196,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
     const buyerHash = hashTarget(phone);
     for (const item of [...body.items].sort((a, b) => a.ticketTypeId.localeCompare(b.ticketTypeId))) {
       // Visibilité et appartenance vérifiées AVANT de verrouiller le stock.
-      const type = await purchasableType(cx, item.ticketTypeId, contest.id, body.accessCode || null);
+      const type = await findType(req, cx, item.ticketTypeId, contest.id, body.accessCode || null);
       if (!type) throw new HttpError(400, 'Type de billet indisponible', 'ticket_type_unavailable');
       assertOrderLimits(type, item.quantity);
       // Verrou, période de vente, stock, limites par commande et par acheteur (028).

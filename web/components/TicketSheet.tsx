@@ -92,7 +92,11 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
         setLoaded(true);
         if (accessCode) setCodeMessage(result.codeAccepted ? 'Code accepté : les offres réservées sont affichées.' : 'Code inconnu pour cet événement.');
       })
-      .catch(() => { if (active) setLoaded(true); });
+      .catch((e) => {
+        if (!active) return;
+        if (accessCode && e instanceof ApiError && e.status === 429) setCodeMessage(e.message);
+        setLoaded(true);
+      });
     return () => { active = false; };
   }, [slug, accessCode, preloaded]);
 

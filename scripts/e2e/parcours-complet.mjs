@@ -61,8 +61,7 @@ await step('Inscription', async () => {
   await p.getByLabel('Email').fill(email);
   await p.getByLabel('Mot de passe', { exact: true }).fill('court1A');
   await p.locator('input[type=checkbox]').check();
-  await p.getByRole('button', { name: 'Recevoir mon code' }).click();
-  const tooShort = await p.locator('input[type=password]').evaluate((el) => !el.checkValidity());
+  const tooShort = await p.getByRole('button', { name: 'Recevoir mon code' }).isDisabled();   // bouton grisé depuis la refonte
   check('Auth · mot de passe trop court bloqué avant envoi', tooShort);
   await p.getByLabel('Mot de passe', { exact: true }).fill(password1);
   await p.getByRole('button', { name: 'Recevoir mon code' }).click();

@@ -1,4 +1,5 @@
 import { Router, type Request } from 'express';
+import { EVENT_ACCESS_ATTEMPTS, countAttempt } from '../attempts.js';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
@@ -31,13 +32,22 @@ export function publicEventType(et: any, siteContent: any) {
     layout: typeof setup.layout === 'string' ? setup.layout : 'grid', fields };
 }
 
+/** Mot de passe d'un événement privé, avec un nombre d'essais ratés limité par événement et par adresse IP. */
+export async function eventPasswordOk(req: Request, contest: { id: string; access_password_hash: string }, given: string | undefined): Promise<boolean> {
+  if (!given) return false;
+  const release = await countAttempt('event-password', `${contest.id}:${req.ip}`, EVENT_ACCESS_ATTEMPTS);
+  const ok = await bcrypt.compare(given, contest.access_password_hash);
+  if (ok) await release();
+  return ok;
+}
+
 /** Concours visible publiquement (jamais les brouillons ; mot de passe vérifié pour les concours privés). */
 async function loadPublicContest(req: Request, slug: string) {
   const c = (await q(`SELECT * FROM contests WHERE slug = $1 AND status IN ('active','paused','closed') AND moderation_hidden_at IS NULL`, [slug.toLowerCase()])).rows[0];
   if (!c) throw new HttpError(404, 'Concours introuvable', 'not_found');
   if (c.visibility === 'private' && c.access_password_hash) {
     const given = req.header('x-contest-password') ?? '';
-    if (!given || !(await bcrypt.compare(given, c.access_password_hash))) throw new HttpError(401, 'Mot de passe du concours requis', 'password_required');
+    if (!(await eventPasswordOk(req, c, given))) throw new HttpError(401, 'Mot de passe du concours requis', 'password_required');
   }
   return c;
 }
