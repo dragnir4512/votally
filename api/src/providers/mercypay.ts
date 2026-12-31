@@ -522,7 +522,7 @@ export const mercyPayProvider: PaymentProvider = {
       }, mercyPayPayoutIdempotencyKey(reference));
     } catch (error) {
       if (error instanceof PaymentProviderError && !error.ambiguous && DEFINITIVE_PAYOUT_ERRORS.has(error.detail.status ?? 0)) {
-        console.warn('[mercypay] retrait refusé à la création', reference, error.detail.status, error.detail.code ?? '-');
+        console.warn('[mercypay] retrait refusé à la création', reference, error.detail.status, error.detail.code ?? '-', `param=${error.detail.param ?? '-'}`, error.detail.message ?? '-');
         return definitiveFailure(error);
       }
       // Réseau, délai, 5xx, 409, 429 : on ne sait pas si le retrait existe. Rien n'est conclu.
