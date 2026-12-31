@@ -1,10 +1,12 @@
 import { Router } from 'express';
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
 import { q, withTx } from '../db.js';
 import { OTP_RESEND_SECONDS, consumeOtp, issueOtp, normalizePhone, requireAuth } from '../security.js';
 import { defaultPayoutProvider, email, sms } from '../providers.js';
+import { PASSWORD_CONFIRM_ATTEMPTS, countAttempt } from '../attempts.js';
 import { dispatchPayout } from '../payouts.js';
 import { config, isProd } from '../config.js';
 import { sniffDocument } from '../images.js';
@@ -51,8 +53,15 @@ accountRouter.get('/me/contacts', ah(async (req, res) => {
   res.json({ contacts: { email: u.email, emailVerified: !!u.email_verified_at, phone: u.phone ? maskContactPhone(u.phone) : null, phoneVerified: !!u.phone_verified_at } });
 }));
 accountRouter.post('/me/contacts/challenge', ah(async (req, res) => {
-  const b = z.object({ channel: z.enum(['email', 'sms']), target: z.string().min(3).max(254) }).strict().parse(req.body);
+  const b = z.object({ channel: z.enum(['email', 'sms']), target: z.string().min(3).max(254), currentPassword: z.string().max(200).optional() }).strict().parse(req.body);
   const target = b.channel === 'email' ? z.string().email().parse(b.target).toLowerCase() : normalizePhone(b.target);
+  // Une session ouverte (téléphone emprunté, cookie volé) ne suffit pas : ces coordonnées reçoivent les codes de
+  // connexion, de réinitialisation du mot de passe et de retrait.
+  if (!b.currentPassword) throw new HttpError(403, 'Saisis ton mot de passe actuel pour modifier tes coordonnées', 'password_confirmation_required');
+  const release = await countAttempt('contact-password', req.user!.id, PASSWORD_CONFIRM_ATTEMPTS);
+  const me = (await q('SELECT password_hash FROM users WHERE id = $1 AND deleted_at IS NULL', [req.user!.id])).rows[0];
+  if (!me || !(await bcrypt.compare(b.currentPassword, me.password_hash))) throw new HttpError(403, 'Mot de passe actuel incorrect', 'password_confirmation_invalid');
+  await release();
   const col = b.channel === 'email' ? 'email' : 'phone';
   const duplicate = (await q(`SELECT id FROM users WHERE ${col} = $1 AND id <> $2 AND deleted_at IS NULL`, [target, req.user!.id])).rows[0];
   if (duplicate) throw new HttpError(409, 'Cette coordonnée est déjà utilisée par un autre compte', 'contact_in_use');
@@ -75,7 +84,17 @@ accountRouter.post('/me/contacts/verify', ah(async (req, res) => {
   const col = channel === 'email' ? 'email' : 'phone', verifiedCol = channel === 'email' ? 'email_verified_at' : 'phone_verified_at';
   const duplicate = (await q(`SELECT id FROM users WHERE ${col} = $1 AND id <> $2 AND deleted_at IS NULL`, [target, req.user!.id])).rows[0];
   if (duplicate) throw new HttpError(409, 'Cette coordonnée est déjà utilisée par un autre compte', 'contact_in_use');
+  const before = (await q('SELECT email, phone, email_verified_at, phone_verified_at FROM users WHERE id = $1', [req.user!.id])).rows[0];
   await q(`UPDATE users SET ${col} = $2, ${verifiedCol} = now() WHERE id = $1`, [req.user!.id, target]);
+  q('SELECT audit($1, $2, $3, $4, $5)', [req.user!.id, 'user', `account.${col}_changed`, 'auth_account', req.user!.id])
+    .catch((error) => console.error('[auth-audit]', error?.code ?? 'failed'));
+  // Prévenir l'ancienne coordonnée : le vrai titulaire du compte voit un changement qu'il n'a pas fait.
+  if (before?.[col] !== target) {
+    const notice = `VOTALLY : ${channel === 'email' ? 'l’adresse email' : 'le numéro'} de votre compte vient d’être modifié. Si ce n’est pas vous, réinitialisez votre mot de passe et contactez-nous.`;
+    const alert = before?.email && before.email_verified_at ? email.send({ to: before.email, subject: 'VOTALLY — Coordonnées modifiées', text: notice })
+      : before?.phone && before.phone_verified_at ? sms.send(before.phone, notice) : null;
+    alert?.catch(() => console.error('[contact] alerte de changement non envoyée'));
+  }
   res.json({ message: 'Coordonnée vérifiée et enregistrée' });
 }));
 

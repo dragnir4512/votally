@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { OperatorMark } from './ui/Operator';
 import { confirmationVars } from './VoteConfirmation';
 import { api, ApiError } from '../lib/client';
-import { CARD_MIN_XAF, formatXaf, inferCameroonPaymentMethod, validPhone, uuid } from '../lib/format';
+import { CARD_MIN_XAF, formatXaf, inferCameroonPaymentMethod, ticketPrice, validPhone, uuid } from '../lib/format';
 
 export type TicketType = {
   id: string;
@@ -66,6 +66,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
       .map((t) => ({ ticketTypeId: t.id, quantity: quantities[t.id]! })),
     [types, quantities],
   );
+  const isFree = quote ? quote.totalXaf === 0 : types.length > 0 && types.every((t) => t.priceXaf === 0);   // commande gratuite (042) : ni moyen de paiement, ni page de paiement
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const cardAllowed = !quote || quote.totalXaf >= CARD_MIN_XAF;
   // E-mail facultatif, y compris pour la carte : vérifié seulement s'il est saisi.
@@ -91,7 +92,11 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
         setLoaded(true);
         if (accessCode) setCodeMessage(result.codeAccepted ? 'Code accepté : les offres réservées sont affichées.' : 'Code inconnu pour cet événement.');
       })
-      .catch(() => { if (active) setLoaded(true); });
+      .catch((e) => {
+        if (!active) return;
+        if (accessCode && e instanceof ApiError && e.status === 429) setCodeMessage(e.message);
+        setLoaded(true);
+      });
     return () => { active = false; };
   }, [slug, accessCode, preloaded]);
 
@@ -171,13 +176,18 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
           buyerName: buyerName.trim(),
           phone,
           ...(email.trim() ? { email: email.trim() } : {}),
-          method,
+          ...(isFree ? {} : { method }),
           items,
           ...(accessCode ? { accessCode } : {}),
         },
         headers: { 'Idempotency-Key': idem.current },
       });
       setOrder(result);
+      // Commande gratuite : confirmée tout de suite, on affiche les billets sans attendre de paiement.
+      if (result.status === 'confirmed') {
+        const done = await api<{ tickets: Ticket[] }>(`/public/ticket-orders/${encodeURIComponent(result.reference)}`).catch(() => null);
+        if (done) setTickets(done.tickets ?? []);
+      }
       if (result.authorizationUrl) window.location.assign(result.authorizationUrl);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'La commande n’a pas pu être créée.');
@@ -217,7 +227,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
             {confirmed ? (
               <div className="ticket-sheet-success">
                 <div className="ticket-success-mark">✓</div>
-                <h3>{isFrench ? 'Paiement confirmé' : 'Payment confirmed'}</h3>
+                <h3>{order!.totalXaf === 0 ? (isFrench ? 'Réservation confirmée' : 'Booking confirmed') : (isFrench ? 'Paiement confirmé' : 'Payment confirmed')}</h3>
                 <p>{isFrench ? 'Tes billets sont prêts. Affiche-les sur ton téléphone ou télécharge le PDF pour présenter les QR codes à l’entrée.' : 'Your tickets are ready. Show them on your phone or download the PDF to present the QR codes at the entrance.'}</p>
                 <a className="btn btn-primary block" href={`/paiement/billets/${encodeURIComponent(order!.reference)}`}>
                   {isFrench ? 'Afficher mes billets (QR codes)' : 'Show my tickets (QR codes)'}
@@ -264,7 +274,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
                   <p className="ticket-sheet-intro">{isFrench ? 'Choisis les billets et les quantités souhaitées.' : 'Choose your ticket types and quantities.'}</p>
                   {types.map((type) => (
                     <article className={`ticket-type-row ${type.salesState && type.salesState !== 'on_sale' ? 'is-unavailable' : ''}`} key={type.id}>
-                      <div className="ticket-type-copy"><strong>{type.name}{type.visibility === 'code' && <em className="ticket-type-reserved">{isFrench ? ' · accès réservé' : ' · restricted'}</em>}</strong>{type.description && <p>{type.description}</p>}<span>{formatXaf(type.priceXaf, lang)} {isFrench ? ' / billet' : ' / ticket'}</span>
+                      <div className="ticket-type-copy"><strong>{type.name}{type.visibility === 'code' && <em className="ticket-type-reserved">{isFrench ? ' · accès réservé' : ' · restricted'}</em>}</strong>{type.description && <p>{type.description}</p>}<span>{ticketPrice(type.priceXaf, lang)}{type.priceXaf > 0 && (isFrench ? ' / billet' : ' / ticket')}</span>
                         {type.accessConditions && <p className="ticket-type-conditions">{type.accessConditions}</p>}
                         {type.salesState === 'upcoming' && type.salesStartAt && <small>{isFrench ? 'En vente à partir du ' : 'On sale from '}{new Date(type.salesStartAt).toLocaleString(isFrench ? 'fr-FR' : 'en-GB', { timeZone: 'Africa/Douala', dateStyle: 'medium', timeStyle: 'short' })}</small>}
                         {type.salesState === 'sold_out' && <small>{isFrench ? 'Complet' : 'Sold out'}</small>}
@@ -291,15 +301,15 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
 
                 <div className="ticket-sheet-form">
                   <label>{isFrench ? 'Nom du titulaire' : 'Ticket holder name'}<input value={buyerName} onChange={(e) => setBuyerName(e.target.value)} maxLength={120} placeholder={isFrench ? 'Nom complet' : 'Full name'} /></label>
-                  <label>{method === 'card' ? (isFrench ? 'Téléphone' : 'Phone') : (isFrench ? 'Téléphone Mobile Money' : 'Mobile Money phone')}<div className="ticket-phone-field"><span>+237</span><input type="tel" inputMode="tel" value={phone} onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected && method !== 'card') setMethod(detected); }} placeholder="6XX XXX XXX" /></div>{method !== 'card' && inferCameroonPaymentMethod(phone) && <small>{isFrench ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Modifiable si le numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if the number was ported.`}</small>}</label>
+                  <label>{method === 'card' || isFree ? (isFrench ? 'Téléphone' : 'Phone') : (isFrench ? 'Téléphone Mobile Money' : 'Mobile Money phone')}<div className="ticket-phone-field"><span>+237</span><input type="tel" inputMode="tel" value={phone} onChange={(e) => { const next = e.target.value.replace(/[^\d+\s]/g, ''); setPhone(next); const detected = inferCameroonPaymentMethod(next); if (detected && method !== 'card') setMethod(detected); }} placeholder="6XX XXX XXX" /></div>{!isFree && method !== 'card' && inferCameroonPaymentMethod(phone) && <small>{isFrench ? `Réseau détecté : ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. Modifiable si le numéro a été porté.` : `Detected network: ${inferCameroonPaymentMethod(phone) === 'mtn_momo' ? 'MTN Mobile Money' : 'Orange Money'}. You can change it if the number was ported.`}</small>}</label>
                   <label>{isFrench ? 'E-mail (facultatif)' : 'Email (optional)'}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.com" /></label>
-                  <fieldset className="ticket-methods"><legend>{isFrench ? 'Moyen de paiement' : 'Payment method'}</legend>
+                  {!isFree && <fieldset className="ticket-methods"><legend>{isFrench ? 'Moyen de paiement' : 'Payment method'}</legend>
                     <label className={method === 'mtn_momo' ? 'selected' : ''}><input type="radio" name="ticket-method" checked={method === 'mtn_momo'} onChange={() => setMethod('mtn_momo')} /><OperatorMark method="mtn_momo" size="sm" /> MTN MoMo</label>
                     <label className={method === 'orange_money' ? 'selected' : ''}><input type="radio" name="ticket-method" checked={method === 'orange_money'} onChange={() => setMethod('orange_money')} /><OperatorMark method="orange_money" size="sm" /> Orange Money</label>
                     <label className={method === 'card' ? 'selected' : ''} aria-disabled={!cardAllowed}><input type="radio" name="ticket-method" checked={method === 'card'} disabled={!cardAllowed} onChange={() => setMethod('card')} /><OperatorMark method="card" size="sm" /> {isFrench ? 'Carte bancaire' : 'Bank card'}</label>
                     {cardAllowed && method === 'card' && <small>{isFrench ? 'Après validation, tu saisiras ta carte sur la page sécurisée Mercy Pay.' : 'You will enter your card on the secure Mercy Pay page.'}</small>}
                     {!cardAllowed && <small>{isFrench ? `Carte disponible à partir de ${formatXaf(CARD_MIN_XAF, lang)}.` : `Card available from ${formatXaf(CARD_MIN_XAF, lang)}.`}</small>}
-                  </fieldset>
+                  </fieldset>}
                 </div>
 
                 <div className="ticket-sheet-total">
@@ -311,9 +321,9 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
 
                 {error && <p className="ticket-sheet-error" role="alert">{error}</p>}
                 <button type="button" className="btn btn-primary block ticket-submit" disabled={busy || quoteBusy || !quote || !totalQuantity || !buyerName.trim() || !validPhone(phone) || !emailOk} onClick={submit}>
-                  {busy ? (isFrench ? 'Préparation du paiement…' : 'Preparing payment…') : quote ? (isFrench ? 'Payer ' + formatXaf(quote.totalXaf, lang) : 'Pay ' + formatXaf(quote.totalXaf, lang)) : (isFrench ? 'Sélectionne tes billets' : 'Select tickets')}
+                  {busy ? (isFrench ? 'Préparation du paiement…' : 'Preparing payment…') : isFree ? (isFrench ? 'Obtenir mes billets gratuits' : 'Get my free tickets') : quote ? (isFrench ? 'Payer ' + formatXaf(quote.totalXaf, lang) : 'Pay ' + formatXaf(quote.totalXaf, lang)) : (isFrench ? 'Sélectionne tes billets' : 'Select tickets')}
                 </button>
-                <p className="ticket-sheet-footnote">{isFrench ? 'Le billet est émis uniquement après confirmation effective du paiement. En payant, tu acceptes les ' : 'Tickets are issued only after payment is confirmed. By paying, you accept the '}<a href={platformHref('/legal/conditions')} target="_blank" rel="noopener">{isFrench ? 'conditions d’utilisation' : 'terms of use'}</a>{isFrench ? ' et la ' : ' and the '}<a href={platformHref('/legal/confidentialite')} target="_blank" rel="noopener">{isFrench ? 'politique de confidentialité' : 'privacy policy'}</a>.</p>
+                <p className="ticket-sheet-footnote">{isFree ? (isFrench ? 'Billet gratuit, émis tout de suite. En le réservant, tu acceptes les ' : 'Free ticket, issued right away. By booking, you accept the ') : (isFrench ? 'Le billet est émis uniquement après confirmation effective du paiement. En payant, tu acceptes les ' : 'Tickets are issued only after payment is confirmed. By paying, you accept the ')}<a href={platformHref('/legal/conditions')} target="_blank" rel="noopener">{isFrench ? 'conditions d’utilisation' : 'terms of use'}</a>{isFrench ? ' et la ' : ' and the '}<a href={platformHref('/legal/confidentialite')} target="_blank" rel="noopener">{isFrench ? 'politique de confidentialité' : 'privacy policy'}</a>.</p>
               </>
             )}
           </section>

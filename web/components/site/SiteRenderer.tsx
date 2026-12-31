@@ -119,7 +119,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     : closed ? 'Votes clôturés' : contest.status === 'paused' ? 'Votes en pause' : upcoming && contest.startsAt ? `Ouverture le ${fmtDate(contest.startsAt)}` : 'Les votes sont ouverts';
   const ticketFrom = data.ticketTypes.length ? Math.min(...data.ticketTypes.map((t) => t.priceXaf)) : null;
   const kindWord = (() => { const kinds = new Set(candidates.map((c) => c.kind ?? 'candidate')); return kinds.size === 1 ? KIND_PLURAL[[...kinds][0]!] ?? 'participants' : (data.eventType?.participantLabelPlural?.toLowerCase() ?? 'participants'); })();
-  const priceText = ticketingOnly ? (ticketFrom ? `billets dès ${formatXaf(ticketFrom, 'fr')}` : 'billetterie') : contest.voteType === 'free' ? 'Vote gratuit' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote`;
+  const priceText = ticketingOnly ? (ticketFrom ? `billets dès ${formatXaf(ticketFrom, 'fr')}` : ticketFrom === 0 ? 'billets gratuits' : 'billetterie') : contest.voteType === 'free' ? 'Vote gratuit' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote`;
   const resultsPublic = contest.resultsDisplay !== 'hidden';
   // Un lien « Billets » n'est proposé que si le site a réellement une section Billets où acheter (sinon : bouton sans effet).
   const canBuyTickets = data.ticketTypes.length > 0 && site.sections.some((s) => s.kind === 'tickets');

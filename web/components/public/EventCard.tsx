@@ -27,7 +27,7 @@ export default function EventCard({ e }: { e: EventSummary }) {
             {vote && <div><dt>Vote</dt><dd>{vote}</dd></div>}
           </dl>
           <p className="vt-event-foot">
-            <span>{[timing ?? e.location, e.ticketing && e.ticketing.open !== false ? (e.ticketing.fromXaf ? `Billets dès ${fcfa(e.ticketing.fromXaf)}` : 'Billetterie ouverte') : null].filter(Boolean).join(' · ')}</span>
+            <span>{[timing ?? e.location, e.ticketing && e.ticketing.open !== false ? (e.ticketing.fromXaf ? `Billets dès ${fcfa(e.ticketing.fromXaf)}` : e.ticketing.fromXaf === 0 ? 'Billets gratuits' : 'Billetterie ouverte') : null].filter(Boolean).join(' · ')}</span>
             <span className="vt-event-go" aria-hidden="true">→</span>
           </p>
         </div>
@@ -42,7 +42,7 @@ function TicketingEventCard({ e }: { e: EventSummary }) {
   const accent = sanitizeColor(e.primaryColor, '#D71920');
   const label = e.cancelled ? 'Annulé' : TICKET_PHASE_LABEL[e.phase];
   const when = eventDateLabel(e.eventDate);
-  const price = e.ticketing?.fromXaf ? `Dès ${fcfa(e.ticketing.fromXaf)}` : null;
+  const price = e.ticketing?.fromXaf ? `Dès ${fcfa(e.ticketing.fromXaf)}` : e.ticketing?.fromXaf === 0 ? 'Gratuit' : null;
   return (
     <article className={`vt-event-card is-ticketing phase-${e.phase}`}>
       <Link href={`/${e.slug}`} className="vt-event-link" aria-label={`${e.name}, ${label}`}>

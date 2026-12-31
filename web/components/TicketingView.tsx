@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { api } from '../lib/client';
-import { formatXaf, mediaUrl, sanitizeColor } from '../lib/format';
+import { formatXaf, mediaUrl, sanitizeColor, ticketPrice } from '../lib/format';
 import { ticketSalesOpen, type ContestPage } from '../lib/types';
 import ShareBar from './ShareBar';
 import TicketSheet, { type TicketType } from './TicketSheet';
@@ -107,7 +107,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
                 <dl className="ev-stats">
                   {info?.startTime && <div><dt>{fr ? 'Début' : 'Starts'}</dt><dd>{time(info.startTime)}</dd></div>}
                   {info?.doorsTime && <div><dt>{fr ? 'Ouverture des portes' : 'Doors open'}</dt><dd>{time(info.doorsTime)}</dd></div>}
-                  {from !== null && <div><dt>{fr ? 'Billets dès' : 'Tickets from'}</dt><dd>{formatXaf(from, lang)}</dd></div>}
+                  {from !== null && <div><dt>{from === 0 ? (fr ? 'Billets' : 'Tickets') : fr ? 'Billets dès' : 'Tickets from'}</dt><dd>{ticketPrice(from, lang)}</dd></div>}
                   {venue && <div><dt>{fr ? 'Lieu' : 'Venue'}</dt><dd className="tk-venue">{venue}</dd></div>}
                 </dl>
               </aside>
@@ -143,7 +143,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
                         {o.accessConditions && <p className="tk-offer-cond">{o.accessConditions}</p>}
                       </div>
                       <div className="tk-offer-side">
-                        <strong>{formatXaf(o.priceXaf, lang)}</strong>
+                        <strong>{ticketPrice(o.priceXaf, lang)}</strong>
                         <small>{offerState(o)}</small>
                         <TicketSheet slug={contest.slug} lang={lang} accent={color} preloaded={offers} preselectTypeId={o.id} disabled={(o.salesState ?? 'on_sale') !== 'on_sale'}
                           buttonClassName="vt-btn vt-btn-dark vt-btn-sm" label={fr ? 'Choisir' : 'Select'} />
@@ -154,7 +154,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
               )}
               <ol className="tk-steps" aria-label={fr ? 'Comment ça marche' : 'How it works'}>
                 <li><b>1</b><span>{fr ? 'Choisissez vos billets et leur nombre.' : 'Pick your tickets.'}</span></li>
-                <li><b>2</b><span>{fr ? 'Payez par Mobile Money (MTN, Orange) ou par carte.' : 'Pay with Mobile Money or card.'}</span></li>
+                <li><b>2</b><span>{onSale.length > 0 && onSale.every((o) => o.priceXaf === 0) ? (fr ? 'Indiquez votre nom et votre téléphone : c’est gratuit.' : 'Enter your name and phone: it’s free.') : (fr ? 'Payez par Mobile Money (MTN, Orange) ou par carte.' : 'Pay with Mobile Money or card.')}</span></li>
                 <li><b>3</b><span>{fr ? 'Recevez vos billets numériques avec QR code, à présenter à l’entrée.' : 'Get your digital tickets with a QR code.'}</span></li>
               </ol>
             </div>

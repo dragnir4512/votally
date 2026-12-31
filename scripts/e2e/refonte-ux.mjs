@@ -94,11 +94,13 @@ await step('Création : cartes à icônes', p, async () => {
   check('Catégories proposées en tuiles cochables', on >= 2, `${on} cochées`);
   const people = ['Locko', 'Tenor', 'Charlotte Dipanda', 'Blanche Bailly'];
   const catNames = await p.locator('.vc-cat-tiles button.on').allInnerTexts();
+  // Publication : au moins 2 candidats par catégorie (migration 042) ; on garde deux catégories de deux candidats.
+  for (const extra of catNames.slice(2)) await p.locator('.vc-cat-tiles button', { hasText: extra.trim() }).first().click();
   for (const [i, nm] of people.entries()) {
     if (i >= 2) await p.getByRole('button', { name: /\+ Ajouter un/ }).click();
     const row = p.locator('.vc-row').nth(i);
     await row.locator('input[type=text], input:not([type])').first().fill(nm);
-    await row.locator('select').selectOption(catNames[i < 3 ? 0 : 1].trim());
+    await row.locator('select').selectOption(catNames[i < 2 ? 0 : 1].trim());
     await row.locator('.vc-photo input[type=file]').setInputFiles(`${IMG}/p${i + 1}.jpg`);
   }
   await p.getByRole('button', { name: /Continuer : la thématique/ }).click();

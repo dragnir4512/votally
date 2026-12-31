@@ -117,7 +117,7 @@ await step('Accueil', v, async () => {
   // L'accueil est mis en cache 30 s (revalidate) : on attend que l'événement publié y apparaisse.
   let found = false;
   for (let i = 0; i < 10 && !found; i++) {
-    await v.goto(`${WEB}/`, { waitUntil: 'networkidle' });
+    await v.goto(`${WEB}/`, { waitUntil: 'load' });
     found = await v.locator('#billets').getByText(eventName).isVisible().catch(() => false);
     if (!found) await v.waitForTimeout(4000);
   }
@@ -136,7 +136,7 @@ await step('Accueil', v, async () => {
   check('Billetterie · titre « Billets en vente », tri par date la plus proche', /Billets en vente/.test(await v.locator('h1').innerText()) && sort === 'ending', sort);
   await shot(v, 'rubrique-billetterie');
   // La liste est mise en cache 30 s : on attend que l'événement publié y figure.
-  for (let i = 0; i < 10 && !(await v.getByRole('link', { name: new RegExp(eventName) }).count()); i++) { await v.waitForTimeout(4000); await v.reload({ waitUntil: 'networkidle' }); }
+  for (let i = 0; i < 10 && !(await v.getByRole('link', { name: new RegExp(eventName) }).count()); i++) { await v.waitForTimeout(4000); await v.reload({ waitUntil: 'load' }); }
   await v.getByRole('link', { name: new RegExp(eventName) }).first().click();
   await v.waitForURL(new RegExp(`/${slug}$`));
   await v.getByRole('button', { name: 'Choisir' }).first().waitFor();
@@ -151,7 +151,7 @@ await step('Accueil', v, async () => {
 const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', deviceScaleFactor: 3 });
 const m = await mobile.newPage(); watch(m);
 await step('Achat sur mobile, sans compte', m, async () => {
-  await m.goto(`${WEB}/${slug}`, { waitUntil: 'networkidle' });
+  await m.goto(`${WEB}/${slug}`, { waitUntil: 'load' });
   const bar = m.locator('.tk-buybar');
   await bar.waitFor();
   const barText = await bar.innerText();
@@ -174,17 +174,18 @@ await step('Achat sur mobile, sans compte', m, async () => {
 });
 
 await step('Accueil · recherche', v, async () => {
-  await v.goto(`${WEB}/`, { waitUntil: 'networkidle' });
+  await v.goto(`${WEB}/`, { waitUntil: 'load' });
   await v.locator('.vh-search input[name=q]').fill(eventName);
   await v.locator('.vh-search').getByRole('button', { name: 'Rechercher' }).click();
   await v.waitForURL(/\/evenements\?q=/);
-  check('Accueil · la recherche trouve l’événement', new RegExp(eventName).test(await text(v)));
+  // Les résultats arrivent après le changement d'adresse : on les attend au lieu de lire la page aussitôt.
+  check('Accueil · la recherche trouve l’événement', await v.getByRole('link', { name: new RegExp(eventName) }).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
 });
 
 const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', deviceScaleFactor: 3 });
 const h = await phone.newPage(); watch(h);
 await step('Accueil mobile', h, async () => {
-  await h.goto(`${WEB}/`, { waitUntil: 'networkidle' });
+  await h.goto(`${WEB}/`, { waitUntil: 'load' });
   check('Accueil mobile · aucun débordement horizontal', !(await h.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
   await shot(h, 'accueil-mobile');
 });

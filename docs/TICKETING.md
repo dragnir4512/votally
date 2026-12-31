@@ -145,7 +145,7 @@ premier passage), annulé, impayé, expiré ou pas encore valable. Liste des 50 
 
 - Pas de rôle « contrôleur » dédié : le scan est ouvert au propriétaire et aux gestionnaires.
 - Pas de remboursement effectif (dépend du décaissement de l'agrégateur, phase 5).
-- Billets gratuits non pris en charge (prix minimal 1 FCFA, le parcours passe toujours par un paiement).
+- Billets gratuits (migration 042) : prix 0 FCFA. Un panier dont le total est nul est confirmé tout de suite, sans agrégateur, sans commission et sans écriture comptable ; un panier mixte suit le paiement habituel. Sans limite choisie par l'organisateur : 10 billets gratuits par numéro. À l'annulation de l'événement, ils passent « annulés ».
 
 ---
 
@@ -193,7 +193,7 @@ Le retour arrière **refuse** de s'exécuter s'il existe un événement billette
 ## Limites
 
 - Le format ne se change pas après la création (un événement avec vote peut déjà vendre des billets ; l'inverse demande un nouvel événement).
-- Pas de billets gratuits (prix minimum 1 FCFA), comme pour toute la billetterie.
+- Billets gratuits acceptés (prix 0), comme pour toute la billetterie.
 
 # Billetterie simplifiée (décembre 2026)
 

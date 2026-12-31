@@ -8,6 +8,7 @@ import { q, withTx } from '../db.js';
 import { config, isProd } from '../config.js';
 import { OTP_RESEND_SECONDS, consumeOtp, clearSessionCookies, issueOtp, listSessions, normalizePhone, hashTarget, refreshSession, requireAuth, revokeAllSessions, revokeSessionById, sha256, startSession } from '../security.js';
 import { email, sms } from '../providers.js';
+import { LOGIN_ATTEMPTS, clearAttempts, countAttempt } from '../attempts.js';
 
 export const authRouter = Router();
 
@@ -103,12 +104,15 @@ authRouter.post('/login', ah(async (req, res) => {
     ? 'SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL'
     : 'SELECT * FROM users WHERE phone = $1 AND deleted_at IS NULL', [target]);
   const user = r.rows[0];
+  // Compté par compte visé, inscrit ou non (la réponse ne révèle donc pas si le compte existe).
+  await countAttempt('login-account', target.toLowerCase(), LOGIN_ATTEMPTS);
   const ok = await bcrypt.compare(body.password, user?.password_hash ?? await dummyPasswordHash());
   const targetHash = hashTarget(target).toString('hex');
   if (!user || !ok) {
     recordAuthEvent(null, 'system', 'auth.login_failed', targetHash);
     throw new HttpError(401, 'Identifiants incorrects', 'bad_credentials');
   }
+  await clearAttempts('login-account', target.toLowerCase());
   if (user.account_status !== 'active') throw new HttpError(403, 'Ce compte est suspendu ou désactivé', 'account_unavailable');
   const methods = [
     ...(user.email && user.email_verified_at ? [{ channel: 'email', masked: user.email.replace(/^(.).+(@.*)$/, '$1•••$2') }] : []),
@@ -182,6 +186,7 @@ authRouter.post('/password/reset', ah(async (req, res) => {
     await c.query(`UPDATE user_sessions SET revoked_at = now(), revoke_reason = 'password_reset'
       WHERE user_id = $1 AND revoked_at IS NULL`, [user.id]);
   });
+  await clearAttempts('login-account', target.toLowerCase());   // un compte bloqué par des essais ratés est débloqué
   clearSessionCookies(res);
   recordAuthEvent(user.id, 'user', 'auth.password_reset', user.id);
   res.json({ message: 'Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.' });

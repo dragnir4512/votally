@@ -169,7 +169,7 @@ Dans Render → Custom Domains, attendre que chaque domaine passe en **Verified*
 | 4 | Site | `https://votally.com`, `https://www.votally.com` | page d'accueil ; `www` redirige vers `votally.com` |
 | 5 | Inscription | créer ton compte sur `https://votally.com/inscription` | code reçu par **email réel** (Resend) |
 | 6 | SMS | ajouter ton numéro dans Espace → Mon compte | code reçu par **SMS réel** (SMSPro) |
-| 7 | Adresse IP | Espace → **Sécurité** → appareils connectés | l'adresse IP affichée est **la tienne** (comparer avec un site « quelle est mon adresse IP »). Si c'est une adresse de Render, ajuster `TRUST_PROXY_HOPS` (2), redéployer, recontrôler. Indispensable : les limites anti-abus en dépendent. |
+| 7 | Adresse IP | Espace → **Sécurité** → appareils connectés | l'adresse IP affichée est **la tienne** (comparer avec un site « quelle est mon adresse IP »). Si c'est une adresse de Render, ajuster `TRUST_PROXY_HOPS` (2), redéployer, recontrôler. Indispensable : les limites anti-abus en dépendent. Vérifier aussi qu'une adresse inventée est ignorée : `curl -H "X-Forwarded-For: 1.2.3.4"` sur la connexion ne doit pas donner de nouveaux essais. |
 | 8 | Administrateur | Render → votally-api → **Shell** → `node scripts/make-admin.mjs ton@email.com` | « … est maintenant administrateur » ; `/admin` accessible |
 | 9 | Photo | créer un événement de test, ajouter une photo | la photo s'affiche (R2) ; le bucket n'est pas public |
 | 10 | Mini-site | publier l'événement de test, ouvrir `https://<son-adresse>.votally.com` | le mini-site s'affiche ; **un vote gratuit y est accepté** |

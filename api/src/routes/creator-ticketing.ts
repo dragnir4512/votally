@@ -31,7 +31,7 @@ const nullableText = (max: number) => z.string().trim().max(max).nullish().trans
 const ticketTypeShape = {
   name: z.string().trim().min(1).max(120),
   description: nullableText(2000),
-  priceXaf: z.number().int().min(1).max(100_000_000),
+  priceXaf: z.number().int().min(0).max(100_000_000),
   capacity: z.number().int().min(1).max(1_000_000).nullish(),
   salesStartAt: z.coerce.date().nullish(),
   salesEndAt: z.coerce.date().nullish(),
@@ -374,8 +374,8 @@ creatorTicketingRouter.get('/:contestId/ticket-sales.csv', ah(async (req, res) =
     'Sous-total commande', 'Frais paiement', 'Total payé', 'Commission VOTALLY 5 %', 'Net organisateur', 'Moyen de paiement'];
   const lines = rows.map((r) => [r.reference, 'billet', r.created_at, r.confirmed_at, r.order_status, r.buyer_name,
     r.buyer_phone_masked, r.buyer_email, r.ticket_type, r.unit_price_xaf, r.ticket_code,
-    TICKET_STATUS_LABELS[r.display_status] ?? r.display_status, r.checked_in_at, r.subtotal_xaf, r.fee_xaf,
-    r.total_xaf, r.commission_xaf, r.creator_net_xaf, r.method].map(csvCell).join(';'));
+    r.display_status === 'paid' && Number(r.unit_price_xaf) === 0 ? 'Gratuit' : TICKET_STATUS_LABELS[r.display_status] ?? r.display_status, r.checked_in_at, r.subtotal_xaf, r.fee_xaf,
+    r.total_xaf, r.commission_xaf, r.creator_net_xaf, r.method ?? (Number(r.total_xaf) === 0 ? 'gratuit' : null)].map(csvCell).join(';'));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="billetterie-${contestId.slice(0, 8)}.csv"`);
   res.setHeader('Cache-Control', 'private, no-store');

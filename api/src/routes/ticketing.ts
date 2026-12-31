@@ -1,5 +1,6 @@
-import { Router } from 'express';
-import bcrypt from 'bcryptjs';
+import { EVENT_ACCESS_ATTEMPTS, countAttempt } from '../attempts.js';
+import { eventPasswordOk } from './public.js';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
 import { q, withTx } from '../db.js';
@@ -26,7 +27,8 @@ const checkoutSchema = z.object({
   buyerName: z.string().trim().min(1).max(120),
   phone: z.string().min(6).max(32),
   email: z.string().trim().email().max(254).optional(),
-  method: z.enum(['mtn_momo', 'orange_money', 'card']),
+  /** Absent pour une commande entièrement gratuite (042) ; obligatoire dès qu'il y a un montant à payer. */
+  method: z.enum(['mtn_momo', 'orange_money', 'card']).optional(),
   items: itemsSchema,
   accessCode: accessCodeSchema,
 });
@@ -62,7 +64,23 @@ function assertOrderLimits(type: { name: string; min_per_order: number; max_per_
   }
 }
 
-async function loadTicketContest(slug: string, password?: string) {
+/** Exécute une recherche par code d'accès : les codes faux sont limités par événement et par adresse IP. */
+async function withAccessCode<T>(req: Request, contestId: string, find: () => Promise<T>): Promise<T> {
+  const release = await countAttempt('ticket-code', `${contestId}:${req.ip}`, EVENT_ACCESS_ATTEMPTS);
+  const found = await find();
+  if (found) await release();
+  return found;
+}
+
+/** Offre achetable : publique, ou réservée si le code est le bon. Un code faux n'est compté que s'il est nécessaire. */
+async function findType(req: Request, db: Parameters<typeof purchasableType>[0], ticketTypeId: string, contestId: string, code: string | null) {
+  const open = await purchasableType(db, ticketTypeId, contestId, null);
+  if (open || !code) return open;
+  return withAccessCode(req, contestId, () => purchasableType(db, ticketTypeId, contestId, code));
+}
+
+async function loadTicketContest(req: Request) {
+  const slug = req.params.slug as string;
   const contest = (await q(
     `SELECT id, name, slug, status, visibility, access_password_hash, ticketing_enabled,
             ticket_sales_state(event_mode, status, ticketing_enabled, cancelled_at, ticket_settings) AS sales_state
@@ -71,7 +89,7 @@ async function loadTicketContest(slug: string, password?: string) {
   )).rows[0];
   if (!contest) throw new HttpError(404, 'Événement introuvable', 'not_found');
   if (contest.visibility === 'private' && contest.access_password_hash) {
-    if (!password || !(await bcrypt.compare(password, contest.access_password_hash))) {
+    if (!(await eventPasswordOk(req, contest, req.header('x-contest-password')))) {
       throw new HttpError(401, 'Mot de passe de l’événement requis', 'password_required');
     }
   }
@@ -92,15 +110,14 @@ async function loadTicketContest(slug: string, password?: string) {
 }
 
 ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
-  const contest = await loadTicketContest(
-    req.params.slug as string,
-    req.header('x-contest-password') ?? undefined,
-  );
+  const contest = await loadTicketContest(req);
   const code = accessCodeSchema.parse(typeof req.query.code === 'string' ? req.query.code : undefined) || null;
+  if (code) await withAccessCode(req, contest.id, async () => (await q(
+    `SELECT 1 FROM ticket_types WHERE contest_id = $1 AND is_active AND visibility = 'code' AND access_code = $2 LIMIT 1`, [contest.id, code])).rows[0]);
   const rows = await q(
     `SELECT t.id, t.name, t.description, t.price_xaf, t.capacity,
             t.sales_start_at, t.sales_end_at, t.access_conditions, t.visibility,
-            t.min_per_order, t.max_per_order, t.max_per_buyer, t.access_starts_at, t.access_ends_at,
+            t.min_per_order, t.max_per_order, ticket_max_per_buyer(t.price_xaf, t.max_per_buyer, t.min_per_order) AS max_per_buyer, t.access_starts_at, t.access_ends_at,
             (t.sales_start_at IS NOT NULL AND t.sales_start_at > now()) AS upcoming,
             CASE WHEN t.capacity IS NULL THEN NULL ELSE GREATEST(0, t.capacity - COALESCE((
               SELECT sum(i.quantity) FROM ticket_order_items i
@@ -129,14 +146,11 @@ ticketingRouter.get('/contests/:slug/ticket-types', ah(async (req, res) => {
 
 ticketingRouter.post('/contests/:slug/ticket-quote', ah(async (req, res) => {
   const body = z.object({ items: itemsSchema, accessCode: accessCodeSchema }).parse(req.body);
-  const contest = await loadTicketContest(
-    req.params.slug as string,
-    req.header('x-contest-password') ?? undefined,
-  );
+  const contest = await loadTicketContest(req);
   let subtotal = 0;
   const lines = [];
   for (const item of body.items) {
-    const type = await purchasableType({ query: q }, item.ticketTypeId, contest.id, body.accessCode || null);
+    const type = await findType(req, { query: q }, item.ticketTypeId, contest.id, body.accessCode || null);
     if (!type) throw new HttpError(400, 'Type de billet indisponible', 'ticket_type_unavailable');
     assertOrderLimits(type, item.quantity);
     const lineTotal = Number(type.price_xaf) * item.quantity;
@@ -144,19 +158,16 @@ ticketingRouter.post('/contests/:slug/ticket-quote', ah(async (req, res) => {
     lines.push({ ticketTypeId: type.id, name: type.name, quantity: item.quantity,
       unitPriceXaf: Number(type.price_xaf), lineTotalXaf: lineTotal });
   }
-  if (!Number.isSafeInteger(subtotal) || subtotal <= 0) {
+  if (!Number.isSafeInteger(subtotal) || subtotal < 0) {
     throw new HttpError(422, 'Montant de commande invalide', 'ticket_amount_invalid');
   }
-  const fee = defaultPaymentProvider().estimateFee(subtotal);
+  const fee = subtotal === 0 ? 0 : defaultPaymentProvider().estimateFee(subtotal);
   res.json({ lines, subtotalXaf: subtotal, feeXaf: fee, totalXaf: subtotal + fee, currency: 'XAF' });
 }));
 
 ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
   const body = checkoutSchema.parse(req.body);
-  const contest = await loadTicketContest(
-    req.params.slug as string,
-    req.header('x-contest-password') ?? undefined,
-  );
+  const contest = await loadTicketContest(req);
   const provider = defaultPaymentProvider();
   const phone = normalizePhone(body.phone);
   const idem = req.header('idempotency-key')?.slice(0, 100) || null;
@@ -185,7 +196,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
     const buyerHash = hashTarget(phone);
     for (const item of [...body.items].sort((a, b) => a.ticketTypeId.localeCompare(b.ticketTypeId))) {
       // Visibilité et appartenance vérifiées AVANT de verrouiller le stock.
-      const type = await purchasableType(cx, item.ticketTypeId, contest.id, body.accessCode || null);
+      const type = await findType(req, cx, item.ticketTypeId, contest.id, body.accessCode || null);
       if (!type) throw new HttpError(400, 'Type de billet indisponible', 'ticket_type_unavailable');
       assertOrderLimits(type, item.quantity);
       // Verrou, période de vente, stock, limites par commande et par acheteur (028).
@@ -193,11 +204,13 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
       ticketTypes.push(type);
       subtotal += Number(type.price_xaf) * item.quantity;
     }
-    if (!Number.isSafeInteger(subtotal) || subtotal <= 0) {
+    if (!Number.isSafeInteger(subtotal) || subtotal < 0) {
       throw new HttpError(422, 'Montant de commande invalide', 'ticket_amount_invalid');
     }
-    const fee = provider.estimateFee(subtotal);
-    assertCardPayment(body.method, subtotal + fee);
+    const free = subtotal === 0;
+    if (!free && !body.method) throw new HttpError(422, 'Choisis un moyen de paiement', 'payment_method_required');
+    const fee = free ? 0 : provider.estimateFee(subtotal);
+    if (!free) assertCardPayment(body.method!, subtotal + fee);
     const commission = ticketCommission(subtotal);
     const order = (await cx.query(
       `INSERT INTO ticket_orders (
@@ -208,7 +221,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
         now() + make_interval(mins => GREATEST(COALESCE(setting_int('order_expiry_minutes'), 15), $12)::int))
       RETURNING id, reference, subtotal_xaf, fee_xaf, total_xaf, expires_at`,
       [contest.id, body.buyerName, buyerHash, maskPhone(phone), subtotal, fee,
-        subtotal + fee, commission, subtotal - commission, idem, body.email ?? null, minOrderMinutes(body.method)],
+        subtotal + fee, commission, subtotal - commission, idem, body.email ?? null, free ? 0 : minOrderMinutes(body.method!)],
     )).rows[0];
 
     for (const item of body.items) {
@@ -220,6 +233,11 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
         [order.id, contest.id, item.ticketTypeId, item.quantity,
           Number(type.price_xaf), Number(type.price_xaf) * item.quantity],
       );
+    }
+    // Commande gratuite (042) : billets émis tout de suite, sans agrégateur ni écriture comptable.
+    if (free) {
+      await cx.query('SELECT confirm_free_ticket_order($1)', [order.id]);
+      return { order, paymentId: null };
     }
     const payment = (await cx.query(
       `INSERT INTO ticket_payments
@@ -233,6 +251,13 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
     if (error?.code === '23514' && !error.constraint) throw new HttpError(422, error.message, 'ticket_unavailable');
     throw error;
   });
+
+  if (created.paymentId === null) {
+    return res.status(201).json({
+      reference: created.order.reference, status: 'confirmed', subtotalXaf: 0, feeXaf: 0, totalXaf: 0, currency: 'XAF',
+      expiresAt: created.order.expires_at, authorizationUrl: null, commissionRateBps: TICKET_COMMISSION_BPS, transactionType: 'ticket',
+    });
+  }
 
   let authorizationUrl: string | undefined;
   try {

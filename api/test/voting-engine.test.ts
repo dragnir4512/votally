@@ -126,7 +126,7 @@ describe('Règles de vote configurables', () => {
     const [music, film] = (await agent.post(`/contests/${c.id}/categories`).send([{ name: 'Musique' }, { name: 'Film' }])).body.categories;
     const [m1, m2, f1] = (await agent.post(`/contests/${c.id}/candidates`).send([
       { name: 'Artiste 1', kind: 'artist', categoryId: music.id }, { name: 'Artiste 2', kind: 'artist', categoryId: music.id },
-      { name: 'Film 1', kind: 'artwork', categoryId: film.id },
+      { name: 'Film 1', kind: 'artwork', categoryId: film.id }, { name: 'Film 2', kind: 'artwork', categoryId: film.id },
     ])).body.candidates;
 
     // Limites plateforme et cohérence

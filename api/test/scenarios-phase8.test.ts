@@ -160,7 +160,7 @@ describe('Scénario B — événement musical (billetterie, QR codes, contrôle)
     const cats = (await agent.post(`/contests/${id}/categories`).send([{ name: 'Scène principale' }, { name: 'Révélations' }]).expect(201)).body.categories;
     const artists = (await agent.post(`/contests/${id}/candidates`).send([
       { name: 'Manu D.', kind: 'artist', categoryId: cats[0].id }, { name: 'Les Têtes Brûlées', kind: 'group', categoryId: cats[0].id },
-      { name: 'Nina K.', kind: 'artist', categoryId: cats[1].id },
+      { name: 'Nina K.', kind: 'artist', categoryId: cats[1].id }, { name: 'Blaise B.', kind: 'artist', categoryId: cats[1].id },
     ]));
     expect(artists.status, JSON.stringify(artists.body)).toBe(201);
 

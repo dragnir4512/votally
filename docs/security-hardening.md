@@ -23,6 +23,9 @@ Ce bloc ajoute des contrôles de défense en profondeur à l'API. Les contrôles
 - Réponses d'authentification marquées `Cache-Control: no-store`.
 - Limites de taille du JSON et des corps de webhooks.
 - Limitation de débit différenciée : connexion 5/15 min, inscription 5/h, vérification OTP 10/15 min, renvoi OTP et récupération 3/15 min, réinitialisation 5/15 min ; les fichiers, paiements, webhooks et routes publiques ont également leurs propres seuils.
+- Essais ratés limités par **cible**, en plus de l'adresse IP (`api/src/attempts.ts`) : connexion 20/15 min par compte visé (débloqué par une réinitialisation du mot de passe), mot de passe d'un événement privé et code d'accès de billets 20/15 min par événement et par adresse IP, confirmation du mot de passe 10/15 min.
+- Ajouter ou remplacer l'email ou le téléphone du compte demande le mot de passe actuel ; l'ancienne coordonnée est prévenue.
+- Politique de sécurité du contenu (CSP) sur toutes les pages du site (`web/next.config.mjs`). `'unsafe-inline'` reste autorisé pour les scripts insérés par Next. Tout nouveau service externe (vidéo, mesure d'audience…) doit y être ajouté.
 - Compteurs de débit persistés dans PostgreSQL : ils sont partagés entre plusieurs instances API et ne dépendent pas de la mémoire d'un seul processus. Les adresses IP sont pseudonymisées par HMAC avant stockage.
 - Nettoyage périodique des compteurs expirés.
 - Les événements d'authentification (échecs et succès de connexion, vérification du compte, réinitialisation du mot de passe et révocation de sessions) sont inscrits dans le journal d'audit existant. Les identifiants utilisés pour les échecs sont pseudonymisés.

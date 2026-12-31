@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../../lib/client';
+import { ticketPrice } from '../../lib/format';
 import { xaf } from '../../lib/creator';
 import TicketScanner from './TicketScanner';
 import TicketDesignPanel from './TicketDesignPanel';
@@ -161,7 +162,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
   const activeTypes = types.filter((t) => t.isActive).length;
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const setNum = (k: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: digits(e.target.value) }));
-  const formValid = form.name.trim() && Number(form.price) >= 1 && (form.visibility === 'public' || /^[A-Z0-9-]{4,40}$/i.test(form.accessCode.trim()));
+  const formValid = form.name.trim() && form.price.trim() !== '' && Number(form.price) >= 0 && (form.visibility === 'public' || /^[A-Z0-9-]{4,40}$/i.test(form.accessCode.trim()));
   const maxSold = Math.max(1, ...byType.map((t) => t.capacity ?? t.sold));
 
   return (
@@ -243,10 +244,10 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
                 <legend><Tag size={16} aria-hidden="true" />L’offre</legend>
                 <div className="vk-offer-row">
                   <label className="vk-field">Nom<input className="input" value={form.name} onChange={set('name')} maxLength={120} placeholder="Pass VIP" /></label>
-                  <label className="vk-field">Prix (FCFA)<input className="input" value={form.price} onChange={setNum('price')} inputMode="numeric" /></label>
+                  <label className="vk-field">Prix (FCFA)<input className="input" value={form.price} onChange={setNum('price')} inputMode="numeric" /><small>0 : billet gratuit, sans paiement.</small></label>
                 </div>
                 <div className="vk-price-presets" role="group" aria-label="Prix fréquents">
-                  {[2000, 5000, 10000, 25000, 50000].map((p) => <button key={p} type="button" aria-pressed={Number(form.price) === p} onClick={() => setForm((f) => ({ ...f, price: String(p) }))}>{xaf(p)}</button>)}
+                  {[0, 2000, 5000, 10000, 25000, 50000].map((p) => <button key={p} type="button" aria-pressed={form.price.trim() !== '' && Number(form.price) === p} onClick={() => setForm((f) => ({ ...f, price: String(p) }))}>{ticketPrice(p, 'fr')}</button>)}
                 </div>
                 <label className="vk-field">Description<textarea className="input" rows={2} value={form.description} onChange={set('description')} maxLength={2000} placeholder="Accès à la soirée de gala, siège réservé" /></label>
               </fieldset>
@@ -285,7 +286,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
                 <div className="vk-offer-row vk-offer-row-3">
                   <label className="vk-field">Minimum par commande<input className="input" value={form.minPerOrder} onChange={setNum('minPerOrder')} inputMode="numeric" /></label>
                   <label className="vk-field">Maximum par commande<input className="input" value={form.maxPerOrder} onChange={setNum('maxPerOrder')} inputMode="numeric" placeholder="Sans limite (100)" /></label>
-                  <label className="vk-field">Maximum par acheteur<input className="input" value={form.maxPerBuyer} onChange={setNum('maxPerBuyer')} inputMode="numeric" placeholder="Sans limite" /></label>
+                  <label className="vk-field">Maximum par acheteur<input className="input" value={form.maxPerBuyer} onChange={setNum('maxPerBuyer')} inputMode="numeric" placeholder={form.price.trim() !== '' && Number(form.price) === 0 ? '10 (billet gratuit)' : 'Sans limite'} /></label>
                 </div>
               </details>
             </div>
@@ -295,7 +296,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
               <div className="vk-offer-ticket">
                 <TicketIcon size={20} aria-hidden="true" />
                 <strong>{form.name.trim() || 'Nom de l’offre'}</strong>
-                <span className="vk-offer-price">{Number(form.price) >= 1 ? xaf(Number(form.price)) : '— FCFA'}</span>
+                <span className="vk-offer-price">{form.price.trim() !== '' ? ticketPrice(Number(form.price), 'fr') : '— FCFA'}</span>
                 {form.description.trim() && <p>{form.description.trim()}</p>}
                 <small>{form.capacity ? `${Number(form.capacity).toLocaleString('fr-FR')} places` : 'Places illimitées'}{form.visibility === 'code' ? ' · sur code' : ''}</small>
               </div>
@@ -304,7 +305,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
           <div className="ticket-filters">
             <button type="button" className="btn btn-primary" disabled={busy || !formValid} onClick={saveType}>{busy ? 'Enregistrement…' : editing ? 'Enregistrer les modifications' : 'Créer l’offre'}</button>
             {editing && <button type="button" className="btn btn-ghost" onClick={() => { setEditing(null); setForm(EMPTY); }}>Annuler</button>}
-            {!formValid && form.name.trim() && <small className="muted">{Number(form.price) >= 1 ? 'Le code d’accès doit compter 4 à 40 caractères (lettres, chiffres, tirets).' : 'Indique un prix d’au moins 1 FCFA.'}</small>}
+            {!formValid && form.name.trim() && <small className="muted">{form.price.trim() !== '' ? 'Le code d’accès doit compter 4 à 40 caractères (lettres, chiffres, tirets).' : 'Indique un prix en FCFA, ou 0 pour un billet gratuit.'}</small>}
           </div>
         </div>
       )}
@@ -316,7 +317,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
             {types.map((type) => (
               <article key={type.id} className="ticket-admin-type">
                 <div>
-                  <strong>{type.name}</strong><span>{xaf(type.priceXaf)}{type.visibility === 'code' ? ` · réservée (code ${type.accessCode})` : ''}</span>
+                  <strong>{type.name}</strong><span>{ticketPrice(type.priceXaf, 'fr')}{type.visibility === 'code' ? ` · réservée (code ${type.accessCode})` : ''}</span>
                   <small>{type.capacity === null ? `${type.reservedOrSold} vendu(s) ou réservé(s) · sans quota` : `${type.reservedOrSold} / ${type.capacity} places prises`}
                     {type.salesStartAt || type.salesEndAt ? ` · vente ${type.salesStartAt ? `du ${when(type.salesStartAt)} ` : ''}${type.salesEndAt ? `au ${when(type.salesEndAt)}` : ''}` : ''}
                     {type.maxPerOrder ? ` · max ${type.maxPerOrder}/commande` : ''}{type.maxPerBuyer ? ` · max ${type.maxPerBuyer}/acheteur` : ''}</small>
@@ -369,8 +370,8 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
                     <td>{when(o.createdAt)}<br /><small className="muted">{o.reference}</small></td>
                     <td>{o.buyerName}<br /><small className="muted">{o.buyerPhoneMasked}{o.buyerEmail ? ` · ${o.buyerEmail}` : ''}</small></td>
                     <td>{o.items.map((i) => `${i.quantity} × ${i.ticketType}`).join(', ')}</td>
-                    <td>{xaf(o.totalXaf)}<br /><small className="muted">net {xaf(o.creatorNetXaf)}</small></td>
-                    <td><span className={o.needsRefund ? 'ticket-status refund' : o.status === 'confirmed' ? 'ticket-status active' : 'ticket-status'}>{o.needsRefund ? 'Remboursement dû' : ORDER_STATUS[o.status] ?? o.status}</span></td>
+                    <td>{o.totalXaf === 0 ? 'Gratuit' : <>{xaf(o.totalXaf)}<br /><small className="muted">net {xaf(o.creatorNetXaf)}</small></>}</td>
+                    <td><span className={o.needsRefund ? 'ticket-status refund' : o.status === 'confirmed' ? 'ticket-status active' : 'ticket-status'}>{o.needsRefund ? 'Remboursement dû' : o.status === 'confirmed' && o.totalXaf === 0 ? 'Confirmé' : ORDER_STATUS[o.status] ?? o.status}</span></td>
                     <td>{o.ticketsIssued ? `${o.ticketsUsed} / ${o.ticketsIssued}` : '—'}</td>
                   </tr>
                 ))}</tbody>

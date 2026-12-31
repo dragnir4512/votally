@@ -25,6 +25,8 @@ export interface MyContest {
   cancelledAt?: string | null; cancellationReason?: string | null; payoutFrozenAt?: string | null;
   /** Détail : nombre d'offres de billets actives (conditions de publication). */
   activeTicketTypes?: number;
+  /** Détail : catégories visibles et leur nombre de candidats actifs (au moins 2 par catégorie pour publier). */
+  activeCategories?: { name: string; candidates: number }[];
   /** Détail : date, heures et lieu (réglages des billets). Liste : `ticketSettings.event`. */
   eventInfo?: EventInfoInput | null; ticketSettings?: { event?: EventInfoInput } | null;
 }
@@ -164,10 +166,15 @@ export function publishChecklist(c: MyContest, activeCandidates: number) {
       { ok: !!c.ticketingEnabled, label: 'Billetterie ouverte' },
     ];
   }
+  const cats = c.activeCategories ?? [];
+  const short = cats.filter((k) => k.candidates < 2);
   return [
     { ok: !!c.rules && c.rules.trim() !== '', label: 'Règlement rédigé' },
     { ok: activeCandidates >= 2, label: `Au moins 2 candidats (${activeCandidates} actuellement)` },
     { ok: !c.endsAt || new Date(c.endsAt).getTime() > Date.now(), label: 'Date de fin non dépassée' },
+    ...(cats.length ? [{ ok: short.length === 0, label: short.length
+      ? `Au moins 2 candidats par catégorie. À compléter ou à masquer : ${short.map((k) => `${k.name} (${k.candidates})`).join(', ')}`
+      : 'Au moins 2 candidats par catégorie' }] : []),
   ];
 }
 

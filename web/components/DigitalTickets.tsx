@@ -112,7 +112,7 @@ export default function DigitalTickets({ reference }: { reference: string }) {
         <section className="tkp-state is-failed" role="alert">
           <div>
             <h2>Événement annulé</h2>
-            <p>L’organisateur a annulé cet événement. Ta commande {order.reference} va être remboursée sur le numéro Mobile Money utilisé pour le paiement. Garde cette référence.</p>
+            <p>{Number(order.totalXaf) === 0 ? 'L’organisateur a annulé cet événement. Tes billets gratuits ne sont plus valables.' : `L’organisateur a annulé cet événement. Ta commande ${order.reference} va être remboursée sur le numéro Mobile Money utilisé pour le paiement. Garde cette référence.`}</p>
           </div>
         </section>
       )}
@@ -133,7 +133,7 @@ export default function DigitalTickets({ reference }: { reference: string }) {
                   voidLabel: t.displayStatus === 'paid' ? null : t.displayStatusLabel,
                 }} />
                 <p className={`tkp-status ${t.displayStatus === 'paid' ? 'is-ok' : ''}`}>
-                  {t.displayStatusLabel}{t.checkedInAt ? ` · entrée le ${when(t.checkedInAt)}` : ''}
+                  {t.displayStatus === 'paid' && Number(order.totalXaf) === 0 ? 'Valable' : t.displayStatusLabel}{t.checkedInAt ? ` · entrée le ${when(t.checkedInAt)}` : ''}
                 </p>
               </div>
             ))}
