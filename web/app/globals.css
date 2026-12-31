@@ -94,6 +94,7 @@ code { background: #e9edf1; padding: .1em .4em; border-radius: 6px; }
 .bar { height: 10px; background: #e3e7ec; border-radius: 99px; overflow: hidden; } .bar span { display: block; height: 100%; background: var(--primary); border-radius: 99px; transition: width .6s; }
 
 .empty { max-width: 560px; margin: 0 auto; padding: 4rem 1.2rem; text-align: center; } .lead { font-size: 1.15rem; }
+.private-gate form { max-width: 360px; margin: 1.5rem auto 0; text-align: left; display: grid; gap: .9rem; }
 
 /* ===== Espace organisateur ===== */
 .shell { max-width: 980px; margin: 0 auto; padding: 1.2rem 1rem 4rem; }

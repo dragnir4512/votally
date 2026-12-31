@@ -14,6 +14,7 @@ const PAGE_PATH: Record<PublicSection, string> = { home: '', candidates: '/candi
 /** Métadonnées SEO : titre, description, aperçu de partage, adresse canonique, indexation. */
 export async function siteMetadata(slug: string, section: PublicSection = 'home'): Promise<Metadata> {
   const r = await loadContest(slug);
+  if (r.kind === 'private') return { title: 'Événement privé — VOTALLY', robots: { index: false, follow: false } };
   if (r.kind !== 'ok') return { title: 'VOTALLY' };
   const { contest } = r.data;
   const { site } = await loadSite(slug);
@@ -39,7 +40,7 @@ export async function siteMetadata(slug: string, section: PublicSection = 'home'
 export default async function PublicSite({ slug, section = 'home' }: { slug: string; section?: PublicSection }) {
   const r = await loadContest(slug);
   if (r.kind === 'notfound') notFound();
-  if (r.kind === 'private') return <PrivateNotice />;
+  if (r.kind === 'private') return <PrivateNotice slug={slug} />;
   const ticketingOnly = r.data.contest.eventMode === 'ticketing_only';
   // Billetterie seule : ni participants ni classement (aucune page morte).
   if (ticketingOnly && (section === 'candidates' || section === 'ranking')) notFound();

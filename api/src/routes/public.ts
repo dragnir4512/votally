@@ -1,10 +1,12 @@
 import { Router, type Request } from 'express';
 import { EVENT_ACCESS_ATTEMPTS, countAttempt } from '../attempts.js';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { config, isProd } from '../config.js';
 import { z } from 'zod';
 import { ah, HttpError, toCamel } from '../http.js';
 import { q, withTx } from '../db.js';
-import { hashTarget, maskPhone, normalizePhone } from '../security.js';
+import { hashTarget, maskPhone, normalizePhone, sha256 } from '../security.js';
 import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, PaymentProviderError, type PaymentMethod } from '../providers.js';
 import { reconcileProviderPayment } from './webhooks.js';
 import { publicSitePayload } from '../website/service.js';
@@ -32,8 +34,25 @@ export function publicEventType(et: any, siteContent: any) {
     layout: typeof setup.layout === 'string' ? setup.layout : 'grid', fields };
 }
 
-/** Mot de passe d'un événement privé, avec un nombre d'essais ratés limité par événement et par adresse IP. */
-export async function eventPasswordOk(req: Request, contest: { id: string; access_password_hash: string }, given: string | undefined): Promise<boolean> {
+/**
+ * Accès d'un invité à un événement privé : après le bon mot de passe, un cookie signé (illisible par JavaScript) évite
+ * de le redemander à chaque page. Il ne vaut que pour cet événement et cesse de valoir si le mot de passe change.
+ */
+const ACCESS_DAYS = 7;
+export const accessCookieName = (slug: string) => `votally_event_${slug}`;
+const passwordVersion = (hash: string) => sha256(hash + config.PHONE_HASH_PEPPER).toString('hex').slice(0, 24);
+function hasAccessCookie(req: Request, contest: { id: string; slug: string; access_password_hash: string }): boolean {
+  const token = req.cookies?.[accessCookieName(contest.slug)];
+  if (typeof token !== 'string') return false;
+  try {
+    const p = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] }) as jwt.JwtPayload;
+    return p.purpose === 'event-access' && p.sub === contest.id && p.v === passwordVersion(contest.access_password_hash);
+  } catch { return false; }
+}
+
+/** Mot de passe d'un événement privé (ou accès déjà donné), avec un nombre d'essais ratés limité par événement et par adresse IP. */
+export async function eventPasswordOk(req: Request, contest: { id: string; slug: string; access_password_hash: string }, given: string | undefined): Promise<boolean> {
+  if (hasAccessCookie(req, contest)) return true;
   if (!given) return false;
   const release = await countAttempt('event-password', `${contest.id}:${req.ip}`, EVENT_ACCESS_ATTEMPTS);
   const ok = await bcrypt.compare(given, contest.access_password_hash);
@@ -101,6 +120,23 @@ export async function publicContestPayload(c: any) {
 publicRouter.get('/contests/:slug', ah(async (req, res) => {
   const c = await loadPublicContest(req, req.params.slug as string);
   res.json(await publicContestPayload(c));
+}));
+
+/** Un invité saisit le mot de passe d'un événement privé. 403 (et non 401) : ce n'est pas une session expirée. */
+publicRouter.post('/contests/:slug/access', ah(async (req, res) => {
+  const { password } = z.object({ password: z.string().min(1).max(100) }).strict().parse(req.body);
+  const c = (await q(`SELECT id, slug, visibility, access_password_hash FROM contests
+                       WHERE slug = $1 AND status IN ('active','paused','closed') AND moderation_hidden_at IS NULL`,
+    [(req.params.slug as string).toLowerCase()])).rows[0];
+  if (!c) throw new HttpError(404, 'Événement introuvable', 'not_found');
+  res.setHeader('Cache-Control', 'no-store');
+  if (c.visibility === 'private' && c.access_password_hash) {
+    if (!(await eventPasswordOk(req, c, password))) throw new HttpError(403, 'Mot de passe incorrect', 'event_password_invalid');
+    const token = jwt.sign({ sub: c.id, purpose: 'event-access', v: passwordVersion(c.access_password_hash) },
+      config.JWT_SECRET, { algorithm: 'HS256', expiresIn: `${ACCESS_DAYS}d` });
+    res.cookie(accessCookieName(c.slug), token, { httpOnly: true, secure: isProd, sameSite: 'lax', path: '/', maxAge: ACCESS_DAYS * 24 * 3600 * 1000 });
+  }
+  res.json({ ok: true });
 }));
 
 // Mini-site publié (null si l'organisateur n'a pas encore publié de design : la page historique s'affiche)
