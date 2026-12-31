@@ -208,11 +208,12 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
 
     const png = await sharp({ create: { width: 800, height: 500, channels: 3, background: '#335599' } }).png().toBuffer();
     const doc = await ev.agent.post('/me/kyc/documents?kind=id').set('content-type', 'image/png').send(png);
-    // Numéros essayés : « retrait échoué » officiel, puis le numéro « paiement réussi » (issue non documentée pour un retrait).
-    const failing = numbers.find((x) => x.applies_to === 'payout' && x.provider === 'MTN_MOMO_CMR') ?? numbers.find((x) => x.applies_to === 'payout')!;
+    // Le numéro « paiement réussi » (issue non documentée pour un retrait), puis le numéro officiel « retrait échoué » d'Orange :
+    // si le solde marchand Orange ne suffit pas, VOTALLY doit d'abord le compléter depuis MTN.
+    const failing = numbers.find((x) => x.applies_to === 'payout' && x.provider === 'ORANGE_CMR') ?? numbers.find((x) => x.applies_to === 'payout')!;
     const targets = [
-      { label: 'numéro de retrait « échec »', phone: failing.phone.replace(/^237/, ''), method: failing.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo' },
-      { label: 'numéro de paiement « réussi »', phone, method },
+      { label: 'numéro de paiement « réussi »', phone, method, amount: 5000 },
+      { label: 'numéro de retrait « échec »', phone: failing.phone.replace(/^237/, ''), method: failing.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo', amount: 6000 },
     ];
     const kyc = await ev.agent.post('/me/kyc').send({ type: 'individual', legalName: 'Sandbox Retrait', idDocumentType: 'cni', idDocumentKey: doc.body.key,
       payoutMethod: targets[0]!.method, payoutPhone: targets[0]!.phone, payoutAccountName: 'SANDBOX RETRAIT' });
@@ -231,12 +232,12 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
       await q(`UPDATE otp_codes SET created_at = created_at - interval '2 minutes' WHERE purpose IN ('payout_destination','payout')`);
       const ch = await ev.agent.post('/me/payout-destinations/primary/challenge').send({}).expect(200);
       await ev.agent.post('/me/payout-destinations/primary/verify').send({ challenge: ch.body.challenge, code: ch.body.devCode }).expect(200);
-      const otp = await ev.agent.post('/payouts/otp').send({ amountXaf: 5000, channel: 'email' }).expect(200);
-      const res = await ev.agent.post('/payouts').send({ amountXaf: 5000, code: otp.body.devCode, challenge: otp.body.challenge });
+      const otp = await ev.agent.post('/payouts/otp').send({ amountXaf: target.amount, channel: 'email' }).expect(200);
+      const res = await ev.agent.post('/payouts').send({ amountXaf: target.amount, code: otp.body.devCode, challenge: otp.body.challenge });
       expect(res.status, JSON.stringify(res.body)).toBe(201);
       const id = res.body.payout.id as string;
       if (['requested', 'processing'].includes(res.body.payout.status)) {
-        expect(await balance()).toMatchObject({ withdrawableXaf: expectedTotal - 5000, inFlightXaf: 5000 });       // somme réservée
+        expect(await balance()).toMatchObject({ withdrawableXaf: expectedTotal - target.amount, inFlightXaf: target.amount });       // somme réservée
       }
       const row = async () => (await q('SELECT * FROM payouts WHERE id = $1', [id])).rows[0];
       const end = Date.now() + 45_000;
@@ -265,10 +266,10 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
 
       const entries = (await q(`SELECT e.direction, sum(e.amount_xaf)::int AS n FROM ledger_transactions t JOIN ledger_entries e ON e.transaction_id = t.id WHERE t.payout_id = $1 GROUP BY 1 ORDER BY 1`, [id])).rows;
       if (final.status === 'succeeded') {
-        expectedTotal -= 5000;
-        expect(entries).toEqual([{ direction: 'credit', n: 5000 }, { direction: 'debit', n: 5000 }]);
+        expectedTotal -= target.amount;
+        expect(entries).toEqual([{ direction: 'credit', n: target.amount }, { direction: 'debit', n: target.amount }]);
       } else expect(entries).toEqual([]);                                                                          // rien de débité sans succès
-      const inFlight = ['requested', 'processing'].includes(final.status) ? 5000 : 0;
+      const inFlight = ['requested', 'processing'].includes(final.status) ? target.amount : 0;
       expect(await balance()).toMatchObject({ totalXaf: expectedTotal, withdrawableXaf: expectedTotal - inFlight, inFlightXaf: inFlight });
       if (inFlight) break;                                                                                         // jamais tranché par la sandbox : rien d'autre à conclure
     }
@@ -280,7 +281,6 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
    * Pour chacun : création, idempotence réelle (même clé = même retrait), suivi par GET /payouts/{id}
    * jusqu'à l'issue annoncée. Un refus « solde insuffisant » (422, solde sandbox épuisé) est une issue
    * documentée : il doit être traité comme un échec net, sans retrait créé.
-   * Les commissions réellement appliquées sont écrites dans le journal de la CI.
    */
   it('retraits sandbox : création idempotente, suivi jusqu\'à l\'issue annoncée, commission observée', async () => {
     const { mercyPayProvider } = await import('../src/providers/mercypay');
@@ -315,15 +315,7 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
       if (created.providerReference && expected[n.outcome]) expect(final.status).toBe(expected[n.outcome]);
     }
 
-    // Commission réellement appliquée selon le montant (la documentation annonce 2 %, sans préciser l'arrondi).
-    const probe = payoutNumbers.find((n) => n.outcome === 'failed') ?? payoutNumbers[0]!;
-    const fees: Record<number, unknown> = {};
-    for (const amountXaf of [100, 200, 300, 400, 500, 700, 1000]) {
-      const { created } = await run(probe, amountXaf);
-      fees[amountXaf] = created.providerReference
-        ? { fee: created.providerFeeXaf, net: created.providerNetXaf, estimate: mercyPayProvider.estimatePayoutFee(amountXaf) }
-        : `refus : ${created.failureCode}`;
-    }
-    console.info('[sandbox retrait] commissions', JSON.stringify(fees));
+    // Pas de relevé de commission par montant ici : Mercy Pay plafonne le compte à 10 retraits créés sur une période
+    // glissante, et ce relevé (7 retraits) épuisait le plafond. Relevé du 5/12/2026 : docs/MERCYPAY.md §7 bis.
   }, 600_000);
 });

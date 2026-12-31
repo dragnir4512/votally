@@ -127,7 +127,7 @@ Webhook à déclarer dans le tableau de bord Mercy Pay (sandbox, puis live) : `h
 | Migration | webhook Notch Pay refusé (`410`), ancienne transaction inchangée |
 | Rapprochement | webhook perdu : réussi confirmé, attente conservée, échec clos |
 
-**Sandbox réelle** (`api/test/mercypay-sandbox.e2e.test.ts`, `npm --prefix api run mercypay:sandbox`). Ces tests interrogent la vraie API sandbox avec les numéros de test officiels : vote réussi, vote échoué, vote en attente, billet réussi. Ils vérifient aussi le statut, rejouent l'événement réel `payment.succeeded` sur l'endpoint webhook (une fois valide, une fois dupliqué, une fois avec une signature invalide) et contrôlent qu'il n'y a pas de double confirmation. Ils s'activent en CI quand le secret GitHub `MERCYPAY_SANDBOX_API_KEY` est présent, et refusent toute clé qui n'est pas sandbox. La CI peut être lancée à la main sur n'importe quelle branche (onglet Actions → « VOTALLY CI » → Run workflow).
+**Sandbox réelle** (`api/test/mercypay-sandbox.e2e.test.ts`, `npm --prefix api run mercypay:sandbox`). Ces tests interrogent la vraie API sandbox avec les numéros de test officiels : vote réussi, vote échoué, vote en attente, billet réussi, billet refusé, création de la page de paiement par carte. Ils vérifient aussi le statut, rejouent l'événement réel `payment.succeeded` sur l'endpoint webhook (une fois valide, une fois dupliqué, une fois avec une signature invalide) et contrôlent qu'il n'y a pas de double confirmation. Ils s'activent en CI quand le secret GitHub `MERCYPAY_SANDBOX_API_KEY` est présent, et refusent toute clé qui n'est pas sandbox. La CI peut être lancée à la main sur n'importe quelle branche (onglet Actions → « VOTALLY CI » → Run workflow).
 
 Limite : la sandbox ne peut pas joindre le runner CI. La livraison réelle d'un webhook par Mercy Pay se vérifie donc sur un environnement VOTALLY de test public, avec l'endpoint déclaré, ou avec la CLI officielle `mercy-pay/cli`, qui relaie les webhooks en local.
 
@@ -148,12 +148,17 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 - Statuts : `requested`, `approved`, `processing`, `paid`, `failed`, `rejected`, `canceled` ; précision `status_detail` (`delayed`, `pending_processing`).
 - Solde marchand insuffisant : `422 validation_failed`, `param: amount`, « Solde disponible insuffisant pour ce montant. »
 
+- **Plafond du compte marchand** (CI du 31/12/2026) : après 10 retraits créés sur une période glissante (bloqué au moins 30 min, libre 3 h après), Mercy Pay refuse les suivants : « Trop de demandes de retrait récentes pour ce compte. » Le refus porte le même code (`422 validation_failed`, `param: amount`) qu'un solde insuffisant : seul le texte les distingue. Le plafond vaut pour **tout VOTALLY**, pas par organisateur. À faire confirmer et relever par Mercy Pay avant la production.
+- **Un solde par opérateur** (`GET /api/v1/wallets`) : l'argent payé par Orange va sur le solde Orange, et un retrait vers MTN part du solde MTN. `POST /api/v1/wallet_transfers` déplace de l'argent entre les deux, immédiatement et sans frais.
+
 **Ce que fait VOTALLY** (`api/src/providers/mercypay.ts`, `api/src/payouts.ts`, `api/src/routes/webhooks.ts`)
 | Étape | Comportement |
 |---|---|
 | Choix du fournisseur | Production : Mercy Pay dès que `PAYMENT_PROVIDER=mercypay` (clé live obligatoire en production). Hors production : simulateur, sauf `PAYOUT_PROVIDER=mercypay`. |
 | Avant l'envoi | KYC validé, code de confirmation, montant ≤ solde retirable et ≥ minimum. Commission annoncée : `MERCYPAY_PAYOUT_FEE_BPS` (2,3 %) arrondie au FCFA supérieur. |
 | Envoi | `POST /payouts` : `amount` = montant demandé par l'organisateur, `destination` mobile money (`MTN_MOMO_CMR` / `ORANGE_CMR`, `237…`), `metadata.votally_payout_id`. Clé d'idempotence : `votally-payout-<id du retrait>`. |
+| Solde de l'opérateur | Avant l'envoi, si le solde Mercy Pay de l'opérateur du bénéficiaire ne suffit pas, il est complété depuis l'autre solde mobile money (`wallet_transfers`, clé `votally-transfer-<id>-<solde>`). Si la lecture ou le virement échoue, le retrait est demandé quand même et Mercy Pay tranche. |
+| Plafond de Mercy Pay atteint | Retrait en échec avec le vrai motif (« Mercy Pay limite le nombre de retraits »), aucune écriture : l'organisateur retrouve son solde et peut redemander plus tard. |
 | Traçabilité | Colonnes ajoutées par la migration 030 : référence `po_…`, statut brut et précision Mercy Pay, code d'échec, commission et net réellement appliqués, date de la dernière vérification, nombre d'envois. Les montants Mercy Pay et la référence ne changent plus une fois connus. |
 | Correspondance des statuts | `requested` / `approved` / `processing` → en cours ; `paid` → réussi ; `failed` / `rejected` / `canceled` → échec. |
 | Réussi | `complete_payout` : organisateur débité du montant demandé, une seule écriture (clé `payout:<id>`), avec le net et la commission réellement appliqués par Mercy Pay. |
@@ -164,7 +169,7 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 
 **Tests**
 - `api/test/mercypay-payouts.test.ts` (Mercy Pay simulé, fidèle au contrat) : succès, échec, annulation, doublon (idempotence), solde Mercy Pay insuffisant, solde retirable, réponse perdue, réseau coupé, webhook reçu avant la réponse, webhook rejoué, mal signé, au contenu non confirmé, environnement incohérent.
-- Sandbox réelle (`mercypay-sandbox.e2e.test.ts`, au vert en CI) : pour chaque numéro de test « retrait », création, renvoi avec la même clé (même `po_…`), suivi par `GET /payouts/{id}` jusqu'à l'échec annoncé, gestion du refus « solde insuffisant », relevé de la commission par montant.
+- Sandbox réelle (`mercypay-sandbox.e2e.test.ts`, au vert en CI) : pour chaque numéro de test « retrait », création, renvoi avec la même clé (même `po_…`), suivi par `GET /payouts/{id}` jusqu'à l'échec annoncé, gestion du refus « solde insuffisant ». Le parcours complet d'un organisateur (votes payés, identité, numéro vérifié, code, retrait, webhook rejoué) contrôle que le solde reste exact quelle que soit l'issue. Au plus 4 retraits par exécution, à cause du plafond du compte.
 
 **Reste à vérifier en production**
 - Le **premier retrait réel réussi** avec la clé live : petit montant vers un numéro de l'équipe. La sandbox n'a pas de numéro « retrait réussi », donc le chemin `paid` n'a été testé que sur le double de test.

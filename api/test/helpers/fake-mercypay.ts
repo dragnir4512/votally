@@ -16,6 +16,9 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
   const payoutKeys = new Map<string, { id: string; body: string }>();
   /** Solde Mercy Pay du marchand (retraits) ; débité du montant brut à la création du retrait. */
   const merchant = { balance: 1_000_000 };
+  /** Soldes par opérateur (GET /wallets, POST /wallet_transfers) ; null : un seul solde, `merchant.balance`. */
+  const split: { wallets: Record<string, number> | null; limited: boolean; walletsDown: boolean } = { wallets: null, limited: false, walletsDown: false };
+  const transfers: Array<{ from: string; to: string; amount: number; key: string }> = [];
   const idempotency = new Map<string, string>();
   const failures: FakeFailure[] = [];
   const calls: Array<{ method: string; path: string; idempotencyKey?: string | null; body?: any }> = [];
@@ -34,7 +37,8 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path: url.pathname, idempotencyKey: headers.get('idempotency-key'), body });
 
-    const failure = failures.shift();
+    // La lecture des soldes précède chaque retrait : elle a sa propre panne et ne consomme pas failNext().
+    const failure = url.pathname === '/api/v1/wallets' ? (split.walletsDown ? 'network' : undefined) : failures.shift();
     if (failure === 'lost') {
       // La requête arrive chez Mercy Pay et est traitée, mais la réponse se perd en route.
       await route(method, url, headers, body);
@@ -51,6 +55,25 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
   const route = async (method: string, url: URL, headers: Headers, body: any): Promise<Response> => {
     if (headers.get('authorization') !== `Bearer ${opts.apiKey}`) return error(401, 'invalid_api_key', 'Clé API invalide');
 
+    // ---- Soldes par opérateur (contrat officiel) ----
+    if (method === 'GET' && url.pathname === '/api/v1/wallets') {
+      const w = split.wallets ?? { MTN_MOMO_CMR: merchant.balance, ORANGE_CMR: merchant.balance };
+      return json(200, { object: 'list', has_more: false, next_cursor: null, data: Object.entries(w).map(([provider, balance]) => ({
+        id: 'wal_' + provider, object: 'wallet', livemode: opts.livemode ?? false, channel: 'mobile_money', country: 'CMR', provider, currency: 'XAF', available_balance: balance, pending_balance: 0 })) });
+    }
+    if (method === 'POST' && url.pathname === '/api/v1/wallet_transfers') {
+      const key = headers.get('idempotency-key');
+      if (!key) return error(400, 'idempotency_key_missing', 'Idempotency-Key obligatoire');
+      const from = String(body.from_wallet).replace('wal_', '');
+      if (!split.wallets || split.wallets[from]! < body.amount) return error(422, 'validation_failed', 'Solde disponible insuffisant pour ce montant.');
+      if (!transfers.some((t) => t.key === key)) {
+        split.wallets[from]! -= body.amount;
+        split.wallets[body.to_provider] = (split.wallets[body.to_provider] ?? 0) + body.amount;
+        transfers.push({ from, to: body.to_provider, amount: body.amount, key });
+      }
+      return json(201, { data: { id: 'wtr_1', object: 'wallet_transfer', livemode: false, from_wallet: body.from_wallet, to_wallet: 'wal_' + body.to_provider, amount: body.amount, currency: 'XAF' } });
+    }
+
     // ---- Retraits (POST/GET /api/v1/payouts, contrat officiel) ----
     if (method === 'POST' && url.pathname === '/api/v1/payouts') {
       const key = headers.get('idempotency-key');
@@ -65,10 +88,15 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
       }
       if (!Number.isInteger(body?.amount) || body.amount < 1) return error(422, 'validation_failed', 'Montant invalide');
       if (!['MTN_MOMO_CMR', 'ORANGE_CMR'].includes(body?.destination?.provider)) return error(422, 'validation_failed', 'Opérateur invalide');
-      if (body.amount > merchant.balance) {
+      // Plafond du compte : même code et même `param` qu'un solde insuffisant (constaté en sandbox le 31/12/2026).
+      if (split.limited) {
+        return json(422, { error: { type: 'invalid_request_error', code: 'validation_failed', message: 'Trop de demandes de retrait récentes pour ce compte. Réessayez plus tard ou contactez le support.', param: 'amount', request_id: 'req_test' } });
+      }
+      if (body.amount > (split.wallets ? split.wallets[body.destination.provider] ?? 0 : merchant.balance)) {
         return json(422, { error: { type: 'invalid_request_error', code: 'validation_failed', message: 'Solde disponible insuffisant pour ce montant.', param: 'amount', request_id: 'req_test' } });
       }
-      merchant.balance -= body.amount;
+      if (split.wallets) split.wallets[body.destination.provider]! -= body.amount;
+      else merchant.balance -= body.amount;
       const fee = Math.floor(body.amount * 0.023);         // ~2,3 % comme constaté en sandbox (11 sur 500, 23 sur 1 000), arrondi inférieur
       const id = 'po_' + randomBytes(16).toString('hex');
       const payout = {
@@ -148,7 +176,7 @@ export function installFakeMercyPay(opts: { baseUrl: string; apiKey: string; web
   globalThis.fetch = fake as typeof fetch;
 
   return {
-    payments, calls, payouts, merchant, sessions,
+    payments, calls, payouts, merchant, sessions, split, transfers,
     restore() { globalThis.fetch = realFetch; },
     failNext(...f: FakeFailure[]) { failures.push(...f); },
     /** Fait évoluer un paiement comme le ferait l'opérateur. */

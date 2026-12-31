@@ -40,7 +40,7 @@ const fake = installFakeMercyPay({ baseUrl: BASE, apiKey: KEY, webhookSecret: SE
 const rnd = () => Math.random().toString(36).slice(2, 8);
 afterAll(async () => { fake.restore(); await pool.end(); });
 beforeEach(() => { fake.merchant.balance = 1_000_000; });
-afterEach(() => { fake.failNext(); });
+afterEach(() => { fake.failNext(); fake.split.wallets = null; fake.split.limited = false; fake.split.walletsDown = false; });
 
 async function signup(role: 'creator' | 'admin' = 'creator') {
   const agent = request.agent(app);
@@ -205,6 +205,46 @@ describe('Retraits Mercy Pay — parcours', () => {
     expect((await payout(creator.agent, 9000)).status).toBe(422);              // au-delà du solde retirable
     expect((await payout(creator.agent, 1000)).status).toBe(422);              // sous le seuil minimal
     expect(fake.calls.length).toBe(before);
+  });
+});
+
+describe('Retraits Mercy Pay — soldes par opérateur et plafond du compte', () => {
+  it('argent encaissé chez Orange, retrait vers MTN : le solde MTN est complété, puis le retrait part', async () => {
+    const creator = await fundedCreator();
+    fake.split.wallets = { MTN_MOMO_CMR: 1000, ORANGE_CMR: 20_000 };
+    const before = fake.transfers.length;
+    const res = await payout(creator.agent, 5000);
+    expect(res.body.payout.status).toBe('processing');
+    expect(fake.transfers.slice(before)).toMatchObject([{ from: 'ORANGE_CMR', to: 'MTN_MOMO_CMR', amount: 4000 }]);
+    expect(fake.split.wallets).toEqual({ MTN_MOMO_CMR: 0, ORANGE_CMR: 16_000 });
+  });
+
+  it('solde suffisant chez le bon opérateur, ou insuffisant au total : aucun virement', async () => {
+    const before = fake.transfers.length;
+    fake.split.wallets = { MTN_MOMO_CMR: 5000, ORANGE_CMR: 20_000 };
+    expect((await payout((await fundedCreator()).agent, 5000)).body.payout.status).toBe('processing');
+    fake.split.wallets = { MTN_MOMO_CMR: 1000, ORANGE_CMR: 2000 };
+    const poor = await payout((await fundedCreator()).agent, 5000);
+    expect(poor.body.payout).toMatchObject({ status: 'failed', failureReason: expect.stringMatching(/Solde Mercy Pay de VOTALLY insuffisant/) });
+    expect(fake.transfers.length).toBe(before);
+  });
+
+  it('soldes illisibles : le retrait part quand même', async () => {
+    const creator = await fundedCreator();
+    fake.split.walletsDown = true;
+    expect((await payout(creator.agent, 5000)).body.payout.status).toBe('processing');
+  });
+
+  it('plafond de retraits du compte Mercy Pay : motif exact, rien de débité, nouvelle demande possible ensuite', async () => {
+    const creator = await fundedCreator();
+    fake.split.limited = true;
+    const res = await payout(creator.agent, 5000);
+    expect(res.body.payout.status).toBe('failed');
+    expect(res.body.payout.failureReason).toMatch(/limite le nombre de retraits/);
+    expect(res.body.payout.failureReason).not.toMatch(/insuffisant/);
+    expect((await creator.agent.get('/me/balance')).body.balance).toMatchObject({ withdrawableXaf: 5520, inFlightXaf: 0 });
+    fake.split.limited = false;
+    expect((await payout(creator.agent, 5000)).body.payout.status).toBe('processing');
   });
 });
 
