@@ -141,7 +141,7 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 
 **Ce que la sandbox fait réellement** (CI du 5/12/2026, journal « [sandbox retrait] »)
 - Elle **accepte** les retraits avec une clé `mp_sandbox_…`, malgré la mention « clé live seulement ».
-- Numéros de test « retrait » officiels pour le Cameroun : MTN et Orange, tous deux à issue « échec ». Le retrait est créé (`processing`), puis passe à `failed` avec le code `recipient_not_found`. Il n'existe pas de numéro de test « retrait réussi ».
+- Numéros de test « retrait » officiels pour le Cameroun : MTN et Orange, tous deux à issue « échec ». Le retrait est créé (`processing`), puis passe à `failed` avec le code `recipient_not_found`. Aucun numéro n'est annoncé « retrait réussi », mais un retrait vers le numéro MTN « paiement réussi » aboutit (`paid`, constaté le 31/12/2026).
 - Idempotence : renvoyer avec la même clé redonne le même `po_…`.
 - Solde sandbox épuisé : vrai refus `422 validation_failed`, traité comme un échec net, sans retrait créé.
 - Commission : environ **2,3 %, arrondie à l'inférieur**, et non 2 %. Observé : 100 → 2, 200 → 4, 300 → 6, 400 → 9, 500 → 11, 700 → 16, 1 000 → 23 FCFA. VOTALLY annonce donc 2,3 % arrondi au supérieur (`MERCYPAY_PAYOUT_FEE_BPS=230`) : l'organisateur ne reçoit jamais moins qu'annoncé. La commission réellement appliquée est enregistrée et c'est elle qui est comptabilisée.
@@ -175,7 +175,7 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 
 **Reste à vérifier en production**
 - La **validation automatique des retraits** : selon la documentation, les seuils (`limits.payout_auto_approval` de `GET /api/v1/account`) sont à 0 par défaut en live. Sans demande au support, chaque retrait attendrait une validation manuelle.
-- Le **premier retrait réel réussi** avec la clé live : petit montant vers un numéro de l'équipe. La sandbox n'a pas de numéro « retrait réussi », donc le chemin `paid` n'a été testé que sur le double de test.
+- Le **premier retrait réel réussi** avec la clé live : petit montant vers un numéro de l'équipe. En sandbox, le chemin `paid` a été vérifié le 31/12/2026 (5 000 FCFA demandés, 115 de frais, 4 885 envoyés, webhook `payout.paid` rejoué sans double effet).
 - La réception du webhook `payout.paid` sur l'URL publique.
 - Le taux de commission réel en production (2 % annoncés, 2,3 % en sandbox), à confirmer auprès de Mercy Pay. Il s'ajuste avec `MERCYPAY_PAYOUT_FEE_BPS`.
 - Le solde Mercy Pay de VOTALLY doit couvrir les retraits. Sinon, le retrait échoue proprement (« solde Mercy Pay de VOTALLY insuffisant ») et l'organisateur garde son solde.
@@ -211,7 +211,7 @@ Ces étapes se font dans le tableau de bord Mercy Pay et dans le `.env` de l'API
 4. Premier encaissement réel : vote de 100 FCFA sur un événement de test → `confirmed`, webhook livré (`200`), ligne dans
    `/admin/transactions`, écriture `CLEARING:mercypay` équilibrée.
 5. **Premier retrait réel** : petit montant vers un numéro de l'équipe, événement clos depuis le délai de sécurité.
-   Relever la commission réellement prélevée et ajuster `MERCYPAY_PAYOUT_FEE_BPS`. Ce chemin (`paid`) n'a jamais pu être vérifié en sandbox.
+   Relever la commission réellement prélevée et ajuster `MERCYPAY_PAYOUT_FEE_BPS`. Ce chemin (`paid`) est vérifié en sandbox depuis le 31/12/2026.
 6. Faire tourner les secrets si l'un d'eux a été partagé par un canal non chiffré.
 
 **En cas de problème**
