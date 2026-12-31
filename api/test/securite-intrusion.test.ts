@@ -59,6 +59,29 @@ describe('Accès à un événement', () => {
     await clearAttempts('event-password', `${c.id}:::ffff:127.0.0.1`);
   }, 60_000);
 
+  it('un invité saisit le mot de passe : accès à cet événement seulement, retiré si le mot de passe change', async () => {
+    const o = await signup(), c = await event(o.agent, { visibility: 'private', accessPassword: 'secret-1234', voteType: 'mixed' });
+    const other = await event(o.agent, { visibility: 'private', accessPassword: 'autre-1234' });
+    const guest = request.agent(app), url = `/public/contests/${c.slug}`;
+    const wrong = await guest.post(`${url}/access`).send({ password: 'faux' });
+    expect(wrong.status).toBe(403); expect(wrong.headers['set-cookie']).toBeUndefined();
+    const ok = await guest.post(`${url}/access`).send({ password: 'secret-1234' }).expect(200);
+    expect(ok.headers['set-cookie'][0]).toMatch(/HttpOnly.*SameSite=Lax/);
+    const page = await guest.get(url).expect(200);
+    await guest.get(`${url}/results`).expect(200);
+    await guest.post(`${url}/votes/free`).send({ phone: phone(), choices: [{ candidateId: page.body.candidates[0].id, quantity: 1 }] }).expect(201);
+    const tt = (await o.agent.post(`/contests/${c.id}/ticket-types`).send({ name: 'Libre', priceXaf: 0 })).body.ticketType;
+    await o.agent.patch(`/contests/${c.id}/ticketing`).send({ enabled: true }).expect(200);
+    await guest.post(`${url}/ticket-orders`).send({ buyerName: 'Ada', phone: phone(), items: [{ ticketTypeId: tt.id, quantity: 1 }] }).expect(201);
+    await request(app).get(url).expect(401);
+    // Le cookie d'un événement, même renommé, n'ouvre ni un autre événement ni un compte.
+    const token = ok.headers['set-cookie'][0].split(';')[0].split('=')[1];
+    await request(app).get(`/public/contests/${other.slug}`).set('Cookie', `votally_event_${other.slug}=${token}`).expect(401);
+    await request(app).get('/auth/me').set('Cookie', `votally_session=${token}`).expect(401);
+    await o.agent.patch(`/contests/${c.id}`).send({ visibility: 'private', accessPassword: 'nouveau-1234' }).expect(200);
+    await guest.get(url).expect(401);
+  }, 60_000);
+
   it('code d’accès de billets : devinettes limitées sur la liste, le devis et la commande ; les offres publiques restent en vente', async () => {
     const o = await signup(), c = await event(o.agent);
     const mk = async (b: object) => (await o.agent.post(`/contests/${c.id}/ticket-types`).send(b)).body.ticketType.id as string;

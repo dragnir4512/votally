@@ -31,7 +31,7 @@ export default async function CandidatePage({ params }: Props) {
   const { slug, number } = await params;
   const r = await loadContest(slug);
   if (r.kind === 'notfound') notFound();
-  if (r.kind === 'private') return <PrivateNotice />;
+  if (r.kind === 'private') return <PrivateNotice slug={slug} />;
   const n = Number(number);
   if (!Number.isInteger(n) || !r.data.candidates.some((c) => c.number === n)) notFound();
   // Mini-site publié : le profil reprend ses couleurs, ses polices et son fond (capture 18).
