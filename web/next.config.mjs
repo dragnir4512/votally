@@ -44,7 +44,9 @@ const nextConfig = {
       // HTTPS imposé pendant un an une fois le site visité (production uniquement : en local le site est en http).
       ...(process.env.NODE_ENV === 'production' && !/^http:\/\/localhost/.test(process.env.NEXT_PUBLIC_SITE_URL ?? '')
         ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
-    ] }];
+    ] },
+    // Le navigateur doit toujours vérifier s'il existe une version plus récente du service worker (PWA).
+    { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }];
   },
 };
 

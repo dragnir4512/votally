@@ -20,7 +20,11 @@ async function slugForDomain(host: string): Promise<string | null> {
   return slug;
 }
 
+// L'application installable est VOTALLY : un mini-site ouvert sur sa propre adresse n'en propose pas une autre.
+const PLATFORM_FILES = new Set(['/sw.js', '/manifest.webmanifest', '/offline.html']);
+
 const rewriteTo = (req: NextRequest, slug: string) => {
+  if (PLATFORM_FILES.has(req.nextUrl.pathname)) return new NextResponse(null, { status: 404 });
   const url = req.nextUrl.clone();
   url.pathname = `/${slug}${req.nextUrl.pathname === '/' ? '' : req.nextUrl.pathname}`;
   return NextResponse.rewrite(url);
@@ -44,4 +48,4 @@ export async function middleware(req: NextRequest) {
   return slug ? rewriteTo(req, slug) : NextResponse.next();
 }
 
-export const config = { matcher: ['/((?!_next/|api/|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next/|api/|icons/|favicon.ico).*)'] };

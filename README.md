@@ -79,6 +79,7 @@ site et, si le secret `MERCYPAY_SANDBOX_API_KEY` existe, les tests contre la vra
 | Mini-sites | [docs/MINI_SITES.md](docs/MINI_SITES.md) |
 | Billetterie | [docs/TICKETING.md](docs/TICKETING.md) |
 | Tableaux de bord et administration | [docs/MANAGEMENT_ADMIN.md](docs/MANAGEMENT_ADMIN.md) · [docs/permissions.md](docs/permissions.md) |
+| Application installable (PWA) | [docs/PWA.md](docs/PWA.md) |
 | Interface (charte rouge / noir / blanc) | [docs/UX_UI_PHASE7.md](docs/UX_UI_PHASE7.md) |
 | Durcissement sécurité (blocs précédents) | [docs/security-hardening.md](docs/security-hardening.md) |
 | Historique des blocs 1 à 6 | [HANDOFF.md](HANDOFF.md) (historique, peut être dépassé) |
