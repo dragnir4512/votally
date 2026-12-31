@@ -67,6 +67,8 @@ export const designSchema = z.object({
 
 export const settingsSchema = z.object({
   design: designSchema.default({}),
+  // Apparence des thèmes quittés : retrouvée telle quelle si l'organisateur revient à l'un d'eux.
+  looks: z.record(z.string().regex(/^[a-z][a-z0-9_]{1,30}$/), designSchema).refine((o) => Object.keys(o).length <= 16, 'Trop d’apparences enregistrées').optional(),
   identity: z.object({ siteName: text(80), logoKey: uploadKey.nullish(), bannerKey: uploadKey.nullish() }).partial().strict().default({}),
   seo: z.object({ title: text(70), description: text(170), imageKey: uploadKey.nullish(), noIndex: z.boolean() }).partial().strict().default({}),
   nav: z.object({ sticky: z.boolean(), showLang: z.boolean(), ctaLabel: text(40), ctaTarget: z.enum(['vote', 'tickets', 'ranking', 'none']) }).partial().strict().default({}),
@@ -131,6 +133,7 @@ export function referencedKeys(d: { settings: WebsiteSettings; sections: Section
   const keys = new Set<string>();
   const add = (k: unknown) => { if (typeof k === 'string' && k) keys.add(k); };
   add(d.settings.design?.backgroundImageKey); add(d.settings.identity?.logoKey); add(d.settings.identity?.bannerKey); add(d.settings.seo?.imageKey);
+  for (const look of Object.values(d.settings.looks ?? {})) add(look.backgroundImageKey);
   for (const s of d.sections) { add(s.content.imageKey); for (const it of s.content.items ?? []) add(it.imageKey); }
   return [...keys];
 }

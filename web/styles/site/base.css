@@ -1,0 +1,61 @@
+/* ==========================================================================
+   Thèmes proposés (Signature, Spotlight, Horizon) : socle commun, classe .th-v2.
+   Chaque thème a ensuite sa feuille : signature.css, spotlight.css, horizon.css, glamour.css.
+   Les fenêtres de vote et de billetterie : sheets.css. Les anciennes thématiques restent dans app/site.css.
+   ========================================================================== */
+.vs-page.th-v2 { --speed: var(--th-speed, 200ms); }
+.th-v2 .vs-header-slot:has(.is-sticky) { position: sticky; top: 0; z-index: 30; }
+.th-v2 .vs-btn { min-height: 48px; font-weight: 600; transition: background-color var(--speed), color var(--speed), border-color var(--speed); }
+.th-v2 .vs-btn:hover, .th-v2 .vs-btn:active, .th-v2 .vs-cat-link:hover { transform: none; }
+.th-v2 .vs-btn-main:hover { --b-bg: color-mix(in srgb, var(--vs-primary) 86%, #000); }
+.th-v2 .vs-btn.sm { min-height: 44px; }
+.th-v2 .vs-status, .th-v2 .vs-eyebrow { letter-spacing: 0; text-transform: none; font-size: .95rem; font-weight: 600; }
+.th-v2 .vs-hero-stats dt, .th-v2 .vs-hero-count > small, .th-v2 .vs-countdown small, .th-v2 .vs-contact small { letter-spacing: 0; text-transform: none; font-size: .84rem; font-weight: 500; }
+.th-v2 .vs-hero-stats dt::first-letter { text-transform: uppercase; }
+.th-v2 .vs-tag { letter-spacing: 0; text-transform: none; font-size: .84rem; font-weight: 500; color: var(--vs-muted); }
+.vs-page.th-v2 { font-variant-numeric: lining-nums; }
+.th-v2 :is(.vs-hero-stats dd, .vs-countdown strong, .vs-rank-list em, .vs-person-votes, .vs-price, .vs-podium-text small) { font-variant-numeric: lining-nums tabular-nums; }
+.vs-page:is(.th-v2, .th-kit-glamour) .vs-ticket .vs-price { color: var(--th-number); }
+.th-v2 .vs-about-cards a, .th-v2 .vs-cat-go, .th-v2 .vs-rank-more a, .th-v2 .vs-video-link { color: var(--vs-link); }
+.th-v2 .vs-overlay nav a:hover, .th-v2 .vs-overlay nav a[aria-current="page"] { color: var(--vs-link); }
+.th-v2 .vs-ticket-soon { color: var(--vs-link) !important; }
+.th-v2 .vs-ticket::before, .th-v2 .vs-ticket::after { content: none; }
+.th-v2 .vs-person { animation: none; }
+.th-v2 .vs-person-media img { transition: transform 300ms ease-out; }
+.th-v2 .vs-person:hover .vs-person-media img { transform: scale(1.02); }
+.th-v2 .vs-person h3, .th-v2 .vs-podium-text strong { overflow-wrap: anywhere; text-wrap: balance; }
+.th-v2 .vs-person-facts, .th-v2 .vs-howto small { opacity: 1; color: var(--vs-muted); }
+.th-v2 .vs-chips button { min-height: 44px; font-weight: 500; }
+.th-v2 .vs-chips button small { opacity: 1; font-weight: 500; }
+.th-v2 .vs-brand-mark { border-radius: var(--th-radius); }
+.th-v2 .vs-burger { border-radius: var(--th-radius); }
+.th-v2 .vs-lang, .th-v2 .vs-lang button { border-radius: var(--th-radius); }
+.th-v2 .vs-lang button { min-width: 36px; min-height: 36px; }
+.th-v2 .vs-votebar-in { border-radius: 8px; box-shadow: none; border: 1px solid var(--vs-line); }
+.th-v2 .vs-hero-media { max-height: none; }
+.th-v2 .vs-footer-word { display: none; }
+.th-v2 .vs-footer ul a { display: inline-block; padding-block: .3rem; }
+.th-v2 .vs-page-rules .vs-custom, .th-v2 .vs-prose { max-width: 70ch; }
+.th-v2 .vs-podium-rank sup { font-size: .5em; }
+/* La photo du premier plan garde le visage : cadrage par le haut quand elle est recoupée. */
+.th-v2 .vs-person-media img, .th-v2 .vs-podium-media img, .th-v2 .vs-rank-av img { object-position: 50% 22%; }
+/* Assombrissement de la photo d'accueil : réglage de l'organisateur. */
+.th-v2 .vs-howto { gap: 0; border-block: 1px solid var(--vs-line); }
+.th-v2 .vs-howto .vs-card { background: none; border: 0; border-radius: 0; color: inherit; padding: 1.1rem 1.4rem 1.1rem 0; }
+.th-v2 .vs-howto .vs-card + .vs-card { border-left: 1px solid var(--vs-line); padding-left: 1.4rem; }
+.th-v2 .vs-howto b { background: none; color: var(--vs-text); font-family: var(--vs-font-h); width: auto; height: auto; font-size: 1.5rem; line-height: 1.1; }
+@container vs (max-width: 720px) { .th-v2 .vs-howto .vs-card + .vs-card { border-left: 0; border-top: 1px solid var(--vs-line); padding-left: 0; } .th-v2 .vs-howto { grid-template-columns: 1fr; } }
+@container vs (max-width: 560px) {
+  .th-v2 .vs-person-actions .vs-btn { padding-inline: .6rem; min-height: 44px; }
+  .th-v2 .vs-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1.1rem; padding-inline: 1.1rem; scrollbar-width: none; }
+  .th-v2 .vs-chips button { flex: none; }
+  .th-v2 .vs-tools > * { min-width: 0; max-width: 100%; }
+}
+/* Repères de l'accueil sur téléphone : une seule ligne de trois colonnes, sans filet orphelin. */
+@container vs (max-width: 560px) {
+  .vs-page:is(.th-v2, .th-kit-glamour) .vs-hero-stats { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: space-between; width: 100%; }
+  .vs-page:is(.th-v2, .th-kit-glamour) .vs-hero-stats div { margin: 0; padding: .9rem .6rem 0 0; }
+  .vs-page:is(.th-v2, .th-kit-glamour) .vs-hero-stats div + div { padding-left: .8rem; }
+  .vs-page:is(.th-v2, .th-kit-glamour) .vs-hero-stats dd { font-size: 1.12rem; line-height: 1.3; }
+  .vs-page .vs-grid-facts .vs-hero-stats { grid-auto-columns: 1fr; } .vs-page .vs-grid-facts .vs-hero-stats div { padding: .9rem .8rem !important; }
+}

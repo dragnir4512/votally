@@ -31,6 +31,8 @@ export interface Design {
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
 export interface Settings {
   design: DeepPartial<Design>;
+  /** Apparence des thèmes quittés, retrouvée si l'organisateur y revient (jamais envoyée au site public). */
+  looks?: Record<string, DeepPartial<Design>>;
   identity: { siteName?: string | null; logoKey?: string | null; bannerKey?: string | null };
   seo: { title?: string | null; description?: string | null; imageKey?: string | null; noIndex?: boolean };
   nav: { sticky?: boolean; showLang?: boolean; ctaLabel?: string | null; ctaTarget?: 'vote' | 'tickets' | 'ranking' | 'none' };

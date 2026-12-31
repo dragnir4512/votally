@@ -33,7 +33,7 @@ export default function NouveauConcours() {
         <span className="create-flow-kicker">ESPACE ORGANISATEUR</span>
         <h1>Créer un événement</h1>
         <p>{ticketing ? 'Choisis le type d’événement, renseigne la date et le lieu, crée tes billets et prépare la publication.'
-          : 'Choisis le type d’événement : la création s’adapte (catégories, fiches, thématique du mini-site). Quatre étapes courtes, et c’est en ligne.'}</p>
+          : 'Choisis le type d’événement : la création s’adapte (catégories, fiches, thème de la page). Quatre étapes courtes, et c’est en ligne.'}</p>
       </header>
 
       {stage === 'voting' && chosenType && <VotingCreateFlow eventType={chosenType} onChangeType={() => setStage('type')} />}

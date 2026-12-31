@@ -25,18 +25,8 @@ const short = () => Math.random().toString(36).slice(2, 8);
 const sec = (kind: SectionKind, content: SectionInput['content'] = {}, key = `${kind}-${short()}`): SectionInput =>
   ({ key, kind, isVisible: true, layout: 'default', content });
 
-/** Thème proposé par défaut selon la catégorie et l'ancien gabarit du concours. */
-function suggestedTheme(c: any): string {
-  const legacy = c.theme?.template;
-  if (legacy === 'spotlight' || legacy === 'minimal') return legacy;
-  const cat = String(c.category ?? '').toLowerCase();
-  if (/sport|foot|basket|match|tournoi/.test(cat)) return 'sport';
-  if (/élection|election|association|institution/.test(cat)) return 'institutional';
-  if (/musique|music|concert|festival|soirée|soiree/.test(cat)) return 'spotlight';
-  if (/art|danse|mode|fashion|photo/.test(cat)) return 'artistic';
-  if (/miss|beauté|beaute|gala|award/.test(cat)) return 'premium';
-  return 'editorial';
-}
+/** Thème d'un nouveau site, quel que soit le type d'événement. Les sites existants gardent le leur. */
+const DEFAULT_THEME = 'signature';
 
 /**
  * Premier brouillon : construit à partir des données déjà saisies (aucune double saisie). Les contenus des sections
@@ -70,7 +60,7 @@ async function defaultDocument(c: any, db: Queryable): Promise<{ themeCode: stri
   if (site.contactEmail || site.contactPhone || site.instagramUrl || site.facebookUrl || site.websiteUrl) sections.push(sec('contact', {}, 'contact'));
   sections.push(sec('footer', {}, 'pied-de-page'));
   const primary = typeof c.theme?.primaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(c.theme.primaryColor) ? c.theme.primaryColor : null;
-  return { themeCode: suggestedTheme(c), settings: { design: primary ? { colors: { primary } } : {}, identity: {}, seo: {}, nav: ticketingOnly ? { ctaTarget: 'tickets' } : {} }, sections };
+  return { themeCode: DEFAULT_THEME, settings: { design: primary ? { colors: { primary } } : {}, identity: {}, seo: {}, nav: ticketingOnly ? { ctaTarget: 'tickets' } : {} }, sections };
 }
 
 /** Crée le site (et son premier brouillon) à la première ouverture de l'éditeur. Idempotent. */

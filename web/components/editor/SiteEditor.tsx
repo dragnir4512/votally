@@ -6,7 +6,7 @@ import { uploadFile } from '../../lib/upload';
 import { mediaUrl } from '../../lib/format';
 import { resolveSite, type Media, type Section, type SiteData, type Theme } from '../../lib/site/model';
 import { canRedo, canUndo, cleanDoc, commit, initHistory, redo, undo, withVersion, type Doc, type History } from '../../lib/site/editor-state';
-import { applyThematique, thematiqueFor, thematiquesOf, universeOf, type Thematique } from '../../lib/site/thematiques';
+import { applyThematique, isMainTheme, offeredThemes, thematiqueFor, universeOf, type Thematique } from '../../lib/site/thematiques';
 import SiteRenderer from '../site/SiteRenderer';
 import { useConfirm } from '../ui/Kit';
 import SectionsPanel from './SectionsPanel';
@@ -22,13 +22,13 @@ interface Loaded {
 type Save = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
 type Panel = 'identite' | 'medias' | 'thematique' | 'couleurs' | 'fond' | 'navigation' | 'sections' | 'participants' | 'classement' | 'publication';
 /** Rubriques de personnalisation, dans l'ordre où un organisateur construit son site. */
-/** Refonte (captures 12 à 14) : trois étapes — 1. thématique, 2. personnalisation, 3. prévisualisation et publication. */
+/** Refonte (captures 12 à 14) : trois étapes — 1. thème, 2. personnalisation, 3. prévisualisation et publication. */
 const STEP_OF: Record<Panel, 1 | 2 | 3> = { thematique: 1, identite: 2, medias: 2, couleurs: 2, fond: 2, navigation: 2, sections: 2, participants: 2, classement: 2, publication: 3 };
 const STEPS: { n: 1 | 2 | 3; label: string; first: Panel }[] = [
-  { n: 1, label: 'Thématique', first: 'thematique' }, { n: 2, label: 'Personnaliser', first: 'identite' }, { n: 3, label: 'Prévisualiser et publier', first: 'publication' },
+  { n: 1, label: 'Thème', first: 'thematique' }, { n: 2, label: 'Personnaliser', first: 'identite' }, { n: 3, label: 'Prévisualiser et publier', first: 'publication' },
 ];
 const PANELS: { id: Panel; label: string; icon: string }[] = [
-  { id: 'thematique', label: 'Thématique', icon: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z' },
+  { id: 'thematique', label: 'Thème', icon: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z' },
   { id: 'identite', label: 'Identité', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0' },
   { id: 'medias', label: 'Médias', icon: 'M4 5h16v14H4zM4 15l4-4 5 5 3-3 4 4' },
   { id: 'couleurs', label: 'Couleurs', icon: 'M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-1 3.7c.6.4.7 1.3-.2 1.9-.8.3-1.8.4-2.8.4zM7.5 11.5h.01M10.5 7.5h.01M15 8h.01' },
@@ -178,7 +178,10 @@ export default function SiteEditor({ id }: { id: string }) {
   useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(''), 3500); return () => window.clearTimeout(t); }, [toast]);
 
   const universe = useMemo(() => universeOf(loaded?.data.eventType?.code, loaded?.data.platformCategory?.code), [loaded]);
-  const thList = useMemo(() => thematiquesOf(universe), [universe]);
+  // Les quatre thèmes, plus l'ancienne thématique du site tant qu'il en a utilisé une (brouillon, version publiée ou réglages gardés).
+  const legacyCode = loaded?.website.themeCode;
+  const lookCodes = Object.keys(loaded?.website.settings.looks ?? {}).join();
+  const thList = useMemo(() => offeredThemes(universe, [legacyCode, ...lookCodes.split(',').filter(Boolean)]), [universe, legacyCode, lookCodes]);
   const th = useMemo(() => thematiqueFor(universe, doc?.themeCode), [universe, doc?.themeCode]);
   const previewTh = previewing ? thList.find((t) => t.id === previewing) ?? null : null;
   // Aperçu d'une thématique avant de l'appliquer : le document affiché change, le document enregistré non.
@@ -194,8 +197,10 @@ export default function SiteEditor({ id }: { id: string }) {
   const zoom = Math.min(1, (stageW - 48) / width);
   const unpublished = pub.version === null || pub.version !== doc.version || save !== 'saved';
   const saveLabel = { saved: 'Enregistré', dirty: 'Modifications en attente…', saving: 'Enregistrement…', error: 'Échec de l’enregistrement', conflict: 'Modifié ailleurs' }[save];
-  const applyTh = (next: typeof th) => { change((d) => applyThematique(d, next, th)); setPreviewing(null); setToast(`Thématique « ${next.name} » appliquée. Ctrl+Z pour revenir en arrière.`); };
+  const applyTh = (next: typeof th) => { change((d) => applyThematique(d, next, th)); setPreviewing(null); setToast(`Thème « ${next.name} » appliqué. Ctrl+Z pour revenir en arrière.`); };
   const current = PANELS.find((p) => p.id === panel)!;
+  // Les quatre thèmes fixent leur fond : la rubrique « Fond » ne reste que si une image y a déjà été ajoutée.
+  const panels = PANELS.filter((p) => p.id !== 'fond' || !isMainTheme(th) || !!doc.settings.design?.backgroundImageKey || panel === 'fond');
   const step = STEP_OF[panel];
   const nextStep = STEPS.find((x) => x.n === step + 1);
   const devices = (
@@ -214,8 +219,8 @@ export default function SiteEditor({ id }: { id: string }) {
       {dialog}
       <header className="se-top">
         <Link href={`/espace/${id}`} className="se-back" aria-label="Retour à la gestion de l’événement">←</Link>
-        <div className="se-title"><strong>{loaded.data.contest.name}</strong><span>Mini-site · {th.name}</span></div>
-        <ol className="se-steps" aria-label="Étapes du mini-site">
+        <div className="se-title"><strong>{loaded.data.contest.name}</strong><span>Apparence · {th.name}</span></div>
+        <ol className="se-steps" aria-label="Étapes de l’apparence">
           {STEPS.map((st) => (
             <li key={st.n}><button type="button" aria-current={STEP_OF[panel] === st.n ? 'step' : undefined} className={STEP_OF[panel] > st.n ? 'is-done' : ''} onClick={() => goPanel(st.first)}>
               <span>{st.n}</span>{st.label}</button></li>
@@ -236,9 +241,9 @@ export default function SiteEditor({ id }: { id: string }) {
       <div className="se-body">
         <aside className="se-side" aria-label="Personnalisation">
           <nav className="se-rail" role="tablist" aria-orientation="vertical" aria-label="Rubriques">
-            {PANELS.map((p, i) => (
+            {panels.map((p, i) => (
               <div key={p.id} className="se-rail-item">
-                {(i === 0 || STEP_OF[PANELS[i - 1]!.id] !== STEP_OF[p.id]) && <span className="se-rail-step" aria-hidden="true">{STEP_OF[p.id]}</span>}
+                {(i === 0 || STEP_OF[panels[i - 1]!.id] !== STEP_OF[p.id]) && <span className="se-rail-step" aria-hidden="true">{STEP_OF[p.id]}</span>}
                 <button type="button" role="tab" aria-selected={panel === p.id} onClick={() => goPanel(p.id)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d={p.icon} /></svg><span>{p.label}</span>
                 </button>
@@ -246,7 +251,7 @@ export default function SiteEditor({ id }: { id: string }) {
             ))}
           </nav>
           <div className="se-panel" role="tabpanel" aria-label={current.label}>
-            <h2 className="se-panel-title">{{ identite: 'Identité', medias: 'Médias', thematique: 'Thématique', couleurs: 'Couleurs et typographie', fond: 'Arrière-plan', navigation: 'Navigation', sections: 'Sections et contenus', participants: 'Participants', classement: 'Classement', publication: 'Prévisualisation et publication' }[panel]}</h2>
+            <h2 className="se-panel-title">{{ identite: 'Identité', medias: 'Médias', thematique: 'Choisir un thème', couleurs: 'Palette et typographie', fond: 'Arrière-plan', navigation: 'Navigation', sections: 'Sections et contenus', participants: 'Participants', classement: 'Classement', publication: 'Prévisualisation et publication' }[panel]}</h2>
             {panel === 'identite' && <IdentityPanel canEdit={canEdit} data={data} identity={identity} />}
             {panel === 'medias' && <><SiteMediaFields doc={doc} change={change} upload={upload} canEdit={canEdit} data={data} identity={identity} /><MediaPanel contestId={id} media={media} setMedia={setMedia} canEdit={canEdit} /></>}
             {panel === 'thematique' && <ThematiquePanel list={thList} current={th} previewing={previewing} canEdit={canEdit} onPreview={setPreviewing} onApply={applyTh}
@@ -274,7 +279,7 @@ export default function SiteEditor({ id }: { id: string }) {
         <div className="se-stage" ref={stageRef}>
           {previewTh && (
             <div className="se-preview-bar" role="status">
-              <span>Aperçu de la thématique <b>{previewTh.name}</b> — rien n’est encore modifié.</span>
+              <span>Aperçu du thème <b>{previewTh.name}</b> — rien n’est encore modifié.</span>
               <button type="button" className="btn btn-ghost sm" onClick={() => setPreviewing(null)}>Annuler</button>
               {canEdit && <button type="button" className="btn btn-primary sm" onClick={() => applyTh(previewTh)}>Appliquer</button>}
             </div>

@@ -8,7 +8,7 @@ import { platformHref } from '../../lib/legal';
 import { formatXaf, initials, mediaUrl } from '../../lib/format';
 import { ticketSalesOpen } from '../../lib/types';
 import { contrast, designClasses, designVars, fontsHref, onColor, type ResolvedSite, type Section, type SiteData } from '../../lib/site/model';
-import { ownChoices, thematiqueClasses, thematiqueDesign, thematiqueFor, thematiqueVars, universeOf, type Thematique } from '../../lib/site/thematiques';
+import { ownChoices, readableTone, sheetSkin, thematiqueClasses, thematiqueDesign, thematiqueFor, thematiqueVars, universeOf, type KitId, type SheetSkin, type Thematique } from '../../lib/site/thematiques';
 import { CategoryLink, Countdown, ParticipantsBlock, RankingBlock, ShareBlock, SiteNav, SiteProvider, TicketButton, type NavEntry } from './islands';
 
 export type SitePage = 'home' | 'candidates' | 'ranking' | 'rules' | 'about';
@@ -85,12 +85,13 @@ export function siteLook(site: ResolvedSite, data: SiteData) {
 }
 
 /** Refonte (capture 18) : apparence du mini-site publiée, réutilisée par les pages hors sections (profil d'un candidat). */
-export interface SiteSkin { style: Record<string, string>; fonts: string | null; dark: boolean; primary: string }
+export interface SiteSkin { style: Record<string, string>; fonts: string | null; dark: boolean; primary: string; kit?: KitId; sheet?: SheetSkin | null }
 export function siteSkin(site: ResolvedSite, data: SiteData): SiteSkin {
   const { th, d } = siteLook(site, data);
   const style = { ...(designVars(d) as Record<string, string>), ...thematiqueVars(th) };
   style['--vs-on-surface'] = contrast(d.colors.text, d.colors.surface) >= 4.5 ? d.colors.text : onColor(d.colors.surface);
-  return { style, fonts: fontsHref(d), dark: contrast(d.colors.background, '#000000') < 7, primary: style['--vs-primary'] ?? d.colors.primary };
+  if (th.kit) style['--vs-link'] = readableTone(d.colors.primary, d.colors.background, d.colors.surface);
+  return { style, kit: th.kit, sheet: sheetSkin(th, d), fonts: fontsHref(d), dark: contrast(d.colors.background, '#000000') < 7, primary: style['--vs-primary'] ?? d.colors.primary };
 }
 
 export default function SiteRenderer({ site, data, base, page = 'home', preview = false }: Props) {
@@ -302,6 +303,31 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
           {copy(<>{cd}{stats}</>)}
           {img && <figure className="vs-seal-banner"><img src={img} alt="" /></figure>}
         </div>);
+      case 'offset':   // Signature : texte décalé à gauche, grande photo à droite, repères sous un filet
+        return wrapHero(<div className="vs-wrap vs-hero-in">
+          {copy(<>{cd}</>)}
+          {media()}
+          {stats}
+        </div>);
+      case 'cinema':   // Spotlight : photo plein écran sous un voile, texte en bas
+        return wrapHero(<>
+          {img ? <img className="vs-hero-bg" src={img} alt="" fetchPriority="high" /> : <span className="vs-cinema-mono" aria-hidden="true">{initials(contest.name)}</span>}
+          <div className="vs-wrap vs-hero-in">
+            <div className="vs-hero-copy">
+              {status}
+              <h1 className="vs-h1" style={{ '--fit': Math.min(1, title.length > 26 ? Math.max(.62, 26 / title.length) : 1).toFixed(3) } as CSSProperties}>{title}</h1>
+              {sub && <p className="vs-lead">{sub}</p>}
+              <div className="vs-actions">{primary}{secondary}</div>
+            </div>
+            {(cd || stats) && <div className="vs-cinema-foot">{cd}{stats}</div>}
+          </div>
+        </>, '', { '--vs-overlay': String(overlay) } as CSSProperties);
+      case 'grid':   // Horizon : l'essentiel, la photo, puis les chiffres clés dans une même grille
+        return wrapHero(<div className="vs-wrap vs-hero-in">
+          {copy()}
+          {media()}
+          {(cd || stats) && <div className="vs-grid-facts">{stats}{cd}</div>}
+        </div>);
       case 'split':
       default:
         return wrapHero(<div className="vs-wrap vs-hero-in">{copy(<>{cd}{stats}</>)}{media()}</div>);
@@ -485,6 +511,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   const vars = { ...designVars(d), ...thematiqueVars(th) } as Record<string, string>;
   // Texte lisible sur la couleur secondaire (bandeaux, cartes) quelle qu'elle soit.
   vars['--vs-on-surface'] = contrast(d.colors.text, d.colors.surface) >= 4.5 ? d.colors.text : onColor(d.colors.surface);
+  if (th.kit) vars['--vs-link'] = readableTone(d.colors.primary, d.colors.background, d.colors.surface);
   const brand = (
     <a className="vs-brand" href={base || '/'}>
       {logo ? <img src={logo} alt="" width={48} height={48} /> : <span className="vs-brand-mark" aria-hidden>{initials(siteName)}</span>}
@@ -495,12 +522,12 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   return (
     <div className={`${designClasses(site.themeCode, d)} ${thematiqueClasses(th)} vs-mode-${d.mode}${th.nav === 'tabs' ? ' has-tabs' : ''}`} style={vars as CSSProperties} data-preview={preview ? '1' : undefined} data-thematique={th.id}>
       {fonts && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={fonts} precedence="default" /></>}
-      <SiteProvider data={data} base={base} preview={preview} closed={closed} accent={d.colors.primary}>
+      <SiteProvider data={data} base={base} preview={preview} closed={closed} accent={d.colors.primary} sheetSkin={sheetSkin(th, d)}>
         <div className={`vs${hasBg ? ' has-bg-img' : ''}`} style={hasBg ? ({ '--vs-page-img': `url("${mediaUrl(d.backgroundImageKey!)}")` } as CSSProperties) : undefined}>
           <a className="vs-skip" href="#contenu">Aller au contenu</a>
           {header && (
             <div data-section-key={header.key} className="vs-header-slot">
-              <SiteNav kind={th.nav} brand={brand} entries={entries} tabs={tabs} showLang={!!site.nav.showLang} sticky={site.nav.sticky !== false}
+              <SiteNav kind={th.nav} brand={brand} entries={entries} tabs={tabs} showLang={!!site.nav.showLang} sticky={site.nav.sticky !== false} over={th.nav === 'clear' && page === 'home' && !preview && shown[0]?.kind === 'hero'}
                 cta={ctaTarget !== 'none' ? { href: href(ctaTarget), label: ctaLabel } : null}
                 footer={{ title: siteName, status: statusText, socials: socials.filter(([l]) => l !== 'Site officiel') }} />
             </div>

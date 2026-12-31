@@ -17,7 +17,7 @@ export default function DraftPreview({ id }: { id: string }) {
   useEffect(() => {
     api<Loaded>(`/contests/${id}/website`).then((r) => {
       const theme = r.themes.find((t) => t.code === r.website.themeCode) ?? r.themes[0];
-      if (!theme) { setState({ error: 'Aucune thématique disponible.' }); return; }
+      if (!theme) { setState({ error: 'Aucun thème disponible.' }); return; }
       setState({ site: resolveSite(theme, r.website.settings, r.website.sections), data: r.data });
     }).catch((e) => setState({ error: e instanceof ApiError ? e.message : 'Aperçu indisponible.' }));
   }, [id]);

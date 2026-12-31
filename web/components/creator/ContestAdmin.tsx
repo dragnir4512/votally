@@ -40,7 +40,7 @@ export function tabsFor(contest: MyContest, role: Role): TabDef[] {
     { key: 'payments', label: 'Paiements', hint: 'Revenus, commissions, solde', icon: Wallet, show: role === 'owner' && money },
     { key: 'stats', label: 'Statistiques', hint: 'Évolution et répartition', icon: BarChart3, show: voting || ticketing },
     // Facultatif : la page standard de l'événement est prête sans rien concevoir ; le mini-site est une option.
-    { key: 'site', label: 'Mini-site (option)', hint: 'Page personnalisée, facultative', icon: LayoutTemplate, show: true },
+    { key: 'site', label: 'Apparence', hint: 'Thème, couleurs et sections de la page', icon: LayoutTemplate, show: true },
     { key: 'settings', label: 'Paramètres', hint: 'Type, équipe et accès', icon: Settings, show: true },
   ];
   if (isTicketingOnly(contest)) {
@@ -165,7 +165,7 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
     { key: 'participants', icon: Users, label: pLabel, hint: 'Ajouter, modifier, affiches', onClick: () => goTo('participants'), show: !ticketingOnly && canEdit },
     { key: 'votes', icon: Vote, label: 'Votes et packs', hint: 'Commandes, packs de votes', onClick: () => goTo('votes'), show: voting },
     { key: 'tickets', icon: Ticket, label: 'Billetterie', hint: 'Offres, ventes, contrôle', onClick: () => goTo('tickets'), show: ticketing },
-    { key: 'site', icon: LayoutTemplate, label: 'Mini-site', hint: contest.sitePublished ? 'Publié · modifier' : 'Facultatif', href: canEdit ? `/espace/${contest.id}/site` : undefined, onClick: canEdit ? undefined : () => goTo('site'), show: true },
+    { key: 'site', icon: LayoutTemplate, label: 'Apparence', hint: contest.sitePublished ? 'Publiée · modifier' : 'Facultatif', href: canEdit ? `/espace/${contest.id}/site` : undefined, onClick: canEdit ? undefined : () => goTo('site'), show: true },
     { key: 'stats', icon: BarChart3, label: 'Statistiques', hint: 'Évolution et répartition', onClick: () => goTo('stats'), show: voting || ticketing },
     { key: 'info', icon: PenSquare, label: 'Informations', hint: 'Identité, textes, règles', onClick: () => goTo('info'), show: canEdit },
   ];
@@ -367,7 +367,7 @@ export default function ContestAdmin({ id }: { id: string }) {
           {contest.status !== 'draft' && contest.status !== 'archived'
             ? <a className="vt-btn vt-btn-primary vt-btn-sm" href={`/${contest.slug}`} target="_blank" rel="noreferrer">Voir la page publique</a>
             : <span className="contest-hero-hint">{contest.status === 'draft' ? 'Page publique visible après publication' : 'Événement archivé'}</span>}
-          {contest.sitePublished && <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Éditer le mini-site</a>}
+          {contest.sitePublished && <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Modifier l’apparence</a>}
         </div>
       </header>
 

@@ -1,0 +1,69 @@
+/* Signature : magazine contemporain. Blanc, photos verticales, filets fins, rouge réservé à l'action. */
+.th-kit-signature .vs-header { background: var(--vs-bg); }
+.th-kit-signature .vs-brand-name { font-size: 1.2rem; font-weight: 600; }
+.th-kit-signature .vs-header-links a { font-weight: 500; }
+.th-kit-signature .vs-h1 { font-size: clamp(2.6rem, 6.4cqi, 5.2rem); line-height: 1.02; overflow-wrap: break-word; }
+.th-kit-signature .vs-head { max-width: 46rem; }
+/* Accueil décalé : la photo déborde vers la droite, les repères passent dessous */
+.vs-hero-offset { padding-block: clamp(2rem, 5cqi, 4.5rem) 0; }
+.vs-hero-offset .vs-hero-media { aspect-ratio: 4 / 5; }
+.vs-hero-offset .vs-hero-stats { margin: 0; padding-bottom: 1.4rem; }
+.vs-hero-offset .vs-hero-stats dd { font-weight: 600; font-size: 1.7rem; }
+@container vs (min-width: 820px) {
+  .vs-hero-offset .vs-hero-in { grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); align-items: end; column-gap: clamp(2rem, 6cqi, 6rem); }
+  .vs-hero-offset .vs-hero-copy { padding-bottom: 3.5rem; }
+  .vs-hero-offset .vs-hero-media { aspect-ratio: auto; height: min(74vh, 700px); margin-right: calc((100cqi - min(100cqi - 2.5rem, var(--vs-width))) / -2); border-radius: 3px 0 0 3px; }
+  .vs-hero-offset .vs-hero-stats { grid-column: 1 / -1; }
+}
+.vs-page[data-preview] .vs-hero-offset .vs-hero-media { height: 560px; }
+@container vs (max-width: 819px) { .vs-page[data-preview] .vs-hero-offset .vs-hero-media { height: auto; } .vs-hero-offset .vs-hero-media { max-height: 70vh; width: 100%; } }
+
+/* Cartes : grand portrait vertical, légende dessous */
+.th-kit-signature .vs-people { gap: clamp(1.8rem, 4cqi, 3.4rem) clamp(1rem, 2.4cqi, 2rem); grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.vs-cards-magazine .vs-person-media { aspect-ratio: 3 / 4.2; }
+.vs-cards-magazine .vs-person-num { top: auto; bottom: 0; left: 0; height: auto; min-width: 0; padding: .35rem .7rem .2rem 0; border-radius: 0; background: var(--vs-bg); color: var(--vs-text); font-family: var(--vs-font-h); font-weight: 500; font-size: 1.5rem; line-height: 1; }
+.vs-cards-magazine .vs-person-body { padding-top: .7rem; }
+.vs-cards-magazine h3 { font-size: 1.4rem; font-weight: 600; }
+.vs-cards-magazine .vs-person-votes b { color: var(--vs-text); }
+.th-kit-signature .vs-chips { gap: 1.6rem; border-bottom: 1px solid var(--vs-line); }
+.th-kit-signature .vs-chips button { border: 0; border-radius: 0; padding: 0 0 .7rem; margin-bottom: -1px; color: var(--vs-muted); font-size: 1rem; border-bottom: 2px solid transparent; }
+.th-kit-signature .vs-chips button[aria-pressed="true"] { background: none; color: var(--vs-text); border-bottom-color: var(--vs-primary); }
+.th-kit-signature .vs-search { background: none; border-width: 0 0 1px; border-radius: 0; padding-inline: 0; }
+
+/* Podium sobre : trois portraits, le premier plus grand ; liste fine */
+.vs-podium-sober .vs-podium { gap: clamp(.8rem, 3cqi, 2.4rem); }
+.vs-podium-sober .vs-podium.is-centered { grid-template-columns: 1fr 1.35fr 1fr; }
+.vs-podium-sober .vs-podium-item { justify-items: start; text-align: left; align-content: end; }
+.vs-podium-sober .vs-podium-media { aspect-ratio: 3 / 4; border-radius: 3px; }
+.vs-podium-sober .vs-podium-text { grid-template-columns: auto 1fr; column-gap: .9rem; width: 100%; align-items: start; }
+.vs-podium-sober .vs-podium-rank { grid-row: 1 / span 2; font-weight: 500; font-size: clamp(1.7rem, 4.4cqi, 3rem); }
+.vs-podium-sober .is-1 .vs-podium-rank { color: var(--vs-link); }
+.vs-podium-sober .vs-podium-text strong { font-weight: 600; }
+@container vs (max-width: 520px) {
+  .vs-podium-sober .vs-podium-text { grid-template-columns: 1fr; }
+  .vs-podium-sober .vs-podium-rank { grid-row: auto; }
+}
+.th-kit-signature .vs-rank-list { gap: 0; border-top: 1px solid var(--vs-line); }
+.th-kit-signature .vs-rank-list li { border-width: 0 0 1px; border-radius: 0; background: none; color: inherit; padding: .85rem 0; }
+.th-kit-signature .vs-rank-av { border-radius: 3px; height: 60px; }
+.th-kit-signature .vs-rank-list em { font-weight: 600; }
+
+/* Reste de la page */
+.th-kit-signature .vs-card { background: none; border-width: 1px 0 0; border-radius: 0; padding: 1.2rem 0 0; color: inherit; }
+.th-kit-signature .vs-cats, .th-kit-signature .vs-contact { gap: 2rem; }
+.th-kit-signature .vs-cat-num { font-size: 1.1rem; margin-bottom: .4rem; }
+.th-kit-signature .vs-cats h3 { font-size: 1.5rem; font-weight: 600; }
+.th-kit-signature .vs-tickets { gap: 0 2.4rem; }
+.th-kit-signature .vs-ticket { border-style: solid; padding: 1.4rem 0; }
+.th-kit-signature .vs-ticket h3 { font-size: 1.4rem; font-weight: 600; }
+.th-kit-signature .vs-schedule { gap: 0; }
+.th-kit-signature .vs-schedule li { padding: 1.4rem 0; }
+.th-kit-signature .vs-faq { gap: 0; border-bottom: 1px solid var(--vs-line); }
+.th-kit-signature .vs-faq details { padding: 0; } .th-kit-signature .vs-faq summary { padding-inline: 0; font-weight: 600; } .th-kit-signature .vs-faq details p { padding-inline: 0; }
+.th-kit-signature .vs-band { background: var(--vs-surface); color: var(--vs-text); --th-title: var(--vs-text); --th-eyebrow: var(--vs-text); --vs-muted: #666666; --vs-line: #DEDCD6; }
+.th-kit-signature .vs-band .vs-btn-main { --b-bg: var(--vs-primary); --b-fg: var(--vs-on-primary); }
+.th-kit-signature .vs-countdown > div { background: none; border: 0; min-width: 0; padding: 0; text-align: left; }
+.th-kit-signature .vs-countdown { gap: 1.4rem; }
+.th-kit-signature .vs-countdown strong { font-weight: 500; }
+.th-kit-signature .vs-videos .vs-card { padding: 0; border: 0; }
+@container vs (max-width: 560px) { .th-kit-signature .vs-people { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.8rem .9rem; } .vs-cards-magazine h3 { font-size: 1.15rem; } .vs-cards-magazine .vs-person-num { font-size: 1.2rem; } }

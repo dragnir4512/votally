@@ -169,7 +169,7 @@ export default function MesEvenements() {
                   )}
                   <footer className="vk-event-actions">
                     <Link className="vt-btn vt-btn-dark vt-btn-sm" href={`/espace/${c.id}`}><BarChart3 size={16} aria-hidden="true" />Gérer</Link>
-                    {c.myRole !== 'viewer' && <Link className="vt-btn vt-btn-outline vt-btn-sm" href={`/espace/${c.id}/site`}>Personnaliser le mini-site</Link>}
+                    {c.myRole !== 'viewer' && <Link className="vt-btn vt-btn-outline vt-btn-sm" href={`/espace/${c.id}/site`}>Apparence</Link>}
                     {isPublic && <a className="vt-btn vt-btn-ghost vt-btn-sm" href={`/${c.slug}`} target="_blank" rel="noopener noreferrer" aria-label={`Voir la page publique de ${c.name}`}><ExternalLink size={16} aria-hidden="true" />Voir</a>}
                   </footer>
                 </article>

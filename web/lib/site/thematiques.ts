@@ -1,31 +1,49 @@
-// Thématiques des mini-sites : 3 par univers d'événement, tokens centralisés.
+// Thèmes des mini-sites.
 //
+// Quatre thèmes sont proposés aux organisateurs, pour tous les types d'événements : Signature (par défaut), Spotlight,
+// Horizon et Glamour (lib/site/themes, un fichier par thème). Les 18 anciennes thématiques ci-dessous (3 par univers)
+// ne sont plus proposées, mais restent rendues à l'identique pour les sites qui les utilisent déjà.
+//
+// Anciennes thématiques —
 // Stockage : l'API n'accepte comme thème que l'un des 8 codes de la table `website_themes` et, pour le style,
 // les seuls champs de `settings.design` (couleurs, polices, image de fond…). Aucune donnée nouvelle n'est donc
 // enregistrée : chaque thématique d'un univers correspond à un code de thème existant, différent des deux autres
 // thématiques du même univers. L'univers se déduit du type d'événement (et, pour les types génériques, de la
 // catégorie de la plateforme), deux informations déjà fournies par l'API publique.
 import type { Design, Settings } from './model';
-import { contrast } from './model';
+import { contrast, designVars, onColor } from './model';
+import { GLAMOUR } from './themes/glamour';
+import { DEFAULT_THEME, MAIN_THEMES } from './themes/registry';
 
 export type UniverseId = 'beaute' | 'sport' | 'musique' | 'academique' | 'culture' | 'evenement';
-export type ThemeCode = 'editorial' | 'premium' | 'minimal' | 'sport' | 'artistic' | 'institutional' | 'spotlight' | 'dynamic';
+/** Les quatre thèmes proposés sont communs à tous les univers. */
+export type ThemeScope = UniverseId | 'tous';
+/** Habillage complet (profil, vote, billets, programme, pied de page) : styles/site/<kit>.css. */
+export type KitId = 'signature' | 'spotlight' | 'horizon' | 'glamour';
+export type ThemeCode = 'editorial' | 'premium' | 'minimal' | 'sport' | 'artistic' | 'institutional' | 'spotlight' | 'dynamic'
+  | 'signature' | 'cinematic' | 'horizon' | 'glamour';
 
 /** Compositions possibles (chaque thématique en combine une de chaque, toutes différentes dans un même univers). */
-export type HeroKind = 'split' | 'masthead' | 'arch' | 'poster' | 'cover' | 'mosaic' | 'stage' | 'seal';
-export type CardKind = 'portrait' | 'frame' | 'arch' | 'jersey' | 'poster' | 'row';
-export type PodiumKind = 'medals' | 'numerals' | 'arches' | 'steps';
-export type NavKind = 'bar' | 'overlay' | 'tabs';
+export type HeroKind = 'split' | 'masthead' | 'arch' | 'poster' | 'cover' | 'mosaic' | 'stage' | 'seal' | 'offset' | 'cinema' | 'grid';
+export type CardKind = 'portrait' | 'frame' | 'arch' | 'jersey' | 'poster' | 'row' | 'magazine' | 'immersive' | 'module';
+export type PodiumKind = 'medals' | 'numerals' | 'arches' | 'steps' | 'sober' | 'stagelight' | 'table';
+export type NavKind = 'bar' | 'overlay' | 'tabs' | 'clear' | 'double';
 export type ButtonKind = 'pill' | 'sharp' | 'rounded' | 'line';
 export type DecoKind = 'none' | 'pattern' | 'stripes' | 'rules' | 'curve';
 /** Élément du site qui reçoit une couleur (rôle) : c'est ce qui rend chaque site reconnaissable. */
 export type ColorRole = 'primary' | 'accent' | 'text';
 
 interface Tone { background: string; surface: string; text: string }
+/** Palette : les quatre thèmes proposés n'acceptent que celles-ci. `tone` relie les palettes proches d'un thème à l'autre. */
+export interface Palette { name: string; primary: string; surface: string; accent: string; tone?: string; background?: string; text?: string }
 export interface Thematique {
   id: string;
-  universe: UniverseId;
+  universe: ThemeScope;
   code: ThemeCode;
+  /** Présent sur les thèmes proposés (et sur l'ancien Glamour, dont l'habillage est le même). */
+  kit?: KitId;
+  /** Variables CSS fixes du thème (gris, filets, durée des transitions). */
+  tokens?: Record<string, string>;
   name: string;
   description: string;
   /** Points forts affichés sur la carte de sélection. */
@@ -39,7 +57,7 @@ export interface Thematique {
   radius: string; cardRadius: string; space: number; width: string;
   roles: { title: ColorRole; eyebrow: ColorRole; number: ColorRole; band: ColorRole; rule: ColorRole };
   /** Palettes recommandées (principale, secondaire = bandeaux et cartes, accent). */
-  palettes: { name: string; primary: string; surface: string; accent: string }[];
+  palettes: Palette[];
 }
 
 const T = (t: Thematique) => t;
@@ -62,7 +80,7 @@ export const THEMATIQUES: Thematique[] = [
     heading: { case: 'normal', weight: 600, tracking: '-0.01em', italicAccent: true, scale: 1.12 }, radius: '0px', cardRadius: '0px', space: 1.25, width: '1120px',
     roles: { title: 'text', eyebrow: 'accent', number: 'primary', band: 'primary', rule: 'text' },
     palettes: [{ name: 'Bordeaux', primary: '#7A1F2B', surface: '#FFFFFF', accent: '#A9835A' }, { name: 'Encre', primary: '#1F2A44', surface: '#FFFFFF', accent: '#B5838D' }, { name: 'Olive', primary: '#4A5A2A', surface: '#FFFDF7', accent: '#C08552' }] }),
-  T({ id: 'beaute-glamour', universe: 'beaute', code: 'premium', name: 'Glamour', description: 'Soirée de gala : fond profond, arches dorées, typographie de cérémonie.',
+  T({ id: 'beaute-glamour', universe: 'beaute', code: 'premium', kit: 'glamour', name: 'Glamour', description: 'Soirée de gala : fond profond, arches dorées, typographie de cérémonie.',
     traits: ['Portrait sous arche', 'Cartes en arche', 'Podium en arches, couronne du 1er'],
     hero: 'arch', card: 'arch', podium: 'arches', nav: 'tabs', button: 'pill', deco: 'curve', mode: 'dark',
     colors: { primary: '#D9B26F', accent: '#E8C4B0' }, light: { background: '#FBF6EF', surface: '#FFFFFF', text: '#2A1A1E' }, dark: { background: '#1C1013', surface: '#2A1A1F', text: '#F6ECE3' },
@@ -233,8 +251,27 @@ export function universeOf(eventType?: string | null, category?: string | null):
 
 export const thematiquesOf = (u: UniverseId) => THEMATIQUES.filter((t) => t.universe === u);
 
+export { DEFAULT_THEME, MAIN_THEMES };
+const MAIN_BY_CODE = new Map<string, Thematique>(MAIN_THEMES.map((t) => [t.code, t]));
+export const isMainTheme = (t: Thematique) => t.universe === 'tous';
+
+/**
+ * Thèmes à montrer à l'organisateur : les quatre thèmes proposés et, si son site utilise encore une ancienne
+ * thématique, celle-ci en tête (elle reste disponible tant que le site l'a utilisée). L'ancien Glamour prend la
+ * place du nouveau : c'est le même thème.
+ */
+export function offeredThemes(u: UniverseId, usedCodes: (string | null | undefined)[]): Thematique[] {
+  const legacy = [...new Set(usedCodes)].filter((c): c is string => !!c && !MAIN_BY_CODE.has(c)).map((c) => thematiqueFor(u, c));
+  const same = legacy.find((t) => t.kit === 'glamour');
+  return [...new Set(legacy.filter((t) => t !== same)), ...MAIN_THEMES.map((t) => (t === GLAMOUR && same ? same : t))];
+}
+/** Palettes proposées : l'ancien Glamour reçoit aussi les palettes ajoutées au thème. */
+export const palettesOf = (t: Thematique): Palette[] => (t.kit === 'glamour' ? GLAMOUR.palettes : t.palettes);
+
 /** Thématique d'un site : code de thème enregistré + univers. Un code qui n'appartient pas à l'univers retombe sur la 1re. */
 export function thematiqueFor(u: UniverseId, themeCode: string | null | undefined): Thematique {
+  const main = themeCode ? MAIN_BY_CODE.get(themeCode) : undefined;
+  if (main) return main;
   const list = thematiquesOf(u);
   return list.find((t) => t.code === themeCode) ?? list[0]!;
 }
@@ -242,7 +279,11 @@ export function thematiqueFor(u: UniverseId, themeCode: string | null | undefine
 // ---------- Valeurs par défaut des 8 thèmes en base (miroir de db/migrations/027_event_websites.sql) ----------
 // Le site publié reçoit le design DÉJÀ fusionné avec ces valeurs : on les reconnaît pour distinguer
 // ce que l'organisateur a choisi (conservé) de ce qui vient du thème en base (remplacé par la thématique).
-const DB_DEFAULTS: Record<ThemeCode, { colors: Record<'primary' | 'accent' | 'background' | 'surface' | 'text', string>; fonts: { heading: string; body: string } }> = {
+type DbDefaults = { colors: Record<'primary' | 'accent' | 'background' | 'surface' | 'text', string>; fonts: { heading: string; body: string } };
+const mainDefaults = (t: Thematique): DbDefaults => ({ colors: { ...t.colors, ...(t.mode === 'dark' ? t.dark : t.light) }, fonts: t.fonts[0]! });
+const DB_DEFAULTS: Record<ThemeCode, DbDefaults> = {
+  // Thèmes proposés : la migration 043 enregistre les mêmes valeurs que lib/site/themes (test/themes.test.ts le vérifie).
+  ...(Object.fromEntries(MAIN_THEMES.map((t) => [t.code, mainDefaults(t)])) as Record<'signature' | 'cinematic' | 'horizon' | 'glamour', DbDefaults>),
   editorial: { colors: { primary: '#B4232A', accent: '#1F2A44', background: '#F6F1E7', surface: '#FFFFFF', text: '#1B1A17' }, fonts: { heading: 'Fraunces', body: 'Lora' } },
   premium: { colors: { primary: '#C9A45C', accent: '#E8D9B0', background: '#0E0D0B', surface: '#191714', text: '#F4EFE6' }, fonts: { heading: 'Cormorant Garamond', body: 'Manrope' } },
   minimal: { colors: { primary: '#111111', accent: '#5B5B5B', background: '#FFFFFF', surface: '#F5F5F4', text: '#111111' }, fonts: { heading: 'Inter', body: 'Inter' } },
@@ -277,7 +318,9 @@ const isDarkBg = (bg: string) => contrast(bg, '#000000') < 7;
  * Design final d'un site pour une thématique : les tokens de la thématique, puis les choix de l'organisateur
  * qui restent dans son cadre (couleurs, une des 3 associations de polices, fond uni ou image, clair ou sombre).
  */
-export function thematiqueDesign(th: Thematique, own: ReturnType<typeof ownChoices>): Design & { mode: 'light' | 'dark' } {
+export function thematiqueDesign(th: Thematique, chosen: ReturnType<typeof ownChoices>): Design & { mode: 'light' | 'dark' } {
+  // Signature, Spotlight et Horizon fixent leur fond et leurs surfaces ; seul l'accent se choisit.
+  const own = isMainTheme(th) && th.kit !== 'glamour' ? { ...chosen, colors: { primary: chosen.colors.primary, accent: chosen.colors.accent } as Partial<Colors> } : chosen;
   const bg = own.colors.background;
   const mode: 'light' | 'dark' = bg ? (isDarkBg(bg) ? 'dark' : 'light') : th.mode;
   const tone = mode === 'dark' ? th.dark : th.light;
@@ -303,17 +346,59 @@ export function thematiqueVars(th: Thematique): Record<string, string> {
     '--th-radius': th.radius, '--th-card-radius': th.cardRadius, '--th-space': String(th.space), '--vs-width': th.width,
     '--th-h-weight': String(th.heading.weight), '--th-h-track': th.heading.tracking, '--th-h-scale': String(th.heading.scale),
     '--th-title': role(th.roles.title), '--th-eyebrow': role(th.roles.eyebrow), '--th-number': role(th.roles.number),
-    '--th-band': role(th.roles.band), '--th-rule': role(th.roles.rule),
+    '--th-band': role(th.roles.band), '--th-rule': role(th.roles.rule), ...th.tokens,
   };
 }
 
 export function thematiqueClasses(th: Thematique): string {
-  return [`th-${th.id}`, `th-u-${th.universe}`, `th-hero-${th.hero}`, `th-card-${th.card}`, `th-podium-${th.podium}`, `th-nav-${th.nav}`,
+  return [`th-${th.id}`, th.kit ? `th-kit-${th.kit}` : '', th.kit && th.kit !== 'glamour' ? 'th-v2' : '', `th-u-${th.universe}`, `th-hero-${th.hero}`, `th-card-${th.card}`, `th-podium-${th.podium}`, `th-nav-${th.nav}`,
     `th-btn-${th.button}`, `th-deco-${th.deco}`, th.heading.case === 'upper' ? 'th-upper' : '', th.heading.italicAccent ? 'th-italic' : ''].filter(Boolean).join(' ');
 }
 
 // ---------- Opérations de l'éditeur ----------
 const STRUCTURE_KEYS = ['textScale', 'headingCase', 'radius', 'borderWidth', 'shadow', 'spacing', 'buttonStyle', 'cardStyle', 'iconStyle', 'animation', 'effects', 'width'] as const;
+
+/** Une couleur d'accent, éclaircie ou foncée juste assez pour rester lisible en petit texte sur tous ces fonds. */
+export function readableTone(color: string, ...backgrounds: string[]): string {
+  if (!HEX.test(color)) return color;
+  const ok = (c: string) => backgrounds.every((b) => contrast(c, b) >= 4.6);
+  const target = contrast(backgrounds[0] ?? '#FFFFFF', '#000000') < 7 ? 255 : 0;
+  const ch = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  for (let k = 0; k <= 20; k++) {
+    const c = '#' + ch.map((v) => Math.round(v + (target - v) * (k / 20)).toString(16).padStart(2, '0')).join('').toUpperCase();
+    if (ok(c)) return c;
+  }
+  return target ? '#FFFFFF' : '#000000';
+}
+
+/** Habillage des fenêtres de vote et de billetterie (elles s'ouvrent hors de la page : elles n'héritent de rien). */
+export interface SheetSkin { kit: KitId; style: Record<string, string> }
+export function sheetSkin(th: Thematique, d: Design): SheetSkin | null {
+  if (!th.kit) return null;
+  const { background, surface, text, primary } = d.colors;
+  const vars = designVars(d) as Record<string, string>;
+  return { kit: th.kit, style: {
+    '--sk-bg': th.kit === 'horizon' ? surface : background, '--sk-panel': th.kit === 'horizon' ? background : surface, '--sk-text': text,
+    '--sk-muted': th.tokens?.['--vs-muted'] ?? `color-mix(in srgb, ${text} 74%, ${background})`,
+    '--sk-line': th.tokens?.['--vs-line'] ?? `color-mix(in srgb, ${text} 20%, ${background})`,
+    '--sk-primary': primary, '--sk-on': onColor(primary), '--sk-ink': readableTone(primary, background, surface),
+    '--sk-error': readableTone('#C62828', background, surface),
+    '--sk-font-h': vars['--vs-font-h'] ?? 'inherit', '--sk-font-b': vars['--vs-font-b'] ?? 'inherit',
+    '--sk-scheme': contrast(background, '#000000') < 7 ? 'dark' : 'light',
+  } };
+}
+
+/** Applique une palette d'un thème proposé : la première palette est celle du thème, rien n'est alors enregistré. */
+export function applyPalette<D extends { themeCode: string; settings: Settings }>(d: D, th: Thematique, p: Palette): D {
+  const design = structuredClone(d.settings.design ?? {}) as Partial<Design>;
+  // L'ancien Glamour passe au code « glamour » dès qu'une palette est choisie : même thème, palettes complètes.
+  const themeCode = th.kit === 'glamour' ? GLAMOUR.code : d.themeCode;
+  if (p === palettesOf(th)[0]) delete design.colors;
+  else design.colors = { primary: p.primary, accent: p.accent, surface: p.surface, ...(p.background ? { background: p.background } : {}), ...(p.text ? { text: p.text } : {}) } as Colors;
+  return { ...d, themeCode, settings: { ...d.settings, design: design as Settings['design'] } };
+}
+export const paletteInUse = (th: Thematique, colors: Colors): Palette | null =>
+  palettesOf(th).find((p) => same(p.primary, colors.primary) && same(p.accent, colors.accent) && (th.kit !== 'glamour' || same(p.surface, colors.surface))) ?? null;
 
 /**
  * Changer de thématique : nouvelle composition, mêmes contenus. Conservés : logo, images, couleurs principale /
@@ -321,6 +406,7 @@ const STRUCTURE_KEYS = ['textScale', 'headingCase', 'radius', 'borderWidth', 'sh
  * elles font partie des associations de la nouvelle thématique ; le reste du style appartient à la thématique.
  */
 export function applyThematique<D extends { themeCode: string; settings: Settings }>(d: D, next: Thematique, prev?: Thematique): D {
+  if (isMainTheme(next) || (prev && isMainTheme(prev))) return switchTheme(d, next, prev);
   const design = structuredClone(d.settings.design ?? {}) as Record<string, unknown> & Partial<Design>;
   for (const k of STRUCTURE_KEYS) delete design[k];
   const f = design.fonts as { heading?: string; body?: string } | undefined;
@@ -338,4 +424,28 @@ export function applyThematique<D extends { themeCode: string; settings: Setting
   }
   if (Object.keys(c).length) design.colors = c as Colors; else delete design.colors;
   return { ...d, themeCode: next.code, settings: { ...d.settings, design: design as Settings['design'] } };
+}
+
+/**
+ * Passage vers (ou depuis) l'un des thèmes proposés. Aucun réglage n'est perdu : l'apparence du thème quitté est
+ * gardée dans `settings.looks`, et retrouvée telle quelle si l'organisateur revient à ce thème.
+ */
+function switchTheme<D extends { themeCode: string; settings: Settings }>(d: D, next: Thematique, prev?: Thematique): D {
+  if (d.themeCode === next.code) return d;
+  const left = structuredClone(d.settings.design ?? {}) as Partial<Design>;
+  const looks = { ...(d.settings.looks ?? {}), [d.themeCode]: left as Settings['design'] };
+  const saved = looks[next.code];
+  delete looks[next.code];
+  let design: Partial<Design> = {};
+  if (saved) design = structuredClone(saved) as Partial<Design>;
+  else {
+    const primary = ownChoices(d.themeCode, left).colors.primary;
+    const from = primary && prev ? palettesOf(prev).find((p) => same(p.primary, primary)) : undefined;
+    // Palette de l'ancien thème : la palette proche du nouveau. Couleur choisie librement : conservée.
+    const near = from?.tone ? palettesOf(next).find((p) => p.tone === from.tone) : undefined;
+    if (near && near !== palettesOf(next)[0]) design = { ...(applyPalette({ themeCode: next.code, settings: { design: {}, identity: {}, seo: {}, nav: {} } }, next, near).settings.design as Partial<Design>) };
+    else if (primary && !from) design = { colors: { primary } as Colors };
+    if (left.backgroundImageKey) design.backgroundImageKey = left.backgroundImageKey;
+  }
+  return { ...d, themeCode: next.code, settings: { ...d.settings, design: design as Settings['design'], looks } };
 }
