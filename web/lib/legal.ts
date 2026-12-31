@@ -20,7 +20,7 @@ export const LEGAL = {
     voteCommission: '8 %',
     ticketCommission: '5 %',
     paymentFee: '2,5 %',
-    cardMinimum: '2 000 FCFA',
+    cardMinimum: '5 000 FCFA',
     minVotePrice: '100 FCFA',
     orderExpiry: '15 minutes',
     payoutMinimum: '5 000 FCFA',

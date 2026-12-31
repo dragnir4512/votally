@@ -337,9 +337,13 @@ export function readMercyPayout(payout: JsonObject, expected: { payoutId: string
 const DEFINITIVE_PAYOUT_ERRORS = new Set([400, 401, 403, 404, 422]);
 
 function definitiveFailure(error: PaymentProviderError): PayoutResult {
-  const { status, code, message, param } = error.detail;
+  const { status, code, message } = error.detail;
   let reason: string;
-  if (status === 422 && (param === 'amount' || /solde/i.test(message ?? ''))) {
+  if (status === 422 && /trop de demandes/i.test(message ?? '')) {
+    // Plafond de Mercy Pay sur le compte marchand de VOTALLY (constaté en sandbox : 10 retraits créés sur une période
+    // glissante), renvoyé avec le même code et le même `param` qu'un solde insuffisant : seul le texte les distingue.
+    reason = 'Mercy Pay limite le nombre de retraits envoyés sur une courte période. Votre solde n’a pas été débité ; réessayez dans quelques heures.';
+  } else if (status === 422 && /solde/i.test(message ?? '')) {
     reason = 'Solde Mercy Pay de VOTALLY insuffisant pour ce retrait. Votre solde n’a pas été débité ; réessayez plus tard.';
   } else if (status === 403 && code === 'live_mode_requires_kyc') {
     reason = 'Le compte Mercy Pay de VOTALLY n’est pas encore autorisé à envoyer des retraits réels.';
@@ -349,6 +353,41 @@ function definitiveFailure(error: PaymentProviderError): PayoutResult {
     reason = `Retrait refusé par Mercy Pay (${code ?? `HTTP ${status}`}).`;
   }
   return { status: 'failed', reason: reason.slice(0, 300), failureCode: code, providerStatus: undefined };
+}
+
+/** Clé d'idempotence du virement entre soldes préparant un retrait. */
+export const mercyPayWalletTransferIdempotencyKey = (payoutId: string, from: string) => `votally-transfer-${payoutId}-${from}`;
+
+/**
+ * Mercy Pay tient un solde marchand PAR OPÉRATEUR : les paiements Orange alimentent le solde Orange, et un retrait
+ * vers MTN part du solde MTN. Avant un retrait, on complète si besoin le solde de l'opérateur du bénéficiaire depuis
+ * les autres soldes mobile money camerounais (POST /wallet_transfers : immédiat, sans frais, entre soldes de VOTALLY).
+ * Au mieux : en cas d'échec, le retrait est tout de même demandé et Mercy Pay tranche.
+ */
+async function coverPayoutWallet(payoutId: string, provider: string, amountXaf: number): Promise<void> {
+  try {
+    const budget = { retries: 1, timeoutMs: Math.min(config.MERCYPAY_TIMEOUT_MS, 4000) };
+    const list = await call('GET', '/wallets?limit=100', undefined, undefined, budget);
+    const wallets = (Array.isArray(list.data) ? list.data : []).filter((w): w is JsonObject => isObject(w)
+      && w.channel === 'mobile_money' && w.country === COUNTRY && w.currency === 'XAF' && w.livemode === mercyPayLivemode()
+      && typeof w.id === 'string' && typeof w.available_balance === 'number');
+    const available = (w: JsonObject) => Math.max(0, Number(w.available_balance));
+    let missing = amountXaf - wallets.filter((w) => w.provider === provider).reduce((n, w) => n + available(w), 0);
+    if (missing <= 0) return;
+    const others = wallets.filter((w) => w.provider !== provider).sort((a, b) => available(b) - available(a));
+    if (others.reduce((n, w) => n + available(w), 0) < missing) return;      // insuffisant au total : rien n'est déplacé
+    for (const w of others) {
+      const amount = Math.min(missing, available(w));
+      if (amount <= 0) break;
+      await call('POST', '/wallet_transfers', { from_wallet: String(w.id), to_provider: provider, amount },
+        mercyPayWalletTransferIdempotencyKey(payoutId, String(w.id)), budget);
+      console.info('[mercypay] solde complété avant retrait', payoutId, String(w.provider), '→', provider, amount);
+      missing -= amount;
+      if (missing <= 0) break;
+    }
+  } catch (error) {
+    console.warn('[mercypay] solde de l’opérateur non complété', payoutId, error instanceof Error ? error.message : error);
+  }
 }
 
 /** Recherche d'un retrait par sa référence VOTALLY (métadonnées), après une création à l'issue incertaine. */
@@ -512,6 +551,7 @@ export const mercyPayProvider: PaymentProvider = {
     const digits = (phone ?? '').replace(/\D/g, '');
     if (!/^237\d{9}$/.test(digits)) throw new PaymentProviderError('Numéro Mobile Money camerounais requis (237XXXXXXXXX).', false);
 
+    await coverPayoutWallet(reference, provider, amountXaf);
     let data: JsonObject;
     try {
       data = await call('POST', '/payouts', {
@@ -522,7 +562,7 @@ export const mercyPayProvider: PaymentProvider = {
       }, mercyPayPayoutIdempotencyKey(reference));
     } catch (error) {
       if (error instanceof PaymentProviderError && !error.ambiguous && DEFINITIVE_PAYOUT_ERRORS.has(error.detail.status ?? 0)) {
-        console.warn('[mercypay] retrait refusé à la création', reference, error.detail.status, error.detail.code ?? '-');
+        console.warn('[mercypay] retrait refusé à la création', reference, error.detail.status, error.detail.code ?? '-', `param=${error.detail.param ?? '-'}`, error.detail.message ?? '-');
         return definitiveFailure(error);
       }
       // Réseau, délai, 5xx, 409, 429 : on ne sait pas si le retrait existe. Rien n'est conclu.

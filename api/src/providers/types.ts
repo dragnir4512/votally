@@ -5,7 +5,9 @@ export type PaymentPurpose = 'vote' | 'ticket';
 export type ProviderStatus = 'pending' | 'succeeded' | 'failed' | 'expired';
 
 /** Montant minimum d'un paiement par carte chez Mercy Pay (docs.mercy-pay.com, « Montants et devises »). */
-export const CARD_MIN_XAF = 2000;
+export const CARD_MIN_XAF = 5000;
+/** Plafond d'un paiement mobile money au Cameroun chez Mercy Pay (même page), frais du payeur compris. */
+export const MOBILE_MONEY_MAX_XAF = 400_000;
 /**
  * Durée de vie d'une page de paiement par carte Mercy Pay (30 min, non réglable). Les commandes payées
  * par carte restent ouvertes un peu plus longtemps pour ne pas expirer avant la page.

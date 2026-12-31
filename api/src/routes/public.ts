@@ -11,7 +11,7 @@ import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, P
 import { reconcileProviderPayment } from './webhooks.js';
 import { publicSitePayload } from '../website/service.js';
 import { readTicketSettings, resolveEventInfo } from '../ticketing/look.js';
-import { assertCardPayment, initiateProviderPayment, minOrderMinutes, paymentReturnUrl } from '../payments/payment.service.js';
+import { assertPaymentAmount, initiateProviderPayment, minOrderMinutes, paymentReturnUrl } from '../payments/payment.service.js';
 import {
   assertChoiceRules, assertEligible, assertKindAllowed, assertSessionOpen, assertVoterLimit, listSessions, priceFor,
   publicSession, resolveSession, resultsVisible, sessionResults,
@@ -287,7 +287,7 @@ publicRouter.post('/contests/:slug/orders', ah(async (req, res) => {
 
     // Montants calculés côté serveur, jamais fournis par le client ; la base les revérifie (CHECK orders_amounts)
     const fee = provider.estimateFee(subtotal);
-    assertCardPayment(body.method, subtotal + fee);
+    assertPaymentAmount(body.method, subtotal + fee);
     const bps: number = (await cx.query('SELECT current_commission_bps() AS v')).rows[0].v;
     const commission = Math.floor((subtotal * bps + 5000) / 10000);
     const o = (await cx.query(

@@ -16,7 +16,7 @@ Aucun endpoint ni paramètre n'a été déduit ou inventé. Tout ce qui est util
 |---|---|
 | Base et environnements | `https://mercy-pay.com`, routes sous `/api/v1`. C'est **la clé** qui choisit l'environnement : `mp_sandbox_…` (aucun argent réel) ou `mp_live_…`. Chaque objet porte `livemode`. |
 | Authentification | `Authorization: Bearer <clé API>`. La clé reste sur le serveur. |
-| Moyens de paiement | `mobile_money` et `card`. Au Cameroun (`CMR`, devise `XAF`) : `MTN_MOMO_CMR` (MTN Mobile Money) et `ORANGE_CMR` (Orange Money). D'autres pays sont ouverts : Congo, Gabon, Bénin, etc. La carte n'est proposée qu'à partir de 2 000 FCFA. |
+| Moyens de paiement | `mobile_money` et `card`. Au Cameroun (`CMR`, devise `XAF`) : `MTN_MOMO_CMR` (MTN Mobile Money) et `ORANGE_CMR` (Orange Money). D'autres pays sont ouverts : Congo, Gabon, Bénin, etc. La carte n'est proposée qu'à partir de 5 000 FCFA (2 000 FCFA au début de décembre 2026 ; relevé constaté le 31/12/2026 : sous ce montant, la page de paiement reste bloquée). Un paiement mobile money vaut au plus 400 000 FCFA, frais du client compris. |
 | Montants | Entiers en unités mineures. Le XAF n'a pas de sous-unité : 5 000 XAF s'envoie `5000`. |
 | Créer un paiement | `POST /api/v1/payments` (charge directe, sans page hébergée). Champs requis : `amount`, `currency`. En mobile money : `country`, `provider` et `phone` sont aussi obligatoires. Champs facultatifs : `payer_name`, `payer_email`, `description` et `metadata` (50 clés au plus). L'en-tête **`Idempotency-Key` est obligatoire** : rejoué pendant 24 h, il renvoie la même réponse sans rien créer. Le paiement reste `pending` jusqu'au webhook. |
 | Page hébergée | `POST /api/v1/checkout_sessions` renvoie une session `cs_…` avec `checkout_url`. Elle expire en 30 min (non réglable). `payment_method_types: ["card"]` limite la page à la carte. `success_url` et `cancel_url` ramènent le payeur. `GET /api/v1/checkout_sessions/{id}` donne le statut (`created`, `pending_payment`, `completed`, `expired`) et `payment`, la dernière tentative (`pay_…`). Utilisée par VOTALLY pour la carte bancaire (§2 bis). |
@@ -59,7 +59,7 @@ Sources : docs.mercy-pay.com, pages « Sessions de paiement », « Créer une se
 - **Référence agrégateur** : VOTALLY enregistre l'identifiant de **session** (`cs_…`), connu dès la création. Le paiement `pay_…` n'existe qu'une fois la carte saisie. `verify()` lit la session (`GET /api/v1/checkout_sessions/{id}`) puis son paiement, avec les mêmes contrôles que le mobile money : environnement, montant exact, devise `XAF` et `votally_reference` (prise sur la session, car la doc ne garantit pas que le paiement reprend les métadonnées).
 - **Webhooks** : `payment.succeeded` et `payment.failed` d'un paiement de session portent `checkout_session` : ils sont rattachés par la session. `checkout_session.completed` est aussi traité. Dans les deux cas, la décision vient de la relecture chez Mercy Pay.
 - **Carte refusée** : « un refus carte n'est pas toujours définitif ». Tant que la session est ouverte, la commande reste en attente et le payeur peut réessayer. Session expirée sans paiement réussi : commande close.
-- **Règles VOTALLY** : total d'au moins **2 000 FCFA** (minimum carte de Mercy Pay), e-mail obligatoire, numéro de téléphone toujours demandé (il identifie le votant pour le plafond de votes par numéro, et l'acheteur de billets). Une commande payée par carte reste ouverte au moins 31 minutes, pour ne pas expirer avant la page Mercy Pay (30 min).
+- **Règles VOTALLY** : total d'au moins **5 000 FCFA** (minimum carte de Mercy Pay), e-mail obligatoire, numéro de téléphone toujours demandé (il identifie le votant pour le plafond de votes par numéro, et l'acheteur de billets). Une commande payée par carte reste ouverte au moins 31 minutes, pour ne pas expirer avant la page Mercy Pay (30 min).
 - **Sandbox** : cartes de test documentées : `4242 4242 4242 4242` (réussite) et `4000 0025 0000 3155` (3D Secure à valider), date `12/34`, CVC `123`. La doc ne donne pas de carte « refusée ».
 - **Non documenté chez Mercy Pay, donc non supposé** : paramètres ajoutés à `success_url` (VOTALLY met sa propre référence dans l'adresse), événement d'expiration de session (l'expiration est vue par le rapprochement), recopie des métadonnées de la session sur le paiement.
 - **Simulateur** (`PAYMENT_PROVIDER=mock`) : la carte se comporte comme le mobile money, avec le bouton « Simuler le paiement ».
@@ -127,7 +127,7 @@ Webhook à déclarer dans le tableau de bord Mercy Pay (sandbox, puis live) : `h
 | Migration | webhook Notch Pay refusé (`410`), ancienne transaction inchangée |
 | Rapprochement | webhook perdu : réussi confirmé, attente conservée, échec clos |
 
-**Sandbox réelle** (`api/test/mercypay-sandbox.e2e.test.ts`, `npm --prefix api run mercypay:sandbox`). Ces tests interrogent la vraie API sandbox avec les numéros de test officiels : vote réussi, vote échoué, vote en attente, billet réussi. Ils vérifient aussi le statut, rejouent l'événement réel `payment.succeeded` sur l'endpoint webhook (une fois valide, une fois dupliqué, une fois avec une signature invalide) et contrôlent qu'il n'y a pas de double confirmation. Ils s'activent en CI quand le secret GitHub `MERCYPAY_SANDBOX_API_KEY` est présent, et refusent toute clé qui n'est pas sandbox. La CI peut être lancée à la main sur n'importe quelle branche (onglet Actions → « VOTALLY CI » → Run workflow).
+**Sandbox réelle** (`api/test/mercypay-sandbox.e2e.test.ts`, `npm --prefix api run mercypay:sandbox`). Ces tests interrogent la vraie API sandbox avec les numéros de test officiels : vote réussi, vote échoué, vote en attente, billet réussi, billet refusé, création de la page de paiement par carte. Ils vérifient aussi le statut, rejouent l'événement réel `payment.succeeded` sur l'endpoint webhook (une fois valide, une fois dupliqué, une fois avec une signature invalide) et contrôlent qu'il n'y a pas de double confirmation. Ils s'activent en CI quand le secret GitHub `MERCYPAY_SANDBOX_API_KEY` est présent, et refusent toute clé qui n'est pas sandbox. La CI peut être lancée à la main sur n'importe quelle branche (onglet Actions → « VOTALLY CI » → Run workflow).
 
 Limite : la sandbox ne peut pas joindre le runner CI. La livraison réelle d'un webhook par Mercy Pay se vérifie donc sur un environnement VOTALLY de test public, avec l'endpoint déclaré, ou avec la CLI officielle `mercy-pay/cli`, qui relaie les webhooks en local.
 
@@ -141,12 +141,15 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 
 **Ce que la sandbox fait réellement** (CI du 5/12/2026, journal « [sandbox retrait] »)
 - Elle **accepte** les retraits avec une clé `mp_sandbox_…`, malgré la mention « clé live seulement ».
-- Numéros de test « retrait » officiels pour le Cameroun : MTN et Orange, tous deux à issue « échec ». Le retrait est créé (`processing`), puis passe à `failed` avec le code `recipient_not_found`. Il n'existe pas de numéro de test « retrait réussi ».
+- Numéros de test « retrait » officiels pour le Cameroun : MTN et Orange, tous deux à issue « échec ». Le retrait est créé (`processing`), puis passe à `failed` avec le code `recipient_not_found`. Aucun numéro n'est annoncé « retrait réussi », mais un retrait vers le numéro MTN « paiement réussi » aboutit (`paid`, constaté le 31/12/2026).
 - Idempotence : renvoyer avec la même clé redonne le même `po_…`.
 - Solde sandbox épuisé : vrai refus `422 validation_failed`, traité comme un échec net, sans retrait créé.
 - Commission : environ **2,3 %, arrondie à l'inférieur**, et non 2 %. Observé : 100 → 2, 200 → 4, 300 → 6, 400 → 9, 500 → 11, 700 → 16, 1 000 → 23 FCFA. VOTALLY annonce donc 2,3 % arrondi au supérieur (`MERCYPAY_PAYOUT_FEE_BPS=230`) : l'organisateur ne reçoit jamais moins qu'annoncé. La commission réellement appliquée est enregistrée et c'est elle qui est comptabilisée.
 - Statuts : `requested`, `approved`, `processing`, `paid`, `failed`, `rejected`, `canceled` ; précision `status_detail` (`delayed`, `pending_processing`).
 - Solde marchand insuffisant : `422 validation_failed`, `param: amount`, « Solde disponible insuffisant pour ce montant. »
+
+- **Plafond du compte marchand** (CI du 31/12/2026) : après 10 retraits créés sur une période glissante (bloqué au moins 30 min, libre 3 h après), Mercy Pay refuse les suivants : « Trop de demandes de retrait récentes pour ce compte. » Le refus porte le même code (`422 validation_failed`, `param: amount`) qu'un solde insuffisant : seul le texte les distingue. Le plafond vaut pour **tout VOTALLY**, pas par organisateur. À faire confirmer et relever par Mercy Pay avant la production.
+- **Un solde par opérateur** (`GET /api/v1/wallets`) : l'argent payé par Orange va sur le solde Orange, et un retrait vers MTN part du solde MTN. `POST /api/v1/wallet_transfers` déplace de l'argent entre les deux, immédiatement et sans frais.
 
 **Ce que fait VOTALLY** (`api/src/providers/mercypay.ts`, `api/src/payouts.ts`, `api/src/routes/webhooks.ts`)
 | Étape | Comportement |
@@ -154,6 +157,8 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 | Choix du fournisseur | Production : Mercy Pay dès que `PAYMENT_PROVIDER=mercypay` (clé live obligatoire en production). Hors production : simulateur, sauf `PAYOUT_PROVIDER=mercypay`. |
 | Avant l'envoi | KYC validé, code de confirmation, montant ≤ solde retirable et ≥ minimum. Commission annoncée : `MERCYPAY_PAYOUT_FEE_BPS` (2,3 %) arrondie au FCFA supérieur. |
 | Envoi | `POST /payouts` : `amount` = montant demandé par l'organisateur, `destination` mobile money (`MTN_MOMO_CMR` / `ORANGE_CMR`, `237…`), `metadata.votally_payout_id`. Clé d'idempotence : `votally-payout-<id du retrait>`. |
+| Solde de l'opérateur | Avant l'envoi, si le solde Mercy Pay de l'opérateur du bénéficiaire ne suffit pas, il est complété depuis l'autre solde mobile money (`wallet_transfers`, clé `votally-transfer-<id>-<solde>`). Si la lecture ou le virement échoue, le retrait est demandé quand même et Mercy Pay tranche. |
+| Plafond de Mercy Pay atteint | Retrait en échec avec le vrai motif (« Mercy Pay limite le nombre de retraits »), aucune écriture : l'organisateur retrouve son solde et peut redemander plus tard. |
 | Traçabilité | Colonnes ajoutées par la migration 030 : référence `po_…`, statut brut et précision Mercy Pay, code d'échec, commission et net réellement appliqués, date de la dernière vérification, nombre d'envois. Les montants Mercy Pay et la référence ne changent plus une fois connus. |
 | Correspondance des statuts | `requested` / `approved` / `processing` → en cours ; `paid` → réussi ; `failed` / `rejected` / `canceled` → échec. |
 | Réussi | `complete_payout` : organisateur débité du montant demandé, une seule écriture (clé `payout:<id>`), avec le net et la commission réellement appliqués par Mercy Pay. |
@@ -164,10 +169,13 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 
 **Tests**
 - `api/test/mercypay-payouts.test.ts` (Mercy Pay simulé, fidèle au contrat) : succès, échec, annulation, doublon (idempotence), solde Mercy Pay insuffisant, solde retirable, réponse perdue, réseau coupé, webhook reçu avant la réponse, webhook rejoué, mal signé, au contenu non confirmé, environnement incohérent.
-- Sandbox réelle (`mercypay-sandbox.e2e.test.ts`, au vert en CI) : pour chaque numéro de test « retrait », création, renvoi avec la même clé (même `po_…`), suivi par `GET /payouts/{id}` jusqu'à l'échec annoncé, gestion du refus « solde insuffisant », relevé de la commission par montant.
+- Sandbox réelle (`mercypay-sandbox.e2e.test.ts`, au vert en CI) : pour chaque numéro de test « retrait », création, renvoi avec la même clé (même `po_…`), suivi par `GET /payouts/{id}` jusqu'à l'échec annoncé, gestion du refus « solde insuffisant ». Le parcours complet d'un organisateur (votes payés, identité, numéro vérifié, code, retrait, webhook rejoué) contrôle que le solde reste exact quelle que soit l'issue. Au plus 4 retraits par exécution, à cause du plafond du compte.
+
+- `payouts_before_insert` (migration 044) : le retrait part vers le numéro vérifié choisi, MTN ou Orange, quel que soit l'opérateur du dossier KYC.
 
 **Reste à vérifier en production**
-- Le **premier retrait réel réussi** avec la clé live : petit montant vers un numéro de l'équipe. La sandbox n'a pas de numéro « retrait réussi », donc le chemin `paid` n'a été testé que sur le double de test.
+- La **validation automatique des retraits** : selon la documentation, les seuils (`limits.payout_auto_approval` de `GET /api/v1/account`) sont à 0 par défaut en live. Sans demande au support, chaque retrait attendrait une validation manuelle.
+- Le **premier retrait réel réussi** avec la clé live : petit montant vers un numéro de l'équipe. En sandbox, le chemin `paid` a été vérifié le 31/12/2026 (5 000 FCFA demandés, 115 de frais, 4 885 envoyés, webhook `payout.paid` rejoué sans double effet).
 - La réception du webhook `payout.paid` sur l'URL publique.
 - Le taux de commission réel en production (2 % annoncés, 2,3 % en sandbox), à confirmer auprès de Mercy Pay. Il s'ajuste avec `MERCYPAY_PAYOUT_FEE_BPS`.
 - Le solde Mercy Pay de VOTALLY doit couvrir les retraits. Sinon, le retrait échoue proprement (« solde Mercy Pay de VOTALLY insuffisant ») et l'organisateur garde son solde.
@@ -188,7 +196,7 @@ Ces étapes se font dans le tableau de bord Mercy Pay et dans le `.env` de l'API
 3. `.env` de l'API : `NODE_ENV=development` (ou une préproduction non `production`), `PAYMENT_PROVIDER=mercypay`,
    `MERCYPAY_API_KEY=mp_sandbox_…`, `MERCYPAY_WEBHOOK_SECRET=whsec_…`. Redémarrer l'API.
 4. Vérifier : un vote payant avec un numéro de test « succès » de la documentation Mercy Pay doit passer `confirmed` ;
-   Carte : un vote d'au moins 2 000 FCFA payé par « Carte bancaire » avec la carte de test `4242 4242 4242 4242` (`12/34`, CVC `123`) doit revenir sur `/paiement/retour` puis passer `confirmed` ;
+   Carte : un vote d'au moins 5 000 FCFA payé par « Carte bancaire » avec la carte de test `4242 4242 4242 4242` (`12/34`, CVC `123`) doit revenir sur `/paiement/retour` puis passer `confirmed` ;
    le tableau de bord Mercy Pay doit montrer le webhook livré avec la réponse `200`.
 5. CI : les secrets GitHub `MERCYPAY_SANDBOX_API_KEY` (et facultativement `MERCYPAY_SANDBOX_WEBHOOK_SECRET`) activent les tests
    sandbox réels ; onglet Actions → « VOTALLY CI » → Run workflow sur la branche voulue.
@@ -203,7 +211,7 @@ Ces étapes se font dans le tableau de bord Mercy Pay et dans le `.env` de l'API
 4. Premier encaissement réel : vote de 100 FCFA sur un événement de test → `confirmed`, webhook livré (`200`), ligne dans
    `/admin/transactions`, écriture `CLEARING:mercypay` équilibrée.
 5. **Premier retrait réel** : petit montant vers un numéro de l'équipe, événement clos depuis le délai de sécurité.
-   Relever la commission réellement prélevée et ajuster `MERCYPAY_PAYOUT_FEE_BPS`. Ce chemin (`paid`) n'a jamais pu être vérifié en sandbox.
+   Relever la commission réellement prélevée et ajuster `MERCYPAY_PAYOUT_FEE_BPS`. Ce chemin (`paid`) est vérifié en sandbox depuis le 31/12/2026.
 6. Faire tourner les secrets si l'un d'eux a été partagé par un canal non chiffré.
 
 **En cas de problème**

@@ -40,7 +40,7 @@ const fake = installFakeMercyPay({ baseUrl: BASE, apiKey: KEY, webhookSecret: SE
 const rnd = () => Math.random().toString(36).slice(2, 8);
 afterAll(async () => { fake.restore(); await pool.end(); });
 beforeEach(() => { fake.merchant.balance = 1_000_000; });
-afterEach(() => { fake.failNext(); });
+afterEach(() => { fake.failNext(); fake.split.wallets = null; fake.split.limited = false; fake.split.walletsDown = false; });
 
 async function signup(role: 'creator' | 'admin' = 'creator') {
   const agent = request.agent(app);
@@ -205,6 +205,73 @@ describe('Retraits Mercy Pay — parcours', () => {
     expect((await payout(creator.agent, 9000)).status).toBe(422);              // au-delà du solde retirable
     expect((await payout(creator.agent, 1000)).status).toBe(422);              // sous le seuil minimal
     expect(fake.calls.length).toBe(before);
+  });
+});
+
+describe('Retraits Mercy Pay — soldes par opérateur et plafond du compte', () => {
+  it('argent encaissé chez Orange, retrait vers MTN : le solde MTN est complété, puis le retrait part', async () => {
+    const creator = await fundedCreator();
+    fake.split.wallets = { MTN_MOMO_CMR: 1000, ORANGE_CMR: 20_000 };
+    const before = fake.transfers.length;
+    const res = await payout(creator.agent, 5000);
+    expect(res.body.payout.status).toBe('processing');
+    expect(fake.transfers.slice(before)).toMatchObject([{ from: 'ORANGE_CMR', to: 'MTN_MOMO_CMR', amount: 4000 }]);
+    expect(fake.split.wallets).toEqual({ MTN_MOMO_CMR: 0, ORANGE_CMR: 16_000 });
+  });
+
+  it('solde suffisant chez le bon opérateur, ou insuffisant au total : aucun virement', async () => {
+    const before = fake.transfers.length;
+    fake.split.wallets = { MTN_MOMO_CMR: 5000, ORANGE_CMR: 20_000 };
+    expect((await payout((await fundedCreator()).agent, 5000)).body.payout.status).toBe('processing');
+    fake.split.wallets = { MTN_MOMO_CMR: 1000, ORANGE_CMR: 2000 };
+    const poor = await payout((await fundedCreator()).agent, 5000);
+    expect(poor.body.payout).toMatchObject({ status: 'failed', failureReason: expect.stringMatching(/Solde Mercy Pay de VOTALLY insuffisant/) });
+    expect(fake.transfers.length).toBe(before);
+  });
+
+  it('soldes illisibles : le retrait part quand même', async () => {
+    const creator = await fundedCreator();
+    fake.split.walletsDown = true;
+    expect((await payout(creator.agent, 5000)).body.payout.status).toBe('processing');
+  });
+
+  it('plafond de retraits du compte Mercy Pay : motif exact, rien de débité, nouvelle demande possible ensuite', async () => {
+    const creator = await fundedCreator();
+    fake.split.limited = true;
+    const res = await payout(creator.agent, 5000);
+    expect(res.body.payout.status).toBe('failed');
+    expect(res.body.payout.failureReason).toMatch(/limite le nombre de retraits/);
+    expect(res.body.payout.failureReason).not.toMatch(/insuffisant/);
+    expect((await creator.agent.get('/me/balance')).body.balance).toMatchObject({ withdrawableXaf: 5520, inFlightXaf: 0 });
+    fake.split.limited = false;
+    expect((await payout(creator.agent, 5000)).body.payout.status).toBe('processing');
+  });
+});
+
+describe('Retraits Mercy Pay — numéro vérifié d\'un autre opérateur que le dossier KYC (migration 044)', () => {
+  it('dossier MTN, numéro secondaire Orange vérifié : le retrait part vers Orange', async () => {
+    const creator = await fundedCreator();
+    await creator.agent.put('/me/payout-destinations/secondary').send({ method: 'orange_money', phone: '699111222' }).expect(200);
+    await q(`UPDATE otp_codes SET created_at = created_at - interval '2 minutes' WHERE purpose IN ('payout_destination','payout')`);
+    const ch = await creator.agent.post('/me/payout-destinations/secondary/challenge').send({}).expect(200);
+    const dest = (await creator.agent.post('/me/payout-destinations/secondary/verify').send({ challenge: ch.body.challenge, code: ch.body.devCode }).expect(200)).body.destination;
+    const otp = await creator.agent.post('/payouts/otp').send({ amountXaf: 5000, channel: 'email', destinationId: dest.id }).expect(200);
+    const res = await creator.agent.post('/payouts').send({ amountXaf: 5000, code: otp.body.devCode, challenge: otp.body.challenge });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(fake.payoutByVotallyId(res.body.payout.id).destination).toMatchObject({ provider: 'ORANGE_CMR', phone: '237699111222' });
+  });
+
+  it('la base refuse un numéro non vérifié, ou différent du numéro vérifié', async () => {
+    const creator = await fundedCreator();
+    const kyc = (await q(`SELECT id FROM creator_kyc WHERE user_id = $1`, [creator.userId])).rows[0].id;
+    const d = (await q(`SELECT * FROM payout_destinations WHERE user_id = $1`, [creator.userId])).rows[0];
+    const insert = (method: string, phone: string) => q(
+      `INSERT INTO payouts (user_id, kyc_id, amount_xaf, fee_xaf, net_xaf, method, destination_phone_masked, twofa_verified_at, destination_id, payout_phone, payout_account_name)
+       VALUES ($1,$2,5000,115,4885,$3,'+237** *** *00', now(), $4, $5, 'X Y')`, [creator.userId, kyc, method, d.id, phone]);
+    await expect(insert('orange_money', d.payout_phone)).rejects.toThrow(/numéro de retrait vérifié/);
+    await expect(insert(d.method, '+237677999888')).rejects.toThrow(/numéro de retrait vérifié/);
+    await q(`UPDATE payout_destinations SET payout_phone = '+237677999888' WHERE id = $1`, [d.id]);      // modifié : à revérifier
+    await expect(insert(d.method, '+237677999888')).rejects.toThrow(/numéro de retrait vérifié/);
   });
 });
 

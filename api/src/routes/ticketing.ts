@@ -9,7 +9,7 @@ import { defaultPaymentProvider, getPaymentProvider, LEGACY_PAYMENT_PROVIDERS, P
 import { reconcileProviderPayment } from './webhooks.js';
 import { createTicketPdf } from '../ticket-pdf.js';
 import { loadTicketContext, ticketBrand } from '../ticketing/context.js';
-import { assertCardPayment, initiateProviderPayment, minOrderMinutes, paymentReturnUrl, ticketCommission, TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
+import { assertPaymentAmount, initiateProviderPayment, minOrderMinutes, paymentReturnUrl, ticketCommission, TICKET_COMMISSION_BPS } from '../payments/payment.service.js';
 
 export const ticketingRouter = Router();
 
@@ -210,7 +210,7 @@ ticketingRouter.post('/contests/:slug/ticket-orders', ah(async (req, res) => {
     const free = subtotal === 0;
     if (!free && !body.method) throw new HttpError(422, 'Choisis un moyen de paiement', 'payment_method_required');
     const fee = free ? 0 : provider.estimateFee(subtotal);
-    if (!free) assertCardPayment(body.method!, subtotal + fee);
+    if (!free) assertPaymentAmount(body.method!, subtotal + fee);
     const commission = ticketCommission(subtotal);
     const order = (await cx.query(
       `INSERT INTO ticket_orders (

@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 import { HttpError } from '../http.js';
-import { CARD_MIN_XAF, CARD_ORDER_EXPIRY_MINUTES } from '../providers/types.js';
+import { CARD_MIN_XAF, CARD_ORDER_EXPIRY_MINUTES, MOBILE_MONEY_MAX_XAF } from '../providers/types.js';
 import type { PaymentMethod, PaymentProvider, PaymentPurpose } from '../providers.js';
 
 export type ProviderPaymentInput = Parameters<PaymentProvider['initiate']>[0];
@@ -15,13 +15,18 @@ export function paymentReturnUrl(reference: string) {
 }
 
 /**
- * Règle propre à la carte : montant minimum de l'agrégateur. L'e-mail reste facultatif : Mercy Pay ne l'exige pas
+ * Limites de montant de l'agrégateur : minimum par carte, maximum en mobile money. L'e-mail reste facultatif : Mercy Pay ne l'exige pas
  * (payer_email sert seulement à pré-remplir la page de paiement et à envoyer le reçu).
  */
-export function assertCardPayment(method: PaymentMethod, totalXaf: number) {
-  if (method !== 'card') return;
+export function assertPaymentAmount(method: PaymentMethod, totalXaf: number) {
+  if (method !== 'card') {
+    if (totalXaf > MOBILE_MONEY_MAX_XAF) {
+      throw new HttpError(422, `Un paiement Mobile Money ne peut pas dépasser ${MOBILE_MONEY_MAX_XAF.toLocaleString('fr-FR')} FCFA, frais compris. Réduis la quantité ou paie en plusieurs fois.`, 'mobile_money_maximum_amount');
+    }
+    return;
+  }
   if (totalXaf < CARD_MIN_XAF) {
-    throw new HttpError(422, `Le paiement par carte demande un total d'au moins ${CARD_MIN_XAF} FCFA`, 'card_minimum_amount');
+    throw new HttpError(422, `Le paiement par carte demande un total d'au moins ${CARD_MIN_XAF.toLocaleString('fr-FR')} FCFA`, 'card_minimum_amount');
   }
 }
 
