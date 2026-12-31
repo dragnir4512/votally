@@ -58,7 +58,7 @@ export default async function PublicSite({ slug, section = 'home' }: { slug: str
   const jsonLd = {
     '@context': 'https://schema.org', '@type': 'Event', name: contest.name, description: contest.description ?? sc.tagline ?? undefined,
     startDate: day ?? contest.startsAt ?? undefined, endDate: ticketingOnly ? undefined : contest.endsAt ?? undefined, url: `${origin}${base || '/'}`,
-    eventStatus: 'https://schema.org/EventScheduled', eventAttendanceMode: sc.location ? 'https://schema.org/MixedEventAttendanceMode' : 'https://schema.org/OnlineEventAttendanceMode',
+    eventStatus: contest.cancelledAt ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled', eventAttendanceMode: sc.location ? 'https://schema.org/MixedEventAttendanceMode' : 'https://schema.org/OnlineEventAttendanceMode',
     location: sc.location ? { '@type': 'Place', name: sc.location, address: sc.location } : { '@type': 'VirtualLocation', url: `${origin}${base || '/'}` },
     organizer: contest.organizerName ? { '@type': 'Organization', name: contest.organizerName } : undefined,
     image: contest.bannerKey ? [new URL(mediaUrl(contest.bannerKey)!, origin).toString()] : undefined,

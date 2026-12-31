@@ -7,7 +7,7 @@
    de l'éditeur affiche exactement le rendu réel.
    ========================================================================== */
 .vs-page {
-  --vs-muted: color-mix(in srgb, var(--vs-text) 66%, transparent); --vs-line: color-mix(in srgb, var(--vs-text) 13%, transparent);
+  --vs-muted: color-mix(in srgb, var(--vs-text) 72%, transparent); --vs-line: color-mix(in srgb, var(--vs-text) 13%, transparent);
   --vs-soft: color-mix(in srgb, var(--vs-text) 5%, transparent); --vs-ease: cubic-bezier(.2,.7,.2,1);
   --th-pad: calc(5rem * var(--th-space, 1));
   position: relative; isolation: isolate; min-height: 100%; background: var(--vs-bg); color: var(--vs-text);
@@ -117,7 +117,7 @@
 .vs-overlay li { animation: vs-rise .5s var(--vs-ease) both; animation-delay: calc(var(--i) * 35ms); }
 .vs-overlay nav a { display: inline-block; padding: .4rem 1rem; text-decoration: none; font-family: var(--vs-font-h); font-size: clamp(1.4rem, 5.4vw, 2.4rem); font-weight: var(--th-h-weight); letter-spacing: var(--th-h-track); line-height: 1.15; }
 .th-upper .vs-overlay nav a, .th-nav-overlay .vs-overlay nav a { text-transform: uppercase; letter-spacing: .08em; font-size: clamp(1.05rem, 3.8vw, 1.6rem); }
-.vs-overlay nav a:hover, .vs-overlay nav a[aria-current="page"] { color: var(--vs-primary); }
+.vs-overlay nav a:hover, .vs-overlay nav a[aria-current="page"] { color: var(--vs-link); }
 .vs-overlay-foot { text-align: center; display: grid; gap: .25rem; color: var(--vs-muted); font-size: .9rem; }
 .vs-overlay-foot strong { color: var(--vs-text); font-family: var(--vs-font-h); font-size: 1.05rem; }
 .vs-overlay-foot ul { list-style: none; display: flex; gap: 1rem; justify-content: center; padding: 0; margin: .8rem 0 0; }
@@ -275,7 +275,7 @@
 .vs-about-cards { display: grid; gap: 1rem; }
 .vs-about-cards .vs-icon { color: var(--th-number); width: 1.5rem; height: 1.5rem; margin-bottom: .6rem; }
 .vs-about-cards h3 { margin-bottom: .4rem; } .vs-about-cards p { margin: 0; white-space: pre-line; color: var(--vs-muted); }
-.vs-about-cards a { display: inline-block; margin-top: .7rem; font-weight: 700; color: var(--vs-primary); }
+.vs-about-cards a { display: inline-block; margin-top: .7rem; font-weight: 700; color: var(--vs-link); }
 
 .vs-schedule { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
 .vs-schedule li { display: grid; grid-template-columns: 150px 1fr; gap: 1.4rem; align-items: start; }
@@ -351,7 +351,8 @@
 .vs-cards-poster .vs-person-num { z-index: 3; }
 .vs-cards-poster .vs-person-body > :first-child { margin-top: auto; }
 .vs-cards-poster .vs-person-actions { margin-top: .4rem; }
-.vs-cards-poster .vs-tag, .vs-cards-poster .vs-person-votes b { color: var(--vs-primary); }
+/* Sur une photo sombre : la couleur de l'événement, éclaircie pour rester lisible quelle qu'elle soit. */
+.vs-cards-poster .vs-tag, .vs-cards-poster .vs-person-votes b { color: color-mix(in srgb, var(--vs-primary) 30%, #fff); }
 .vs-cards-poster h3 { font-size: 1.4rem; color: #fff; }
 .vs-cards-poster .vs-person-votes, .vs-cards-poster .vs-person-desc { color: rgba(255,255,255,.8); }
 .vs-cards-poster .vs-btn-ghost { color: #fff; border-color: rgba(255,255,255,.45); }
@@ -449,7 +450,7 @@
 .vs-ticket::before { left: -10px; } .vs-ticket::after { right: -10px; }
 .vs-price { font-family: var(--vs-font-h); font-size: 1.8rem; color: var(--th-number); margin: .4rem 0; }
 .vs-ticket p { color: var(--vs-muted); margin: .3rem 0 0; }
-.vs-ticket-conditions { font-size: .86rem; } .vs-ticket-soon { font-weight: 700; color: var(--vs-primary) !important; }
+.vs-ticket-conditions { font-size: .86rem; } .vs-ticket-soon { font-weight: 700; color: var(--vs-link) !important; }
 .vs-gallery { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .vs-gallery li { position: relative; overflow: hidden; border-radius: var(--th-card-radius); }
 .th-card-arch .vs-gallery li { border-radius: 16px; }
@@ -462,7 +463,7 @@
 .vs-videos .vs-card { padding: .6rem; } .vs-videos p { margin: .6rem .3rem .2rem; color: var(--vs-muted); }
 .vs-embed { position: relative; aspect-ratio: 16 / 9; border-radius: calc(var(--th-card-radius) - 4px); overflow: hidden; background: #000; }
 .vs-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.vs-video-link { display: flex; gap: .5rem; align-items: center; justify-content: center; aspect-ratio: 16 / 9; font-weight: 700; color: var(--vs-primary); }
+.vs-video-link { display: flex; gap: .5rem; align-items: center; justify-content: center; aspect-ratio: 16 / 9; font-weight: 700; color: var(--vs-link); }
 .vs-partners { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1rem 2.4rem; align-items: center; justify-content: center; }
 .vs-partners img { max-height: 56px; width: auto; filter: grayscale(1); opacity: .8; transition: filter .2s, opacity .2s; } .vs-partners a:hover img { filter: none; opacity: 1; }
 .vs-partner-name { font-family: var(--vs-font-h); font-size: 1.2rem; font-weight: 700; color: var(--vs-muted); }
@@ -490,13 +491,15 @@
 @container vs (max-width: 460px) { .vs-countdown-box .vs-countdown > div { min-width: 64px; } .vs-countdown-box .vs-countdown strong { font-size: 1.8rem; } }
 
 /* Bandeau d'appel (partage) : la couleur de bandeau de la thématique */
-.vs-band { background: var(--th-band); color: var(--vs-on-primary); --th-title: var(--vs-on-primary); --th-eyebrow: var(--vs-on-primary); --vs-muted: color-mix(in srgb, var(--vs-on-primary) 80%, transparent); --vs-line: color-mix(in srgb, var(--vs-on-primary) 30%, transparent); }
+.vs-band { background: var(--th-band); color: var(--vs-on-primary); --th-title: var(--vs-on-primary); --th-eyebrow: var(--vs-on-primary); --vs-muted: color-mix(in srgb, var(--vs-on-primary) 100%, transparent); --vs-line: color-mix(in srgb, var(--vs-on-primary) 30%, transparent); }
 .th-u-musique.th-musique-essentiel .vs-band { color: var(--vs-bg); --th-title: var(--vs-bg); --th-eyebrow: var(--vs-bg); --vs-muted: color-mix(in srgb, var(--vs-bg) 75%, transparent); }
 .vs-band .vs-btn-main { --b-bg: var(--vs-bg); --b-fg: var(--vs-text); }
 .vs-cta { display: grid; gap: 1.6rem; align-items: center; }
 @container vs (min-width: 860px) { .vs-cta { grid-template-columns: 1.2fr .8fr; } .vs-cta-actions { justify-self: end; } }
 .vs-cta .vs-head { margin: 0; }
 .vs-band .share, .vs-band .share-bar { color: inherit; }
+/* Le mot en italique prend la couleur principale : sur le bandeau de cette même couleur, il devenait invisible. */
+.th-italic .vs-band .vs-h2 em { color: inherit; }
 .vs-custom { display: grid; gap: 2rem; } @container vs (min-width: 820px) { .vs-custom.has-img { grid-template-columns: 1fr 1fr; align-items: center; } .vs-l-image-right .vs-custom.has-img figure { order: 2; } .vs-l-image-top .vs-custom.has-img { grid-template-columns: 1fr; } }
 .vs-custom figure { margin: 0; border-radius: var(--th-card-radius); overflow: hidden; } .vs-custom .vs-btn { margin-top: 1.4rem; }
 .vs-page-rules .vs-custom { max-width: 52rem; }
@@ -572,7 +575,13 @@
 .vs-howto li { display: flex; gap: .8rem; align-items: flex-start; padding: 1rem 1.1rem; }
 .vs-howto b { display: grid; place-items: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--vs-primary); color: var(--vs-on-primary); font-weight: 800; }
 .vs-howto strong { display: block; color: var(--vs-text); font-size: .98rem; }
-.vs-howto small { display: block; margin-top: .15rem; color: var(--vs-muted, inherit); opacity: .85; font-size: .84rem; line-height: 1.4; }
-.vs-cat-tabs button small { margin-left: .3rem; font-size: .74rem; opacity: .7; font-weight: 700; }
+.vs-howto small { display: block; margin-top: .15rem; color: var(--vs-muted, inherit); font-size: .84rem; line-height: 1.4; }
+.vs-cat-tabs button small { margin-left: .3rem; font-size: .74rem; font-weight: 700; }
 .vs-person-facts { margin: .1rem 0 .2rem; font-size: .84rem; opacity: .8; }
 @media (max-width: 720px) { .vs-howto { grid-template-columns: 1fr; gap: .5rem; margin-bottom: 1.5rem; } .vs-howto li { padding: .8rem .9rem; } }
+/* Un mot très long (« Représentants ») passe à la ligne au lieu de sortir de l'écran du téléphone. */
+.vs-h1, .vs-h2, .vs-person h3, .vs-card h3 { overflow-wrap: break-word; hyphens: auto; min-width: 0; }
+.vs-chips.results-tabs { margin: 0 0 1.1rem; }
+/* Peu de photos : elles occupent la largeur au lieu de laisser un grand vide à droite. */
+@media (min-width: 720px) { .vs-gallery.is-few { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } .vs-gallery.is-few img { max-height: 460px; } }
+.vs-l-masonry .vs-gallery.is-few img { max-height: none; }

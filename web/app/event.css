@@ -27,6 +27,7 @@
 .ev-nav a { padding: .5rem .8rem; border-radius: 6px; color: var(--vt-ink-2); text-decoration: none; font-weight: 600; font-size: .92rem; }
 .ev-nav a:hover { background: var(--vt-bg-soft); color: var(--vt-ink); }
 .ev-nav a[aria-current="page"] { color: #fff; background: var(--vt-black); }
+.ev-skinned :is(.ev-identity-mark, .ev-lang button[aria-pressed="true"], .ev-nav a[aria-current="page"]) { color: var(--vs-bg); }
 .ev-header-actions { margin-left: auto; display: flex; align-items: center; gap: .6rem; }
 .ev-lang { display: flex; border: 1px solid var(--vt-line); border-radius: 6px; padding: 2px; }
 .ev-lang button { border: 0; background: none; font: inherit; font-size: .78rem; font-weight: 800; padding: .3rem .6rem; border-radius: 6px; cursor: pointer; color: var(--vt-muted); min-height: 30px; }
@@ -249,7 +250,7 @@
    Les jetons de la page (encre, lignes, fonds) sont remplacés par ceux du site : fond, texte, surface, polices. */
 .ev-page.ev-skinned {
   --vt-ink: var(--vs-text); --vt-ink-2: color-mix(in srgb, var(--vs-text) 82%, var(--vs-bg));
-  --vt-muted: color-mix(in srgb, var(--vs-text) 62%, var(--vs-bg)); --vt-line: color-mix(in srgb, var(--vs-text) 14%, transparent);
+  --vt-muted: color-mix(in srgb, var(--vs-text) 70%, var(--vs-bg)); --vt-line: color-mix(in srgb, var(--vs-text) 14%, transparent);
   --vt-bg-soft: var(--vs-surface); --vt-black: var(--vs-text);
   background: var(--vs-bg); color: var(--vs-text); font-family: var(--vs-font-b, var(--vt-font));
 }
@@ -263,7 +264,12 @@
 .ev-skinned .vt-btn-primary { background: var(--vs-primary); color: var(--vs-on-primary); }
 .ev-skinned .vt-btn-outline, .ev-skinned .share .btn-ghost { background: transparent; color: var(--vs-text); border-color: var(--vt-line); }
 .ev-skinned .ev-profile-others a { background: var(--vs-surface); color: var(--vs-on-surface); border-color: var(--vt-line); }
+.ev-skinned .ev-profile-others a > span:first-child { background: var(--vs-primary); color: var(--vs-on-primary); }
 .ev-skinned .ev-profile-others a:hover { border-color: var(--vs-primary); }
-.ev-skinned .vt-kicker { color: var(--vs-primary); }
+.ev-skinned .vt-kicker { color: var(--vs-link, var(--vs-primary)); }
 .ev-skinned a { color: inherit; }
+.ev-skinned .ev-pill:not(.ev-pill-live) { background: var(--vs-surface); color: var(--vs-on-surface); }
+.ev-skinned .vt-notice { background: var(--vs-surface); border-color: var(--vt-line); color: var(--vs-on-surface); } .ev-skinned .vt-notice :is(.vt-notice-body, .vt-notice-icon) { color: inherit; }
+.ev-skinned .share .btn-wa { color: #073b1c; }
+.ev-skinned .ev-nav.is-open, .ev-skinned .ev-menu-toggle { background: var(--vs-bg); }
 .results-cat-note { margin: -.25rem 0 1rem; font-size: .84rem; opacity: .75; }

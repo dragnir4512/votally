@@ -138,7 +138,10 @@ export function createApp() {
   app.use('/auth/resend-code', limiter(3, 15 * 60_000, 'auth-resend'));
   app.use('/auth/password/forgot', limiter(3, 15 * 60_000, 'auth-password-forgot'));
   app.use('/auth/password/reset', limiter(5, 15 * 60_000, 'auth-password-reset'));
-  app.use('/auth', limiter(20, 60_000, 'auth-global'), authRouter);
+  // Vérifier sa session a lieu à chaque page de l'espace : ce n'est pas une tentative de connexion. Avec la limite de 20 par
+  // minute, un organisateur actif (ou plusieurs derrière la même adresse) se retrouvait renvoyé à la page de connexion.
+  const authLimiter = limiter(20, 60_000, 'auth-global'); const sessionLimiter = limiter(300, 60_000, 'auth-session');
+  app.use('/auth', (req, res, next) => (/^\/(me|refresh|logout)\/?$/.test(req.path) ? sessionLimiter : authLimiter)(req, res, next), authRouter);
   app.use('/contests/:id/candidates/:cid/image', limiter(30, 60_000, 'contest-media-image'));
   app.use('/contests/:id/banner', limiter(30, 60_000, 'contest-media-banner'));
   app.use('/contests/:contestId/tickets/check-in', limiter(120, 60_000, 'ticket-check-in'));

@@ -103,11 +103,11 @@
 
 .ev-cat-tabs { display: flex; gap: .45rem; margin: 0 0 1.1rem; padding-bottom: .2rem; overflow-x: auto; scrollbar-width: none; }
 .ev-cat-tabs::-webkit-scrollbar { display: none; }
-.ev-cat-tabs button, .results-tabs button { flex: 0 0 auto; min-height: 40px; padding: 0 1rem; border: 1.5px solid var(--vt-line); border-radius: 6px; background: #fff; color: var(--vt-ink); font-weight: 750; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.ev-cat-tabs button, .results-tabs:not(.vs-chips) button { flex: 0 0 auto; min-height: 40px; padding: 0 1rem; border: 1.5px solid var(--vt-line); border-radius: 6px; background: #fff; color: var(--vt-ink); font-weight: 750; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
 .ev-cat-tabs button small { margin-left: .3rem; color: var(--vt-muted); font-weight: 700; }
-.ev-cat-tabs button.on, .results-tabs button.on { border-color: var(--ev-accent, #d71920); background: var(--ev-accent, #d71920); color: #fff; }
+.ev-cat-tabs button.on, .results-tabs:not(.vs-chips) button.on { border-color: var(--ev-accent, #d71920); background: var(--ev-accent, #d71920); color: #fff; }
 .ev-cat-tabs button.on small { color: #ffffffcc; }
-.results-tabs { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1.1rem; }
+.results-tabs:not(.vs-chips) { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1.1rem; }
 
 .ev-cat-blocks { display: grid; gap: 2.2rem; }
 .ev-cat-block header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 0 0 .9rem; padding-bottom: .6rem; border-bottom: 2px solid var(--vt-ink); }

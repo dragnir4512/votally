@@ -125,8 +125,8 @@ function cardFacts(profile: Record<string, unknown> | null | undefined): string 
     .filter((x): x is string => !!x && x.length <= 40).slice(0, 2).join(' · ');
 }
 
-export function ParticipantsBlock({ candidates, categories, card, show, kindLabel, maxChoices }: {
-  candidates: Candidate[]; categories: { id: string; name: string }[]; card: CardKind; show: PShow; kindLabel: string; maxChoices: number;
+export function ParticipantsBlock({ candidates, categories, card, show, kindLabel, allLabel = 'Tous', maxChoices }: {
+  candidates: Candidate[]; categories: { id: string; name: string }[]; card: CardKind; show: PShow; kindLabel: string; allLabel?: string; maxChoices: number;
 }) {
   const { t, selected, toggle, canVote, base, preview, results } = useSite();
   const [search, setSearch] = useState('');
@@ -161,7 +161,7 @@ export function ParticipantsBlock({ candidates, categories, card, show, kindLabe
           {show.categories && usedCats.length > 1 && (
             // Onglets par catégorie (Miss, Mister…), avec le nombre de participants de chacune.
             <div className="vs-chips vs-cat-tabs" role="tablist" aria-label="Catégories">
-              <button type="button" role="tab" aria-selected={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>Tous <small>{candidates.length}</small></button>
+              <button type="button" role="tab" aria-selected={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>{allLabel} <small>{candidates.length}</small></button>
               {usedCats.map((k) => <button key={k.id} type="button" role="tab" aria-selected={cat === k.id} aria-pressed={cat === k.id} onClick={() => setCat(k.id)}>{k.name} <small>{candidates.filter((c) => c.categoryId === k.id).length}</small></button>)}
             </div>
           )}
@@ -184,7 +184,7 @@ export function ParticipantsBlock({ candidates, categories, card, show, kindLabe
                   {category && <span className="vs-tag">{category}</span>}
                   <h3><a href={profile}>{c.name}</a></h3>
                   {cardFacts(c.profile) && <p className="vs-person-facts">{cardFacts(c.profile)}</p>}
-                  {r && r.validVotes !== undefined && <p className="vs-person-votes"><b>{votesText(r.validVotes)}</b>{r.rank ? <span> · {r.rank === 1 ? '1er' : `${r.rank}e`}</span> : null}</p>}
+                  {r && r.validVotes !== undefined && <p className="vs-person-votes"><b>{votesText(r.validVotes)}</b>{r.rank && r.validVotes > 0 ? <span> · {r.rank === 1 ? '1er' : `${r.rank}e`}</span> : null}</p>}
                   {show.description && c.description && <p className="vs-person-desc">{c.description}</p>}
                   <div className="vs-person-actions">
                     {canVote && show.vote && (
@@ -258,6 +258,7 @@ function useReorder(ref: React.RefObject<HTMLDivElement | null>, on: boolean, or
 }
 
 function RankingBoard({ rows: all, podium, limit, full, total, moreHref }: { rows: Row[]; podium: PodiumKind; limit: number; full: boolean; total: number; moreHref?: string }) {
+  const { preview } = useSite();
   const rows = full ? all : all.slice(0, limit);
   // Tableau (Horizon) : tous les rangs dans la même grille, avec la part de votes quand l'organisateur la rend publique.
   const table = podium === 'table';
@@ -266,6 +267,8 @@ function RankingBoard({ rows: all, podium, limit, full, total, moreHref }: { row
   const share = (r: Row) => (r.percent !== undefined ? r.percent : r.validVotes !== undefined && sum > 0 ? Math.round((r.validVotes / sum) * 1000) / 10 : null);
   const board = useRef<HTMLDivElement>(null);
   useReorder(board, podium === 'stagelight', rows.map((r) => r.candidateId).join());
+  // Aucun vote : pas de podium où tout le monde serait « 1er ». Le classement attend le premier vote.
+  if (!preview && all.length > 0 && all.every((r) => (r.validVotes ?? r.percent) === 0)) return <p className="vs-empty">Pas encore de votes. Le classement apparaîtra dès le premier vote validé.</p>;
   const metric = (r: Row) => (r.validVotes !== undefined ? votesText(r.validVotes) : r.percent !== undefined ? `${r.percent} %` : null);
   const avatar = (r: Row, size: number) => { const src = mediaUrl(r.imageKey); return src ? <img src={src} alt="" loading="lazy" width={size} height={size} /> : <span className="vs-ph" aria-hidden>{initials(r.name)}</span>; };
   // Disposition visuelle 2 · 1 · 3 pour les podiums « physiques », ordre naturel pour les autres (lecture d'écran : toujours 1, 2, 3).
@@ -332,7 +335,7 @@ export function ShareBlock({ text }: { text: string }) {
 export function TicketButton({ priceFrom }: { priceFrom: number | null }) {
   const { slug, preview, lang, accent, sheetSkin } = useSite();
   if (preview) return <span className="vs-btn vs-btn-main" aria-disabled="true">Acheter un billet{priceFrom ? ` · dès ${formatXaf(priceFrom, lang)}` : ''}</span>;
-  return <div className="vs-ticket-action"><TicketSheet slug={slug} lang={lang} accent={accent} skin={sheetSkin} /></div>;
+  return <div className="vs-ticket-action"><TicketSheet slug={slug} lang={lang} accent={accent} skin={sheetSkin} buttonClassName="vs-btn vs-btn-main lg" /></div>;
 }
 
 export interface NavEntry { href: string; label: string; current?: boolean; icon?: 'home' | 'people' | 'podium' | 'ticket' | 'info' }

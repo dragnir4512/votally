@@ -32,7 +32,7 @@ const theme: Theme = { code: 'minimal', label: { fr: 'm' }, description: { fr: '
 const base: SiteData = {
   contest: { id: 'c1', name: 'Gala 2027', slug: 'gala', description: null, rules: 'R', organizerName: null, status: 'active', voteType: 'free', votePriceXaf: 0,
     currency: 'XAF', startsAt: null, endsAt: null, maxChoicesPerVote: 1, freeVotesPerPeriod: 1, freeVotePeriodHours: 24, resultsDisplay: 'realtime',
-    defaultLocale: 'fr', theme: {}, bannerKey: null, siteContent: {} },
+    defaultLocale: 'fr', theme: {}, bannerKey: null, siteContent: {}, ticketSalesState: 'open' },
   candidates: [], packs: [], categories: [], media: [],
   ticketTypes: [{ id: 't1', name: 'VIP', description: 'Carré VIP', priceXaf: 20000, capacity: 50, accessConditions: 'Tenue de soirée' }],
 };

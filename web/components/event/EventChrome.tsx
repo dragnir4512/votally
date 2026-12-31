@@ -21,8 +21,9 @@ export function EventHeader({ contest, base, current, participantsLabel, lang, s
   ] : [
     ['home', '', lang === 'fr' ? 'Accueil' : 'Home'],
     ['candidates', '/candidats', participantsLabel],
-    ['ranking', '/classement', lang === 'fr' ? 'Classement' : 'Ranking'],
-    ['rules', '/reglement', lang === 'fr' ? 'Règlement' : 'Rules'],
+    // Résultats masqués ou règlement absent : pas de lien vers une page vide.
+    ...(contest.resultsDisplay !== 'hidden' ? [['ranking', '/classement', lang === 'fr' ? 'Classement' : 'Ranking']] as [EventNavKey, string, string][] : []),
+    ...(contest.rules ? [['rules', '/reglement', lang === 'fr' ? 'Règlement' : 'Rules']] as [EventNavKey, string, string][] : []),
     ['about', '/a-propos', lang === 'fr' ? 'À propos' : 'About'],
   ];
   return (
