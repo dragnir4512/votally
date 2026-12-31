@@ -8,6 +8,8 @@ import ShareBar from './ShareBar';
 import VoteSheet from './VoteSheet';
 import TicketSheet from './TicketSheet';
 import { useLang } from './useLang';
+import { paperOf } from '../lib/events-ui';
+import { contrast, onColor } from '../lib/site/model';
 import { EventFooter, EventHeader } from './event/EventChrome';
 import { mediaLink, profileFacts } from '../lib/setup';
 
@@ -78,7 +80,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
   const shareText = t('shareText', { name: focus?.name ?? contest.name, contest: contest.name });
   const votePrice = contest.voteType === 'free' ? (fr ? 'Gratuit' : 'Free')
     : contest.voteType === 'mixed' ? `${fr ? 'Gratuit ou' : 'Free or'} ${formatXaf(contest.votePriceXaf, lang)}` : formatXaf(contest.votePriceXaf, lang);
-  const style = { '--primary': color, '--ev-accent': color } as CSSProperties;
+  const style = { '--primary': color, '--ev-accent': color, '--ev-on': onColor(color), '--ev-ink': contrast(color, '#FFFFFF') >= 4.5 ? color : '#15151A' } as CSSProperties;
   const preview = inTab.slice(0, 8);
   const contact = site.contactEmail || site.contactPhone || site.websiteUrl || site.instagramUrl || site.facebookUrl;
 
@@ -106,7 +108,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
 
       <main id="ev-main">
         {section === 'home' ? (
-          <section className={`ev-hero${banner ? ' has-image' : ''}`} style={banner ? { ['--ev-banner' as string]: `url("${banner}")` } : undefined}>
+          <section className={`ev-hero paper-${paperOf(eventType?.code)}${banner ? ' has-image' : ''}`}>
             <div className="ev-hero-inner">
               <div className="ev-hero-copy">
                 <p className="ev-meta-line">
@@ -124,11 +126,12 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
                 </p>
                 <div className="ev-actions">
                   <a className="vt-btn vt-btn-primary vt-btn-lg" href={route('/candidats')}>{canVote ? (fr ? 'Voter maintenant' : 'Vote now') : `${fr ? 'Voir les' : 'See the'} ${pLabel.toLowerCase()}`}</a>
-                  {ticketSalesOpen(contest) && <TicketSheet slug={contest.slug} lang={lang} accent={color} buttonClassName="vt-btn vt-btn-inverse vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
-                  <a className="vt-btn vt-btn-inverse vt-btn-lg" href={route('/classement')}>{fr ? 'Classement' : 'Ranking'}</a>
+                  {ticketSalesOpen(contest) && <TicketSheet slug={contest.slug} lang={lang} accent={color} buttonClassName="vt-btn vt-btn-outline vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
+                  <a className="vt-btn vt-btn-outline vt-btn-lg" href={route('/classement')}>{fr ? 'Classement' : 'Ranking'}</a>
                 </div>
               </div>
               <aside className="ev-hero-panel" aria-label={fr ? 'En bref' : 'At a glance'}>
+                {banner && <img className="ev-hero-photo" src={banner} alt="" width={1600} height={600} />}
                 {countdownTarget && contest.status === 'active' && (
                   <div className="ev-countdown" aria-live="off">
                     <span>{phase === 'upcoming' ? (fr ? 'Ouverture des votes dans' : 'Voting opens in') : (fr ? 'Fin des votes dans' : 'Voting ends in')}</span>
@@ -145,7 +148,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
             </div>
           </section>
         ) : (
-          <section className="ev-subhero">
+          <section className={`ev-subhero paper-${paperOf(eventType?.code)}`}>
             <div className="ev-wrap">
               <p className="ev-meta-line"><span className={`ev-pill ev-pill-${phase}`}><i aria-hidden="true" />{phaseLabel}</span><span>{contest.name}</span></p>
               <h1>{section === 'candidates' ? pLabel : section === 'ranking' ? (fr ? 'Classement' : 'Ranking') : section === 'rules' ? (fr ? 'Règlement' : 'Rules') : (fr ? 'À propos' : 'About')}</h1>

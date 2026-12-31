@@ -89,7 +89,7 @@ export default function MesEvenements() {
     <div className="organizer-dashboard">
       <section className="organizer-welcome">
         <div>
-          <p className="organizer-eyebrow"><span /> ESPACE ORGANISATEUR</p>
+          <p className="organizer-eyebrow"><span /> Espace organisateur</p>
           <h1>Pilotez vos événements.</h1>
           <p>Retrouvez tous vos événements, leurs votes, leur billetterie, leurs recettes et leur mini-site depuis un seul espace.</p>
         </div>
@@ -114,7 +114,7 @@ export default function MesEvenements() {
 
       <section className="organizer-list-section">
         <div className="organizer-section-heading">
-          <div><p className="organizer-eyebrow">VOTRE ACTIVITÉ</p><h2>Vos événements</h2><p>Chaque événement a son propre espace de gestion.</p></div>
+          <div><p className="organizer-eyebrow">Votre activité</p><h2>Vos événements</h2><p>Chaque événement a son propre espace de gestion.</p></div>
           {items && items.length > 0 && (
             <div className="tabs vk-filter-tabs" role="tablist" aria-label="Filtrer par statut">
               {FILTERS.map((f) => (

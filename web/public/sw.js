@@ -7,7 +7,7 @@
  *
  * Après une modification de offline.html, augmenter le numéro de OFFLINE_CACHE.
  */
-const OFFLINE_CACHE = 'votally-hors-connexion-v1';
+const OFFLINE_CACHE = 'votally-hors-connexion-v2';
 const OFFLINE_URL = '/offline.html';
 
 self.addEventListener('install', (event) => {

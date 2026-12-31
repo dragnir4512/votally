@@ -18,14 +18,14 @@ async function board(votes: number[]) {
 }
 
 it('deux premiers à égalité : les deux sont sur le podium', async () => {
-  expect(await board([5, 5, 2])).toEqual({ podium: ['Candidat-1 PREMIÈRE PLACE · EX ÆQUO', 'Candidat-2 PREMIÈRE PLACE · EX ÆQUO', 'Candidat-3 TROISIÈME PLACE'], list: [] });
+  expect(await board([5, 5, 2])).toEqual({ podium: ['Candidat-1 Première place · ex æquo', 'Candidat-2 Première place · ex æquo', 'Candidat-3 Troisième place'], list: [] });
 });
 
 it('égalité à cheval sur la troisième place : personne ne disparaît', async () => {
   expect(await board([9, 4, 3, 3, 1])).toEqual({
-    podium: ['Candidat-1 PREMIÈRE PLACE', 'Candidat-2 DEUXIÈME PLACE', 'Candidat-3 TROISIÈME PLACE · EX ÆQUO'], list: ['3 Candidat-4', '5 Candidat-5'] });
+    podium: ['Candidat-1 Première place', 'Candidat-2 Deuxième place', 'Candidat-3 Troisième place · ex æquo'], list: ['3 Candidat-4', '5 Candidat-5'] });
 });
 
 it('les candidats sans vote restent visibles dans la liste, pas sur le podium', async () => {
-  expect(await board([1, 0, 0])).toEqual({ podium: ['Candidat-1 PREMIÈRE PLACE'], list: ['2 Candidat-2', '2 Candidat-3'] });
+  expect(await board([1, 0, 0])).toEqual({ podium: ['Candidat-1 Première place'], list: ['2 Candidat-2', '2 Candidat-3'] });
 });

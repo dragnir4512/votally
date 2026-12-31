@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { THEMATIQUES, universeOf } from '../lib/site/thematiques';
-import { THEMATIQUE_LOOKS, universeOf as apiUniverseOf } from '../../api/src/ticketing/look';
+import { MAIN_THEMES, THEMATIQUES, universeOf } from '../lib/site/thematiques';
+import { MAIN_THEME_LOOKS, THEMATIQUE_LOOKS, universeOf as apiUniverseOf } from '../../api/src/ticketing/look';
 import { eventDateLabel } from '../lib/ticket-look';
 import TicketDesignPanel from '../components/creator/TicketDesignPanel';
 import DigitalTickets from '../components/DigitalTickets';
@@ -24,10 +24,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Billets — cohérence avec les thématiques du mini-site', () => {
-  it('la copie serveur (api/src/ticketing/look.ts) reprend exactement les 18 thématiques', () => {
+  it('la copie serveur (api/src/ticketing/look.ts) reprend exactement les 4 thèmes et les 18 anciennes thématiques', () => {
     expect(THEMATIQUE_LOOKS).toHaveLength(THEMATIQUES.length);
-    for (const th of THEMATIQUES) {
-      const l = THEMATIQUE_LOOKS.find((x) => x.id === th.id);
+    expect(MAIN_THEME_LOOKS).toHaveLength(MAIN_THEMES.length);
+    for (const th of [...MAIN_THEMES, ...THEMATIQUES]) {
+      const l = [...MAIN_THEME_LOOKS, ...THEMATIQUE_LOOKS].find((x) => x.id === th.id);
       expect(l, th.id).toBeTruthy();
       expect(l).toMatchObject({
         universe: th.universe, code: th.code, hero: th.hero, mode: th.mode, primary: th.colors.primary, accent: th.colors.accent,

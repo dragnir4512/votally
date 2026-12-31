@@ -1,5 +1,5 @@
 /* Application installable (PWA) : bouton d'installation, aide iPhone, bandeau hors connexion */
-.pwa-install { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid var(--vt-line-strong);
+.pwa-install { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding: 0 1.1rem; border-radius: 6px; border: 1.5px solid var(--vt-line-strong);
   background: transparent; color: inherit; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
 .pwa-install:hover { border-color: currentColor; }
 .vt-footer .pwa-install { margin-top: 1.2rem; color: #fff; border-color: rgba(255,255,255,.35); }

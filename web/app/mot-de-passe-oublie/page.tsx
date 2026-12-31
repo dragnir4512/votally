@@ -36,7 +36,7 @@ export default function MotDePasseOublie() {
   };
   return <div className="auth-forms">
     {step === 'request' ? <form className="panel auth-card" onSubmit={requestCode}>
-      <span className="auth-eyebrow">RÉCUPÉRATION DU COMPTE</span><h1>Mot de passe oublié ?</h1>
+      <span className="auth-eyebrow">Récupération du compte</span><h1>Mot de passe oublié ?</h1>
       <p className="auth-intro">Le code est envoyé à l’adresse email ou au numéro de téléphone vérifié associé à ton compte.</p>
       <label className="field"><span>Email ou numéro de téléphone</span><input className="input" required type="text" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="vous@exemple.com ou +237 6…" /></label>
       {error && <p className="error" role="alert">{error}</p>}
@@ -44,7 +44,7 @@ export default function MotDePasseOublie() {
       <button className="btn btn-primary block" type="submit" disabled={busy || !identifier.trim() || wait.active}>{busy ? 'Envoi…' : wait.active ? `Réessayer dans ${wait.label}` : 'Recevoir un code'}</button>
       <p className="center small"><Link href="/connexion">Retour à la connexion</Link></p>
     </form> : <form className="panel auth-card" onSubmit={reset}>
-      <span className="auth-eyebrow">NOUVEAU MOT DE PASSE</span><h1>Réinitialisez votre accès.</h1>
+      <span className="auth-eyebrow">Nouveau mot de passe</span><h1>Réinitialisez votre accès.</h1>
       <p className="auth-intro">{message}</p>
       {devCode && <p className="devhint">Mode développement : code {devCode}</p>}
       <label className="field"><span>Code à 6 chiffres</span><input className="input code" required inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>

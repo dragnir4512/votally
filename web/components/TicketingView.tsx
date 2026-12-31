@@ -6,6 +6,8 @@ import { ticketSalesOpen, type ContestPage } from '../lib/types';
 import ShareBar from './ShareBar';
 import TicketSheet, { type TicketType } from './TicketSheet';
 import { useLang } from './useLang';
+import { paperOf } from '../lib/events-ui';
+import { contrast, onColor } from '../lib/site/model';
 import { EventFooter, EventHeader } from './event/EventChrome';
 import type { PublicSection } from './ContestView';
 
@@ -56,7 +58,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
   const onSale = (offers ?? []).filter((o) => (o.salesState ?? 'on_sale') === 'on_sale');
   const from = onSale.length ? Math.min(...onSale.map((o) => o.priceXaf)) : null;
   const pageUrl = origin ? `${origin}${base}` : '';
-  const style = { '--primary': color, '--ev-accent': color } as CSSProperties;
+  const style = { '--primary': color, '--ev-accent': color, '--ev-on': onColor(color), '--ev-ink': contrast(color, '#FFFFFF') >= 4.5 ? color : '#15151A' } as CSSProperties;
   const offerState = (o: Offer) => {
     if (o.salesState === 'sold_out') return fr ? 'Complet' : 'Sold out';
     if (o.salesState === 'upcoming') {
@@ -73,7 +75,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
 
       <main id="ev-main">
         {section === 'home' ? (
-          <section className={`ev-hero${banner ? ' has-image' : ''}`} style={banner ? { ['--ev-banner' as string]: `url("${banner}")` } : undefined}>
+          <section className={`ev-hero paper-${paperOf(eventType?.code)}${banner ? ' has-image' : ''}`}>
             <div className="ev-hero-inner">
               <div className="ev-hero-copy">
                 <p className="ev-meta-line">
@@ -93,10 +95,11 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
                     ? (offers === null ? <span className="vt-btn vt-btn-primary vt-btn-lg" aria-busy="true">{fr ? 'Chargement des billets…' : 'Loading tickets…'}</span>
                       : <TicketSheet slug={contest.slug} lang={lang} accent={color} preloaded={offers} buttonClassName="vt-btn vt-btn-primary vt-btn-lg" label={fr ? 'Réserver mes billets' : 'Get tickets'} />)
                     : <span className="tk-closed">{cancelled ? (fr ? `Cet événement est annulé. Les billets payés sont remboursés sur le numéro Mobile Money utilisé${contest.cancellationReason ? ` (raison : ${contest.cancellationReason})` : ''}.` : 'This event is cancelled. Paid tickets are refunded to the Mobile Money number used.') : phase === 'ended' ? (fr ? 'La vente de billets est terminée.' : 'Ticket sales have ended.') : (fr ? 'La vente de billets est momentanément suspendue.' : 'Ticket sales are paused for now.')}</span>}
-                  <a className="vt-btn vt-btn-inverse vt-btn-lg" href={route('/a-propos')}>{fr ? 'Infos pratiques' : 'Practical info'}</a>
+                  <a className="vt-btn vt-btn-outline vt-btn-lg" href={route('/a-propos')}>{fr ? 'Infos pratiques' : 'Practical info'}</a>
                 </div>
               </div>
               <aside className="ev-hero-panel tk-date-panel" aria-label={fr ? 'En bref' : 'At a glance'}>
+                {banner && <img className="ev-hero-photo" src={banner} alt="" width={1600} height={600} />}
                 {day ? (
                   <div className="tk-date">
                     <strong>{day.toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric' })}</strong>
@@ -114,7 +117,7 @@ export default function TicketingView({ contest, base, section = 'home', eventTy
             </div>
           </section>
         ) : (
-          <section className="ev-subhero">
+          <section className={`ev-subhero paper-${paperOf(eventType?.code)}`}>
             <div className="ev-wrap">
               <p className="ev-meta-line"><span className={`ev-pill ev-pill-${phase}`}><i aria-hidden="true" />{phaseLabel}</span><span>{contest.name}</span></p>
               <h1>{section === 'rules' ? (fr ? 'Conditions' : 'Terms') : (fr ? 'Infos pratiques' : 'Practical info')}</h1>

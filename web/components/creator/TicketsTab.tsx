@@ -168,7 +168,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
   return (
     <section className="creator-tickets">
       <div className="ticket-admin-intro">
-        <div><span className="contest-kicker">BILLETTERIE</span><h3>Billetterie de l’événement</h3><p>{ticketingOnly ? 'Le cœur de ton événement : offres, ventes, acheteurs et contrôle des entrées.' : 'Facultative et indépendante du vote : tu choisis de l’ouvrir ou non, à tout moment.'}</p></div>
+        <div><span className="contest-kicker">Billetterie</span><h3>Billetterie de l’événement</h3><p>{ticketingOnly ? 'Le cœur de ton événement : offres, ventes, acheteurs et contrôle des entrées.' : 'Facultative et indépendante du vote : tu choisis de l’ouvrir ou non, à tout moment.'}</p></div>
         <button type="button" className="btn btn-ghost sm" onClick={() => { setLoading(true); refreshAll(); }}>Actualiser</button>
       </div>
 
@@ -200,7 +200,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
 
       {isOwner && summary?.grossXaf !== undefined && (
         <div className="panel contest-panel ticket-admin-finance">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">RÉPARTITION</span><h3>Comptabilité billetterie</h3><p>Transactions « billet » (références TK-…) distinctes des votes (VT-…) : commission et comptes séparés.</p></div></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">Répartition</span><h3>Comptabilité billetterie</h3><p>Transactions « billet » (références TK-…) distinctes des votes (VT-…) : commission et comptes séparés.</p></div></div>
           <dl className="totals contest-finance-totals">
             <div><dt>Ventes confirmées (hors frais)</dt><dd>{xaf(summary.grossXaf)}</dd></div>
             <div><dt>Commission VOTALLY billetterie</dt><dd>− {xaf(summary.commissionXaf ?? 0)}</dd></div>
@@ -213,7 +213,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
 
       {byType.length > 0 && (
         <div className="panel contest-panel">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">STATISTIQUES</span><h3>Par catégorie de billet</h3></div></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">Statistiques</span><h3>Par catégorie de billet</h3></div></div>
           <div className="ticket-bars">
             {byType.map((t) => (
               <div key={t.id} className="ticket-bar">
@@ -237,7 +237,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
 
       {canEdit && (
         <div className="panel contest-panel ticket-admin-create vk-offer">
-          <div className="contest-panel-heading"><div><span className="contest-kicker">{editing ? 'MODIFIER L’OFFRE' : 'NOUVELLE OFFRE'}</span><h3>{editing ? `Modifier « ${form.name} »` : 'Créer une catégorie de billet'}</h3><p>Nom libre (Standard, VIP, Pass journée…). Prix en FCFA. Les commandes passées gardent leur prix.</p></div></div>
+          <div className="contest-panel-heading"><div><span className="contest-kicker">{editing ? 'Modifier l’offre' : 'Nouvelle offre'}</span><h3>{editing ? `Modifier « ${form.name} »` : 'Créer une catégorie de billet'}</h3><p>Nom libre (Standard, VIP, Pass journée…). Prix en FCFA. Les commandes passées gardent leur prix.</p></div></div>
           <div className="vk-offer-layout">
             <div className="vk-offer-fields">
               <fieldset className="vk-offer-group">
@@ -311,7 +311,7 @@ export default function TicketsTab({ contestId, canEdit, isOwner, ticketingOnly 
       )}
 
       <div className="panel contest-panel">
-        <div className="contest-panel-heading"><div><span className="contest-kicker">CATALOGUE</span><h3>Offres de billets</h3><p>Une offre retirée de la vente n’est plus proposée ; les billets déjà vendus restent valables.</p></div></div>
+        <div className="contest-panel-heading"><div><span className="contest-kicker">Catalogue</span><h3>Offres de billets</h3><p>Une offre retirée de la vente n’est plus proposée ; les billets déjà vendus restent valables.</p></div></div>
         {types.length === 0 ? <p className="muted">Aucune offre n’a encore été créée.</p> : (
           <div className="ticket-admin-types">
             {types.map((type) => (

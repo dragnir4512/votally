@@ -82,7 +82,7 @@ describe('tableau de bord organisateur', () => {
     expect(card.textContent).toMatch(/En tête : Awa/);
     expect(card.textContent).toMatch(/92\s000\sFCFA/);
     expect(card.textContent).toMatch(/66\s500\sFCFA/);
-    expect(screen.getAllByRole('link', { name: 'Personnaliser le mini-site' })).toHaveLength(1);   // pas pour l'observateur
+    expect(screen.getAllByRole('link', { name: 'Apparence' })).toHaveLength(1);   // pas pour l'observateur
     const viewer = screen.getByRole('article', { name: 'Vue manager' });
     expect(viewer.textContent).not.toContain('Recettes');
     expect(viewer.textContent).not.toContain('Billetterie');                                       // type sans billetterie

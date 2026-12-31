@@ -147,7 +147,7 @@ export default function AdminPanel() {
   const [access, setAccess] = useState<{ staffRole: string; permissions: string[] } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => { if (me.role === 'admin') api<{ staffRole: string; permissions: string[] }>('/admin/me').then(setAccess).catch(() => setFailed(true)); }, [me.role]);
-  if (me.role !== 'admin' || failed) return <div className="admin-denied"><div className="admin-denied-mark">!</div><p className="admin-kicker">ESPACE SÉCURISÉ</p><h2>Accès réservé</h2><p>Cette page est réservée aux administrateurs de VOTALLY.</p></div>;
+  if (me.role !== 'admin' || failed) return <div className="admin-denied"><div className="admin-denied-mark">!</div><p className="admin-kicker">Espace sécurisé</p><h2>Accès réservé</h2><p>Cette page est réservée aux administrateurs de VOTALLY.</p></div>;
   if (!access) return <p className="muted">Chargement…</p>;
   const can: Can = (p) => access.permissions.includes(p);
   const visible = MODULES.filter((m) => (Array.isArray(m.perm) ? m.perm.some(can) : can(m.perm)));
@@ -174,7 +174,7 @@ export default function AdminPanel() {
         <div className="admin-module-heading"><div><p className="admin-kicker">{current.group.toUpperCase()}  /  {current.label.toUpperCase()}</p><h2>{current.label}</h2><p>{current.description}</p></div></div>
         <div className="admin-module-content">{current.render(can)}</div>
       </section>}
-      <footer className="admin-foot"><span>VOTALLY ADMIN</span><span>Accès selon le rôle · Les actions sensibles sont journalisées par le serveur.</span></footer>
+      <footer className="admin-foot"><span>Administration</span><span>Accès selon le rôle · Les actions sensibles sont journalisées par le serveur.</span></footer>
     </div>
   );
 }

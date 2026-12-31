@@ -5,6 +5,7 @@ import { Activity, Armchair, BarChart3, CalendarDays, CheckCircle2, ChevronRight
   Settings, Share2, ShieldAlert, Ticket, Trophy, Users, Vote, Wallet, Zap, type LucideIcon } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { IconTile, Panel, StatTile, StatusPill, useConfirm } from '../ui/Kit';
+import { paperOf } from '../../lib/events-ui';
 import { groupsFromRows, isByCategory } from '../../lib/ranking';
 import { eventDateText, eventInfoOf, eventModules, eventTypeName, isTicketingOnly, participantsLabel, publicUrls, publishChecklist, ROLE_LABEL, STATUS_LABEL, VOTE_TYPE_LABEL, xaf,
   type Dashboard, type MyCandidate, type MyContest, type Role } from '../../lib/creator';
@@ -187,7 +188,7 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
         </Panel>
       )}
 
-      <div className="contest-section-title"><div><span className="contest-kicker">PERFORMANCE</span><h3>Indicateurs de l’événement</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
+      <div className="contest-section-title"><div><span className="contest-kicker">Performance</span><h3>Indicateurs de l’événement</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
       {ticketingOnly ? (
         <div className="vk-stats">
           <StatTile icon={Ticket} tone="brand" label="Billets vendus" value={tk ? fmt(tk.sold) : '…'} hint={tk ? `${fmt(tk.buyers)} acheteur(s)` : 'Commandes confirmées'} />
@@ -355,9 +356,9 @@ export default function ContestAdmin({ id }: { id: string }) {
         <a className="btn btn-primary sm" href={publicUrls(contest.slug).best} target="_blank" rel="noreferrer">Voir la page</a>
         <button type="button" className="btn btn-ghost sm" onClick={() => setTab('participants')}>Affiches des {participantsLabel(contest).toLowerCase()}</button>
       </div>}
-      <header className="contest-hero">
+      <header className={`contest-hero paper-${paperOf(contest.eventType)}`}>
         <div className="contest-hero-copy">
-          <span className="contest-kicker">ESPACE ORGANISATEUR / {eventTypeName(contest).toUpperCase()}</span>
+          <span className="contest-kicker">{eventTypeName(contest)}</span>
           <div className="contest-title-line"><h1>{contest.name}</h1><StatusPill tone={contest.status === 'active' ? 'success' : contest.status === 'paused' ? 'warning' : contest.status === 'draft' ? 'info' : 'neutral'}>{contest.status === 'draft' ? 'En préparation' : contest.status === 'paused' ? 'Suspendu' : STATUS_LABEL[contest.status]}</StatusPill></div>
           <p>{contest.description || (isTicketingOnly(contest) ? 'Pilote ta billetterie, suis les ventes et contrôle les entrées depuis cet espace.' : 'Pilote ton événement, suis les participations et configure son fonctionnement depuis cet espace.')}</p>
           {contest.moderationHiddenAt && <p className="error small" role="alert">Événement masqué par la modération VOTALLY : {contest.moderationReason}</p>}
@@ -389,14 +390,14 @@ export default function ContestAdmin({ id }: { id: string }) {
 
       <div className="contest-workspace">
         <nav className="contest-sidebar" aria-label="Navigation de l’événement">
-          <span className="contest-sidebar-label">GESTION DE L’ÉVÉNEMENT</span>
+          <span className="contest-sidebar-label">Gestion de l’événement</span>
           {tabs.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => { setTab(item.key); reload(); }} aria-current={tab === item.key ? 'page' : undefined}>
             <span className="contest-tab-icon"><item.icon size={17} aria-hidden="true" /></span><span className="contest-tab-copy"><strong>{item.label}</strong><small>{item.hint}</small></span><span className="contest-tab-arrow"><ChevronRight size={16} aria-hidden="true" /></span>
           </button>)}
           <div className="contest-sidebar-foot"><span className="contest-sidebar-dot" /> Espace sécurisé</div>
         </nav>
         <main className="contest-content">
-          <div className="contest-content-heading"><div><span className="contest-kicker">GESTION</span><h2>{currentTab.label}</h2><p>{currentTab.hint}</p></div><span className="contest-role-chip">{ROLE_LABEL[role]}</span></div>
+          <div className="contest-content-heading"><div><span className="contest-kicker">Gestion</span><h2>{currentTab.label}</h2><p>{currentTab.hint}</p></div><span className="contest-role-chip">{ROLE_LABEL[role]}</span></div>
           {currentTab.key === 'overview' && <Overview contest={contest} candidates={cands} role={role} reload={reload} goTo={(t) => { setTab(t); reload(); }} />}
           {currentTab.key === 'info' && <SettingsTab contest={contest} canEdit={canEdit} isOwner={role === 'owner'} reload={reload} />}
           {currentTab.key === 'participants' && <CandidatesTab contest={contest} candidates={cands} canEdit={canEdit} reload={reload} />}

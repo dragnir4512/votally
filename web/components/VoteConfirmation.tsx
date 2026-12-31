@@ -1,11 +1,12 @@
 'use client';
 import { useState, type CSSProperties } from 'react';
-import { BarChart3, Check, Share2 } from 'lucide-react';
+import { BarChart3, Share2 } from 'lucide-react';
 import { sanitizeColor } from '../lib/format';
 import { contrast, onColor } from '../lib/site/model';
 import type { Lang } from '../lib/types';
 import type { T } from '../lib/i18n';
 import ShareBar from './ShareBar';
+import Tally from './ui/Tally';
 import './vote-confirmation.css';
 
 /** Réponse de l'API (`confirmation` de GET /public/orders/:reference), voir api/src/voting/confirmation.ts. */
@@ -72,7 +73,7 @@ export default function VoteConfirmation({ data, lang, reference, rankingHref, s
 
   return (
     <div className="vc" role="status" aria-live="polite" style={confirmationVars(accent)}>
-      <div className="vc-check" aria-hidden="true"><Check size={32} strokeWidth={2.6} /></div>
+      <div className="vc-check" aria-hidden="true"><Tally percent={25} groups={1} height={44} draw /></div>
       <p className="vc-kicker">{x.kicker}</p>
       <h2 className="vc-title">{single ? x.thanksFor.replace('{name}', thanksName(single)) : x.thanks}</h2>
 

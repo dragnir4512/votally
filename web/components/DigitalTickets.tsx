@@ -76,7 +76,7 @@ export default function DigitalTickets({ reference }: { reference: string }) {
     <main className="digital-tickets tkp">
       {fontHref && <link rel="stylesheet" href={fontHref} />}
       <header className="digital-tickets-head">
-        <span className="ticket-sheet-kicker">VOTALLY · BILLETS</span>
+        <span className="ticket-sheet-kicker">Billets VOTALLY</span>
         <h1>{order?.contestName ?? 'Mes billets'}</h1>
         {order && <p>Commande <strong>{order.reference}</strong> · {formatXaf(order.totalXaf, 'fr')}</p>}
       </header>

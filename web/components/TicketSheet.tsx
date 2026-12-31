@@ -223,7 +223,7 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
         }}>
           <section className={`ticket-sheet${skin ? ` sheet-kit sheet-${skin.kit}` : ''}`} role="dialog" aria-modal="true" aria-labelledby="ticket-sheet-title" style={{ ...ticketVars(accent), ...skin?.style } as React.CSSProperties}>
             <header className="ticket-sheet-head">
-              <div><span className="ticket-sheet-kicker">VOTALLY TICKETING</span><h2 id="ticket-sheet-title">{confirmed ? (isFrench ? 'Tes billets' : 'Your tickets') : (isFrench ? 'Réserver des billets' : 'Book tickets')}</h2></div>
+              <div><span className="ticket-sheet-kicker">Billetterie VOTALLY</span><h2 id="ticket-sheet-title">{confirmed ? (isFrench ? 'Tes billets' : 'Your tickets') : (isFrench ? 'Réserver des billets' : 'Book tickets')}</h2></div>
               <button type="button" className="ticket-sheet-close" onClick={() => setOpen(false)} aria-label={isFrench ? 'Fermer' : 'Close'} disabled={busy}>×</button>
             </header>
 

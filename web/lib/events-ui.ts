@@ -17,6 +17,14 @@ export function eventDateLabel(e: { date?: string | null; startTime?: string | n
   return parts.length ? parts.join(' · ') : null;
 }
 
+/** Papier du bulletin : une couleur par famille d'événements (identité « Décompte »). */
+export type Paper = 'rose' | 'jaune' | 'vert' | 'bleu' | 'gris';
+const PAPER_BY_TYPE: Record<string, Paper> = {
+  beauty_pageant: 'rose', music: 'jaune', festival: 'jaune', show: 'jaune', talent_show: 'jaune',
+  sport: 'vert', student: 'bleu', election: 'bleu', conference: 'bleu',
+};
+export const paperOf = (eventType?: string | null): Paper => PAPER_BY_TYPE[eventType ?? ''] ?? 'gris';
+
 const nf = new Intl.NumberFormat('fr-FR');
 export const fcfa = (n: number) => `${nf.format(n)} FCFA`;
 export const count = (n: number) => nf.format(n);

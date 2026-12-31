@@ -13,6 +13,7 @@ import './organizer.css';
 import './vote-setup.css';
 import './kit.css';
 import './pwa.css';
+import '../styles/platform/decompte.css';
 import '../styles/site/sheets.css';
 import PwaRuntime from '../components/pwa/PwaRuntime';
 import { INSTALL_SCRIPT } from '../lib/pwa';

@@ -49,7 +49,7 @@ export default function Connexion() {
   return (
     <div className="auth-forms">
       {step === 'credentials' ? <form className="panel auth-card" onSubmit={submit}>
-        <span className="auth-eyebrow">ESPACE PERSONNEL</span><h1>Heureux de vous revoir.</h1><p className="auth-intro">Connectez-vous pour gérer vos événements et suivre vos résultats.</p>
+        <span className="auth-eyebrow">Espace personnel</span><h1>Heureux de vous revoir.</h1><p className="auth-intro">Connectez-vous pour gérer vos événements et suivre vos résultats.</p>
         <label className="field"><span>Email ou téléphone</span><input className="input" required autoComplete="username" value={id} onChange={(e) => setId(e.target.value)} placeholder="vous@exemple.com ou 690000000" /></label>
         <label className="field"><span>Mot de passe</span><input className="input" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         <p className="small"><Link href="/mot-de-passe-oublie">Mot de passe oublié ?</Link></p>
@@ -58,7 +58,7 @@ export default function Connexion() {
         <button className="btn btn-primary block" type="submit" disabled={busy || loginWait.active}>{busy ? 'Vérification…' : loginWait.active ? `Réessayer dans ${loginWait.label}` : 'Continuer'}</button>
         <p className="center small">Pas encore de compte ? <Link href="/inscription">Créer un compte</Link></p>
       </form> : <form className="panel auth-card" onSubmit={verify}>
-        <span className="auth-eyebrow">AUTHENTIFICATION À DEUX ÉTAPES</span><h1>Confirmez votre connexion.</h1>
+        <span className="auth-eyebrow">Authentification à deux étapes</span><h1>Confirmez votre connexion.</h1>
         <p className="auth-intro">Choisis où recevoir ton code de sécurité.</p>
         <div className="tabs">{methods.map((m) => <button key={m.channel} type="button" className={channel === m.channel ? 'on' : ''} onClick={() => { setChannel(m.channel); setDevCode(''); setCode(''); }}>{m.channel === 'email' ? 'Email' : 'SMS'} · {m.masked}</button>)}</div>
         <button className="btn btn-secondary block" type="button" disabled={busy || codeWait.active} onClick={sendCode}>
