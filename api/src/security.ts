@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { config, isProd } from './config.js';
 import { HttpError } from './http.js';
+import { CODES_PER_HOUR, CODE_CHECKS_PER_HOUR, clearAttempts, countAttempt } from './attempts.js';
 import type { Db } from './db.js';
 import { q, withTx } from './db.js';
 
@@ -42,6 +43,12 @@ export async function issueOtp(c: Db, purpose: string, channel: 'sms' | 'email',
     const wait = Math.max(1, Math.ceil((OTP_RESEND_SECONDS * 1000 - elapsed) / 1000));
     throw new HttpError(429, `Un code vient d’être envoyé. Tu pourras en demander un nouveau dans ${wait} s.`, 'otp_throttled', wait);
   }
+  // Plafond par destinataire, quelle que soit l'adresse IP : pas d'inondation de SMS ou d'emails payants.
+  // Même code d'erreur que ci-dessus : « mot de passe oublié » garde sa réponse neutre.
+  await countAttempt('otp-send', `${purpose}:${target.toLowerCase()}`, CODES_PER_HOUR, 60 * 60_000).catch((e) => {
+    if (e instanceof HttpError) throw new HttpError(429, `Trop de codes demandés. Réessaie dans ${Math.ceil((e.retryAfter ?? 60) / 60)} min.`, 'otp_throttled', e.retryAfter);
+    throw e;
+  });
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await c.query(`INSERT INTO otp_codes (purpose, channel, target_hash, code_hash, expires_at, ip)
      VALUES ($1, $2, $3, $4, now() + make_interval(mins => COALESCE(setting_int('otp_ttl_minutes'), 10)::int), $5)`,
@@ -50,7 +57,12 @@ export async function issueOtp(c: Db, purpose: string, channel: 'sms' | 'email',
 }
 export async function consumeOtp(purpose: string, target: string, code: string): Promise<boolean> {
   const th = hashTarget(target);
-  return withTx(null, async (c) => {
+  // Chaque nouveau code redonne 5 essais : ce second compteur, par destinataire, borne le total. Refus identique à un
+  // code faux, pour ne pas révéler si un compte existe.
+  let release: () => Promise<void>;
+  try { release = await countAttempt('otp-check', `${purpose}:${target.toLowerCase()}`, CODE_CHECKS_PER_HOUR, 60 * 60_000); }
+  catch (e) { if (e instanceof HttpError) return false; throw e; }
+  const ok = await withTx(null, async (c) => {
     const r = await c.query(`SELECT id, code_hash, attempts, max_attempts FROM otp_codes
       WHERE purpose = $1 AND target_hash = $2 AND consumed_at IS NULL AND expires_at > now()
       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [purpose, th]);
@@ -64,6 +76,11 @@ export async function consumeOtp(purpose: string, target: string, code: string):
     await c.query('UPDATE otp_codes SET consumed_at = now() WHERE id = $1', [row.id]);
     return true;
   });
+  if (ok) {      // le bon code prouve que le destinataire reçoit les messages : ses envois ne sont plus comptés
+    await release();
+    await clearAttempts('otp-send', `${purpose}:${target.toLowerCase()}`);
+  }
+  return ok;
 }
 
 // ---------- Sessions serveur révocables ----------

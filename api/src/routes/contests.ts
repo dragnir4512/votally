@@ -595,7 +595,8 @@ contestsRouter.get('/:id/results.csv', ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   await needRole(req, id, ['owner', 'manager']);
   const r = await q(RESULTS_WITH_CATEGORIES + ' ORDER BY cr.rank, cr.number', [id]);
-  const esc = (v: unknown) => { const s = String(v ?? ''); return /[",\n;]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };   // anti injection de formules
+  const esc = (v: unknown) => { const s = String(v ?? ''); const v2 = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;      // apostrophe : neutralise les formules (les guillemets seuls ne suffisent pas)
+    return /[",\n\r;]/.test(v2) ? `"${v2.replace(/"/g, '""')}"` : v2; };
   // Plusieurs catégories : un classement par catégorie (rang dans la catégorie), catégories dans leur ordre.
   const byCategory = new Set(r.rows.filter((x) => x.category_id).map((x) => x.category_id)).size >= 2;
   const rows = byCategory
