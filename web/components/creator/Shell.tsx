@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { api } from '../../lib/client';
+import InstallApp from '../pwa/InstallApp';
 import { RequireAuth, useMe } from '../../lib/session';
 
 function Header() {
@@ -37,5 +38,5 @@ function Header() {
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
-  return <RequireAuth><div className="creator-app"><Header /><main className="creator-shell">{children}</main><footer className="creator-footer">© {new Date().getFullYear()} VOTALLY <span>Votre espace organisateur</span></footer></div></RequireAuth>;
+  return <RequireAuth><div className="creator-app"><Header /><main className="creator-shell">{children}</main><footer className="creator-footer">© {new Date().getFullYear()} VOTALLY <span>Votre espace organisateur</span><InstallApp /></footer></div></RequireAuth>;
 }

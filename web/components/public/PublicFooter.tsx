@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import InstallApp from '../pwa/InstallApp';
 import { Brand } from '../ui/States';
 
 export default function PublicFooter() {
@@ -8,6 +9,7 @@ export default function PublicFooter() {
         <div className="vt-footer-brand">
           <Brand inverse />
           <p>La plateforme des événements où le public a le dernier mot : votes, résultats et billetterie.</p>
+          <InstallApp />
         </div>
         <nav aria-label="Public">
           <strong>Public</strong>

@@ -32,6 +32,7 @@ export async function api<T>(path: string, init: {
     const isAuthFlow = excluded.some((prefix) => path === prefix || path.startsWith(prefix + '/'));
     if (res.status === 401 && !isAuthFlow && await renewSession()) res = await send();
   } catch (error) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new ApiError('Pas de connexion Internet. Vérifie ton réseau, puis réessaie.', 'network_error', 0);
     const message = error instanceof Error ? error.message : 'Erreur réseau inconnue';
     throw new ApiError(`Impossible de joindre le serveur VOTALLY : ${message}`, 'network_error', 0);
   }

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import InstallApp from '../pwa/InstallApp';
 import { Brand } from '../ui/States';
 
 /** En-tête des pages publiques de VOTALLY. Le menu mobile fonctionne sans JavaScript (<details>). */
@@ -27,6 +28,7 @@ export default function PublicHeader({ current }: { current?: string }) {
             {LINKS.map((l) => <Link key={l.href} href={l.href} aria-current={current === l.href ? 'page' : undefined}>{l.label}</Link>)}
             <Link href="/connexion">Connexion</Link>
             <Link href="/inscription" className="vt-btn vt-btn-primary">Créer un événement</Link>
+            <InstallApp />
           </nav>
         </details>
       </div>

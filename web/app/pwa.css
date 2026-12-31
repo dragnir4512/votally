@@ -1,0 +1,12 @@
+/* Application installable (PWA) : bouton d'installation, aide iPhone, bandeau hors connexion */
+.pwa-install { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding: 0 1.1rem; border-radius: 999px; border: 1.5px solid var(--vt-line-strong);
+  background: transparent; color: inherit; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
+.pwa-install:hover { border-color: currentColor; }
+.vt-footer .pwa-install { margin-top: 1.2rem; color: #fff; border-color: rgba(255,255,255,.35); }
+.vt-header-mobile nav .pwa-install { justify-content: center; margin-top: .4rem; }
+.pwa-dialog { width: min(420px, calc(100vw - 2rem)); margin: auto; padding: 1.6rem 1.4rem; border: 0; border-radius: var(--vt-radius-lg); background: #fff; color: var(--vt-ink); box-shadow: var(--vt-shadow-lg); }
+.pwa-dialog::backdrop { background: rgba(17,17,20,.55); }
+.pwa-dialog h2 { margin: 0 0 .9rem; font-size: 1.2rem; line-height: 1.3; }
+.pwa-dialog ol { margin: 0 0 1.3rem; padding-left: 1.3rem; display: grid; gap: .6rem; line-height: 1.5; color: var(--vt-ink-2); }
+.pwa-dialog .vt-btn { width: 100%; }
+.pwa-offline { position: sticky; top: 0; z-index: 1100; padding: calc(.55rem + env(safe-area-inset-top)) 1rem .55rem; background: var(--vt-black); color: #fff; text-align: center; font-size: .86rem; line-height: 1.4; }
