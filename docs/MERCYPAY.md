@@ -171,6 +171,8 @@ Sources : documentation officielle (`docs.mercy-pay.com/api/payouts/create`, `/a
 - `api/test/mercypay-payouts.test.ts` (Mercy Pay simulé, fidèle au contrat) : succès, échec, annulation, doublon (idempotence), solde Mercy Pay insuffisant, solde retirable, réponse perdue, réseau coupé, webhook reçu avant la réponse, webhook rejoué, mal signé, au contenu non confirmé, environnement incohérent.
 - Sandbox réelle (`mercypay-sandbox.e2e.test.ts`, au vert en CI) : pour chaque numéro de test « retrait », création, renvoi avec la même clé (même `po_…`), suivi par `GET /payouts/{id}` jusqu'à l'échec annoncé, gestion du refus « solde insuffisant ». Le parcours complet d'un organisateur (votes payés, identité, numéro vérifié, code, retrait, webhook rejoué) contrôle que le solde reste exact quelle que soit l'issue. Au plus 4 retraits par exécution, à cause du plafond du compte.
 
+- `payouts_before_insert` (migration 044) : le retrait part vers le numéro vérifié choisi, MTN ou Orange, quel que soit l'opérateur du dossier KYC.
+
 **Reste à vérifier en production**
 - Le **premier retrait réel réussi** avec la clé live : petit montant vers un numéro de l'équipe. La sandbox n'a pas de numéro « retrait réussi », donc le chemin `paid` n'a été testé que sur le double de test.
 - La réception du webhook `payout.paid` sur l'URL publique.

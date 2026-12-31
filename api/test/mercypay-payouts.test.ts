@@ -248,6 +248,33 @@ describe('Retraits Mercy Pay — soldes par opérateur et plafond du compte', ()
   });
 });
 
+describe('Retraits Mercy Pay — numéro vérifié d\'un autre opérateur que le dossier KYC (migration 044)', () => {
+  it('dossier MTN, numéro secondaire Orange vérifié : le retrait part vers Orange', async () => {
+    const creator = await fundedCreator();
+    await creator.agent.put('/me/payout-destinations/secondary').send({ method: 'orange_money', phone: '699111222' }).expect(200);
+    await q(`UPDATE otp_codes SET created_at = created_at - interval '2 minutes' WHERE purpose IN ('payout_destination','payout')`);
+    const ch = await creator.agent.post('/me/payout-destinations/secondary/challenge').send({}).expect(200);
+    const dest = (await creator.agent.post('/me/payout-destinations/secondary/verify').send({ challenge: ch.body.challenge, code: ch.body.devCode }).expect(200)).body.destination;
+    const otp = await creator.agent.post('/payouts/otp').send({ amountXaf: 5000, channel: 'email', destinationId: dest.id }).expect(200);
+    const res = await creator.agent.post('/payouts').send({ amountXaf: 5000, code: otp.body.devCode, challenge: otp.body.challenge });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(fake.payoutByVotallyId(res.body.payout.id).destination).toMatchObject({ provider: 'ORANGE_CMR', phone: '237699111222' });
+  });
+
+  it('la base refuse un numéro non vérifié, ou différent du numéro vérifié', async () => {
+    const creator = await fundedCreator();
+    const kyc = (await q(`SELECT id FROM creator_kyc WHERE user_id = $1`, [creator.userId])).rows[0].id;
+    const d = (await q(`SELECT * FROM payout_destinations WHERE user_id = $1`, [creator.userId])).rows[0];
+    const insert = (method: string, phone: string) => q(
+      `INSERT INTO payouts (user_id, kyc_id, amount_xaf, fee_xaf, net_xaf, method, destination_phone_masked, twofa_verified_at, destination_id, payout_phone, payout_account_name)
+       VALUES ($1,$2,5000,115,4885,$3,'+237** *** *00', now(), $4, $5, 'X Y')`, [creator.userId, kyc, method, d.id, phone]);
+    await expect(insert('orange_money', d.payout_phone)).rejects.toThrow(/numéro de retrait vérifié/);
+    await expect(insert(d.method, '+237677999888')).rejects.toThrow(/numéro de retrait vérifié/);
+    await q(`UPDATE payout_destinations SET payout_phone = '+237677999888' WHERE id = $1`, [d.id]);      // modifié : à revérifier
+    await expect(insert(d.method, '+237677999888')).rejects.toThrow(/numéro de retrait vérifié/);
+  });
+});
+
 describe('Retraits Mercy Pay — doublons et issues incertaines', () => {
   it('doublon : même retrait renvoyé = même retrait Mercy Pay (Idempotency-Key), jamais deux décaissements', async () => {
     const creator = await fundedCreator();
