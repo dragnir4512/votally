@@ -188,7 +188,18 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
     expect((await fetch(remote.checkout_url)).status).toBe(200);          // la page hébergée s'ouvre réellement
     expect(await verifyVote(ref)).toBe('pending');
     expect((await q('SELECT count(*)::int AS n FROM votes v JOIN vote_orders o ON o.id = v.order_id WHERE o.reference = $1', [ref])).rows[0].n).toBe(0);
-    console.info('[sandbox bilan] carte : session', remote.status);
+    // Page sandbox (30 min, aucun argent réel) : à payer à la main avec la carte de test 4242 4242 4242 4242.
+    console.info('[sandbox bilan] carte : session', remote.status, remote.checkout_url);
+  }, 60_000);
+
+  it('carte bancaire payée : la dernière session réglée avec la carte de test est lue comme réussie', async () => {
+    const { mercyPayProvider } = await import('../src/providers/mercypay');
+    const list = (await api('/checkout_sessions?limit=100')).data as any[];
+    const paid = list.find((x) => x.status === 'completed' && x.metadata?.votally_reference);
+    if (!paid) { console.info('[sandbox bilan] carte payée : aucune session réglée récemment, non vérifié'); return; }
+    const v = await mercyPayProvider.verify(paid.id);
+    console.info('[sandbox bilan] carte payée', paid.id, JSON.stringify(v));
+    expect(v).toMatchObject({ status: 'succeeded', amountXaf: paid.amount, currency: 'XAF', merchantReference: paid.metadata.votally_reference });
   }, 60_000);
 
   /**
