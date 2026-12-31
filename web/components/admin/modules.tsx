@@ -53,7 +53,7 @@ export function Users({ can }: { can: Can }) {
               : (u.staffRole ? STAFF_LABEL[u.staffRole] : 'Organisateur')}</td>
             <td>{ACCOUNT_LABEL[u.accountStatus]}{u.accountStatusReason && <div className="muted small">{u.accountStatusReason}</div>}</td>
             <td>{u.eventsCount}</td><td>{KYC_LABEL[u.kycStatus] ?? u.kycStatus}</td>
-            <td>{can('users.manage') && (u.accountStatus === 'active'
+            <td>{can('users.manage') && (!u.staffRole || can('staff.manage')) && (u.accountStatus === 'active'
               ? <div className="rowbtns"><input className="input" placeholder="Motif (5 caractères min.)" value={reason[u.id] ?? ''} onChange={(e) => setReason({ ...reason, [u.id]: e.target.value })} aria-label="Motif" />
                   <button type="button" className="btn btn-ghost sm" disabled={(reason[u.id] ?? '').trim().length < 5} onClick={() => act(u.id, 'suspend')}>Suspendre</button>
                   <button type="button" className="btn btn-ghost sm danger" disabled={(reason[u.id] ?? '').trim().length < 5} onClick={() => act(u.id, 'disable')}>Désactiver</button></div>

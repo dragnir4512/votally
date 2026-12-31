@@ -4,7 +4,7 @@ import { ah, HttpError, toCamel, uuidParam } from '../http.js';
 import { q, withTx } from '../db.js';
 import { requireAdmin } from '../security.js';
 import { isValidKey, storage } from '../storage.js';
-import { requirePermission as perm } from '../permissions.js';
+import { can, requirePermission as perm, type StaffRole } from '../permissions.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
@@ -39,13 +39,17 @@ adminRouter.get('/users', perm('users.read'), ah(async (req, res) => {
   res.json({ users: r.rows.map((x) => toCamel(x)) });
 }));
 
-async function changeAccountStatus(userId: string, actorId: string, status: 'active' | 'suspended' | 'disabled', reason: string | null) {
+async function changeAccountStatus(userId: string, actorId: string, actorRole: StaffRole | undefined, status: 'active' | 'suspended' | 'disabled', reason: string | null) {
   return withTx(actorId, async (c) => {
     const target = (await c.query(
-      'SELECT id, role, account_status FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+      'SELECT id, role, staff_role, account_status FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
       [userId])).rows[0];
     if (!target) throw new HttpError(404, 'Utilisateur introuvable', 'not_found');
     if (target.id === actorId && status !== 'active') throw new HttpError(409, 'Un administrateur ne peut pas suspendre ou désactiver son propre compte', 'self_lockout');
+    // users.manage (support) porte sur les organisateurs ; un membre de l'équipe ne dépend que de staff.manage.
+    if (target.role === 'admin' && !can(actorRole, 'staff.manage')) {
+      throw new HttpError(403, 'Seul un super administrateur peut suspendre ou réactiver un membre de l’équipe', 'staff_protected');
+    }
     if (target.role === 'admin' && status !== 'active' && target.account_status === 'active') {
       // Verrouille les administrateurs actifs pour empêcher deux suspensions simultanées
       // de laisser la plateforme sans aucun administrateur.
@@ -74,20 +78,20 @@ async function changeAccountStatus(userId: string, actorId: string, status: 'act
 adminRouter.post('/users/:id/suspend', perm('users.manage'), ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   const body = z.object({ reason: z.string().trim().min(5).max(500) }).parse(req.body);
-  const user = await changeAccountStatus(id, req.user!.id, 'suspended', body.reason);
+  const user = await changeAccountStatus(id, req.user!.id, req.staffRole, 'suspended', body.reason);
   res.json({ user: toCamel(user) });
 }));
 
 adminRouter.post('/users/:id/disable', perm('users.manage'), ah(async (req, res) => {
   const id = uuidParam(req, 'id');
   const body = z.object({ reason: z.string().trim().min(5).max(500) }).parse(req.body);
-  const user = await changeAccountStatus(id, req.user!.id, 'disabled', body.reason);
+  const user = await changeAccountStatus(id, req.user!.id, req.staffRole, 'disabled', body.reason);
   res.json({ user: toCamel(user) });
 }));
 
 adminRouter.post('/users/:id/reactivate', perm('users.manage'), ah(async (req, res) => {
   const id = uuidParam(req, 'id');
-  const user = await changeAccountStatus(id, req.user!.id, 'active', null);
+  const user = await changeAccountStatus(id, req.user!.id, req.staffRole, 'active', null);
   res.json({ user: toCamel(user) });
 }));
 

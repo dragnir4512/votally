@@ -2,6 +2,7 @@ import 'server-only';
 import { cookies, headers } from 'next/headers';
 import type { ContestPage } from './types';
 import { apiBaseUrl } from './api-url';
+import { freshGet, type Reply } from './fresh-cache';
 
 const API = apiBaseUrl();
 
@@ -10,11 +11,15 @@ export type Loaded = { kind: 'ok'; data: ContestPage } | { kind: 'notfound' } | 
 /**
  * Lecture publique d'un événement. L'invité qui a saisi le mot de passe d'un événement privé porte un cookie d'accès :
  * il est transmis à l'API et la réponse n'est alors JAMAIS mise en cache (sinon elle serait servie à tout le monde).
+ * Sans ce cookie : 10 s de cache au plus, jamais prolongé (un événement rendu privé ou masqué disparaît aussitôt après).
  */
-async function eventFetch(slug: string, path = ''): Promise<Response> {
+async function eventFetch(slug: string, path = ''): Promise<Reply> {
   const url = `${API}/public/contests/${encodeURIComponent(slug)}${path}`;
   const access = (await cookies()).get(`votally_event_${slug.toLowerCase()}`);
-  return access ? fetch(url, { cache: 'no-store', headers: { cookie: `${access.name}=${encodeURIComponent(access.value)}` } }) : fetch(url, { next: { revalidate: 10 } });
+  if (!access) return freshGet(url, 10_000);
+  const res = await fetch(url, { cache: 'no-store', headers: { cookie: `${access.name}=${encodeURIComponent(access.value)}` } });
+  const text = await res.text();
+  return { status: res.status, ok: res.ok, json: <T>() => JSON.parse(text) as T };
 }
 
 export async function loadContest(slug: string): Promise<Loaded> {
@@ -22,7 +27,7 @@ export async function loadContest(slug: string): Promise<Loaded> {
   if (res.status === 404) return { kind: 'notfound' };
   if (res.status === 401) return { kind: 'private' };
   if (!res.ok) throw new Error(`API ${res.status}`);
-  return { kind: 'ok', data: (await res.json()) as ContestPage };
+  return { kind: 'ok', data: res.json<ContestPage>() };
 }
 
 /** Préfixe des liens : vide sur slug.domaine (sous-domaine), /slug sinon (accès direct par chemin). */
@@ -38,7 +43,7 @@ export async function loadSite(slug: string): Promise<SiteExtra> {
   try {
     const res = await eventFetch(slug, '/site');
     if (!res.ok) return { site: null, media: [], ticketTypes: [], ticketingEnabled: false };
-    return (await res.json()) as SiteExtra;
+    return res.json<SiteExtra>();
   } catch {
     return { site: null, media: [], ticketTypes: [], ticketingEnabled: false };
   }

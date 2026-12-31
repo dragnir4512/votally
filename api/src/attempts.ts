@@ -41,4 +41,6 @@ export const clearAttempts = (scope: string, subject: string) =>
 
 export const LOGIN_ATTEMPTS = 20;          // par compte visé, en 15 min
 export const PASSWORD_CONFIRM_ATTEMPTS = 10; // par compte connecté, en 15 min
+export const CODES_PER_HOUR = 10;            // codes envoyés à un même destinataire pour un même usage, en 1 h
+export const CODE_CHECKS_PER_HOUR = 20;      // codes faux saisis pour un même destinataire et un même usage, en 1 h
 export const EVENT_ACCESS_ATTEMPTS = 20;   // par événement et par adresse IP, en 15 min (un réseau mobile partage une adresse)

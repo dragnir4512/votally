@@ -3,16 +3,17 @@ import { notFound } from 'next/navigation';
 import Discovery from '../../../components/public/Discovery';
 import { parseFilters } from '../../../lib/discovery';
 import { apiBaseUrl } from '../../../lib/api-url';
+import { freshGet } from '../../../lib/fresh-cache';
 
 const API = apiBaseUrl();
 type Props = { params: Promise<{ code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 async function loadCategory(code: string): Promise<{ code: string; label: string } | null> {
   if (!/^[a-z][a-z0-9_]{1,39}$/.test(code)) return null;
-  const res = await fetch(`${API}/public/categories/${code}`, { next: { revalidate: 60 } });
+  const res = await freshGet(`${API}/public/categories/${code}`, 60_000);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`API ${res.status}`);
-  return ((await res.json()) as { category: { code: string; label: string } }).category;
+  return res.json<{ category: { code: string; label: string } }>().category;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

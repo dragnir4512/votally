@@ -57,7 +57,8 @@ export default async function Home() {
   const types = catalog?.eventTypes.length ? catalog.eventTypes.map((t) => t.label) : FALLBACK_TYPES;
   const featuredVote = live?.events[0] ?? null;
   const featuredTicket = tickets?.events.find((e) => e.slug !== featuredVote?.slug) ?? null;
-  const leader = featuredVote ? await leaderOf(featuredVote.slug) : null;
+  // totalVotes est nul quand le classement n'est pas (ou plus) public : ne jamais afficher un ancien résultat gardé en cache.
+  const leader = featuredVote && featuredVote.totalVotes !== null ? await leaderOf(featuredVote.slug) : null;
 
   return (
     <div className="vt-page vh">
