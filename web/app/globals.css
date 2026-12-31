@@ -1085,8 +1085,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .results-state.is-final i { background:#17171B; }
 .results-podium { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; gap:13px; }
 .results-podium-card { position:relative; display:flex; min-width:0; flex-direction:column; align-items:center; padding:22px 14px 0; overflow:hidden; border:1px solid var(--line); border-radius:16px; background:#fff; text-align:center; }
-.results-podium-card.rank-1 { order:2; padding-top:28px; border-color:#E2E2E6; background:linear-gradient(180deg,#F4F4F6 0%,#fff 70%); }
-.results-podium-card.rank-2 { order:1; } .results-podium-card.rank-3 { order:3; }
+.results-podium-card.rank-1 { padding-top:28px; border-color:#E2E2E6; background:linear-gradient(180deg,#F4F4F6 0%,#fff 70%); }
+.results-podium .place-1 { order:2; } .results-podium .place-2 { order:1; } .results-podium .place-3 { order:3; }
 .results-podium-rank { position:absolute; top:13px; left:14px; color:#a3a3aa; font-size:.68rem; font-weight:950; letter-spacing:.08em; }
 .rank-1 .results-podium-rank { color:#17171B; }
 .results-podium-photo { width:94px; height:94px; margin:10px 0 12px; overflow:hidden; border:3px solid #eeeef1; border-radius:50%; background:#f1f1f3; }
@@ -1128,7 +1128,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
  .vote-countdown-grid { gap:5px; } .vote-countdown-unit { padding:9px 3px; } .vote-countdown-unit span { font-size:.47rem; }
  .results-overview { align-items:flex-start; flex-direction:column; padding:15px; }
  .results-podium { grid-template-columns:1fr; align-items:stretch; gap:9px; }
- .results-podium-card,.results-podium-card.rank-1 { order:initial; display:grid; grid-template-columns:62px minmax(0,1fr) auto; align-items:center; gap:3px 12px; padding:13px; text-align:left; }
+ .results-podium [class*="place-"] { order:initial; }
+ .results-podium-card,.results-podium-card.rank-1 { display:grid; grid-template-columns:62px minmax(0,1fr) auto; align-items:center; gap:3px 12px; padding:13px; text-align:left; }
  .results-podium-rank { top:10px; left:10px; z-index:1; }
  .results-podium-photo,.results-podium-card.rank-1 .results-podium-photo { grid-row:span 3; width:62px; height:62px; margin:0; }
  .results-podium-label { grid-column:2; align-self:end; } .results-podium-name { grid-column:2; margin:0; font-size:.84rem; }
