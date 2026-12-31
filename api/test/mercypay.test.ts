@@ -103,8 +103,8 @@ describe('Mercy Pay — service de paiement', () => {
     await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 0, method: 'mtn_momo', phone: '237670000000' })).rejects.toThrow(/Montant/);
     await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 10.5, method: 'mtn_momo', phone: '237670000000' })).rejects.toThrow(/Montant/);
     // Carte : page hébergée (mercypay-card.test.ts) ; refusée sous 2 000 FCFA ou sans page de retour.
-    await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 100, method: 'card', phone: '237670000000' })).rejects.toThrow(/au moins 2000/);
-    await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 2500, method: 'card', email: 'a@b.cm' })).rejects.toThrow(/page de retour/);
+    await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 100, method: 'card', phone: '237670000000' })).rejects.toThrow(/au moins 5000/);
+    await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 5500, method: 'card', email: 'a@b.cm' })).rejects.toThrow(/page de retour/);
     await expect(mercyPayProvider.initiate({ reference: 'VT-X', amountXaf: 100, method: 'mtn_momo', phone: '33612345678' })).rejects.toThrow(/camerounais/);
     await expect(mercyPayProvider.verify('../../account')).rejects.toThrow(/invalide/);
     expect(fake.calls.length).toBe(before);

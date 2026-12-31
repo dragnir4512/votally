@@ -4,7 +4,7 @@ import { installFakeMercyPay } from './helpers/fake-mercypay';
 
 /**
  * Carte bancaire Mercy Pay : page de paiement hébergée (checkout_sessions), sur un double fidèle au contrat officiel.
- * Couvre : création de la session (carte seule, pages de retour, métadonnées), minimum de 2 000 FCFA, e-mail requis,
+ * Couvre : création de la session (carte seule, pages de retour, métadonnées), minimum de 5 000 FCFA, e-mail requis,
  * confirmation par webhook payment.* et checkout_session.completed, carte refusée puis réessayée, session expirée,
  * billetterie, contrôles d'environnement et de domaine.
  */
@@ -48,7 +48,7 @@ async function paidContest() {
   return { agent, id, slug: c.body.contest.slug as string, candidateId: cand.body.candidates[0].id as string };
 }
 
-const cardOrder = (slug: string, candidateId: string, quantity = 25, extra: Record<string, unknown> = {}) =>
+const cardOrder = (slug: string, candidateId: string, quantity = 60, extra: Record<string, unknown> = {}) =>
   request(app).post(`/public/contests/${slug}/orders`)
     .send({ method: 'card', phone: phone(), email: 'votant@example.com', choices: [{ candidateId, quantity }], ...extra });
 
@@ -84,21 +84,30 @@ describe('Mercy Pay — carte bancaire (page hébergée)', () => {
     expect(row.ttl.minutes ?? 0).toBeGreaterThanOrEqual(30);
   });
 
-  it('refuse la carte sous 2 000 FCFA sans appeler Mercy Pay ni garder de commande ; accepte la carte sans e-mail', async () => {
+  it('refuse la carte sous 5 000 FCFA sans appeler Mercy Pay ni garder de commande ; accepte la carte sans e-mail', async () => {
     const c = await paidContest();
     const before = fake.calls.length;
-    const small = await cardOrder(c.slug, c.candidateId, 5);
+    const small = await cardOrder(c.slug, c.candidateId, 45);
     expect(small.status).toBe(422);
     expect(small.body.error.code).toBe('card_minimum_amount');
     expect(fake.calls.length).toBe(before);
     const orders = await q('SELECT count(*)::int AS n FROM vote_orders WHERE contest_id = $1', [c.id]);
     expect(orders.rows[0].n).toBe(0);
     // Sans e-mail : la session de paiement est créée normalement, sans payer_email.
-    const noEmail = await cardOrder(c.slug, c.candidateId, 25, { email: undefined });
+    const noEmail = await cardOrder(c.slug, c.candidateId, 60, { email: undefined });
     expect(noEmail.status, JSON.stringify(noEmail.body)).toBe(201);
     expect(noEmail.body.authorizationUrl).toBeTruthy();
     const sent = fake.calls.at(-1)!;
     expect(JSON.stringify(sent)).not.toContain('payer_email');
+  });
+
+  it('mobile money au-dessus de 400 000 FCFA : refusé avec un message clair, sans appeler Mercy Pay', async () => {
+    const c = await paidContest();
+    const before = fake.calls.length;
+    const big = await request(app).post(`/public/contests/${c.slug}/orders`).send({ method: 'mtn_momo', phone: phone(), choices: [{ candidateId: c.candidateId, quantity: 4000 }] });
+    expect(big.status).toBe(422);
+    expect(big.body.error.code).toBe('mobile_money_maximum_amount');
+    expect(fake.calls.length).toBe(before);
   });
 
   it('webhook payment.succeeded d’un paiement de session (sans métadonnées) : votes confirmés une seule fois', async () => {
@@ -116,7 +125,7 @@ describe('Mercy Pay — carte bancaire (page hébergée)', () => {
     const again = await sendWebhook(raw, signature);
     expect(again.status).toBe(200);
     const votes = await q(`SELECT COALESCE(sum(v.quantity), 0)::int AS n FROM votes v JOIN vote_orders o ON o.id = v.order_id WHERE o.reference = $1`, [reference]);
-    expect(votes.rows[0].n).toBe(25);
+    expect(votes.rows[0].n).toBe(60);
   });
 
   it('webhook checkout_session.completed : relu chez Mercy Pay puis confirmé', async () => {
@@ -148,7 +157,7 @@ describe('Mercy Pay — carte bancaire (page hébergée)', () => {
 
   it('billet payé par carte : session « ticket », billets émis après vérification', async () => {
     const c = await paidContest();
-    const type = await c.agent.post(`/contests/${c.id}/ticket-types`).send({ name: 'Standard', priceXaf: 2000 });
+    const type = await c.agent.post(`/contests/${c.id}/ticket-types`).send({ name: 'Standard', priceXaf: 5000 });
     expect(type.status, JSON.stringify(type.body)).toBe(201);
     await c.agent.patch(`/contests/${c.id}/ticketing`).send({ enabled: true }).expect(200);
     const buy = await request(app).post(`/public/contests/${c.slug}/ticket-orders`).send({
@@ -170,7 +179,7 @@ describe('Mercy Pay — carte bancaire (page hébergée)', () => {
 
   it('billet par carte sans e-mail : accepté (l’e-mail est facultatif)', async () => {
     const c = await paidContest();
-    const type = await c.agent.post(`/contests/${c.id}/ticket-types`).send({ name: 'Standard', priceXaf: 3000 });
+    const type = await c.agent.post(`/contests/${c.id}/ticket-types`).send({ name: 'Standard', priceXaf: 6000 });
     await c.agent.patch(`/contests/${c.id}/ticketing`).send({ enabled: true }).expect(200);
     const buy = await request(app).post(`/public/contests/${c.slug}/ticket-orders`).send({
       buyerName: 'Sans Mail', phone: phone(), method: 'card', items: [{ ticketTypeId: type.body.ticketType.id, quantity: 1 }],
@@ -189,9 +198,9 @@ describe('Mercy Pay — carte bancaire (page hébergée)', () => {
 
     fake.failNext();
     const realFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response(JSON.stringify({ data: { ...base, id: 'cs_evil1', metadata: { votally_reference: 'VT-EVIL' }, amount: 2500, checkout_url: 'https://pirate.example/pay' } }), { status: 201, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ data: { ...base, id: 'cs_evil1', metadata: { votally_reference: 'VT-EVIL' }, amount: 5500, checkout_url: 'https://pirate.example/pay' } }), { status: 201, headers: { 'content-type': 'application/json' } })) as typeof fetch;
     try {
-      await expect(mercyPayProvider.initiate({ reference: 'VT-EVIL', amountXaf: 2500, method: 'card', email: 'a@b.cm', returnUrl: 'http://localhost:3001/paiement/retour?order=VT-EVIL' }))
+      await expect(mercyPayProvider.initiate({ reference: 'VT-EVIL', amountXaf: 5500, method: 'card', email: 'a@b.cm', returnUrl: 'http://localhost:3001/paiement/retour?order=VT-EVIL' }))
         .rejects.toThrow(/domaine/);
     } finally { globalThis.fetch = realFetch; }
   });

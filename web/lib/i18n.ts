@@ -24,7 +24,7 @@ const fr = {
     invalid_phone: 'Numéro de téléphone invalide.', rate_limited: 'Trop de tentatives. Réessaie dans un instant.',
     provider_unavailable: 'Le service de paiement est indisponible. Réessaie dans un instant.', choices_mismatch: 'Répartition des votes incorrecte.',
     invalid_candidate: 'Candidat invalide.', invalid_code: 'Code incorrect ou expiré.',
-    email_required: 'L’adresse e-mail est obligatoire pour payer par carte.', card_minimum_amount: 'Le paiement par carte demande un total d’au moins 2 000 FCFA.',
+    email_required: 'L’adresse e-mail est obligatoire pour payer par carte.', card_minimum_amount: 'Le paiement par carte demande un total d’au moins 5 000 FCFA.', mobile_money_maximum_amount: 'Un paiement Mobile Money ne peut pas dépasser 400 000 FCFA, frais compris. Réduis le nombre de votes ou paie en plusieurs fois.',
   } as Record<string, string>,
 };
 
@@ -52,7 +52,7 @@ const en: typeof fr = {
     invalid_phone: 'Invalid phone number.', rate_limited: 'Too many attempts. Please try again shortly.',
     provider_unavailable: 'The payment service is unavailable. Please try again shortly.', choices_mismatch: 'Votes are not split correctly.',
     invalid_candidate: 'Invalid candidate.', invalid_code: 'Incorrect or expired code.',
-    email_required: 'An email address is required to pay by card.', card_minimum_amount: 'Card payments require a total of at least 2,000 FCFA.',
+    email_required: 'An email address is required to pay by card.', card_minimum_amount: 'Card payments require a total of at least 5,000 FCFA.', mobile_money_maximum_amount: 'A Mobile Money payment cannot exceed 400,000 FCFA, fees included. Reduce the number of votes or pay in several times.',
   },
 };
 

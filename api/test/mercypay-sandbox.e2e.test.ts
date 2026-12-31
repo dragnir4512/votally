@@ -176,7 +176,7 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
   it('carte bancaire : page de paiement Mercy Pay créée, commande en attente tant que rien n\'est payé', async () => {
     const ev = await event();
     const order = await request(app).post(`/public/contests/${ev.slug}/orders`).send({
-      method: 'card', phone: '677000333', email: 'sandbox@test.cm', choices: [{ candidateId: ev.candidateId, quantity: 20 }],
+      method: 'card', phone: '677000333', email: 'sandbox@test.cm', choices: [{ candidateId: ev.candidateId, quantity: 60 }],
     });
     expect(order.status, JSON.stringify(order.body)).toBe(201);
     const ref = order.body.reference as string;
