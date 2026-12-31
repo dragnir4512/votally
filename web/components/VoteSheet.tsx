@@ -7,6 +7,7 @@ import type { T } from '../lib/i18n';
 import type { SheetSkin } from '../lib/site/thematiques';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
 import ShareBar from './ShareBar';
+import Tally from './ui/Tally';
 import VoteConfirmation, { confirmationVars, type VoteConfirmationData } from './VoteConfirmation';
 import { OperatorMark } from './ui/Operator';
 
@@ -172,7 +173,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
         {step === 'done' && !confirmation && (
           <div className="center">
-            <div className="ok">✓</div>
+            <div className="vt-tally-mark"><Tally percent={25} groups={1} height={48} draw /></div>
             <h2>{t('doneTitle')}</h2>
             <p className="muted">{t('doneBody', { ref: receipt })}</p>
             <p><strong>{t('shareTitle')}</strong></p>

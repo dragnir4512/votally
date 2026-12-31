@@ -2,6 +2,7 @@
 
 /* ---------- Création en 3 étapes ---------- */
 .vc { scroll-margin-top: 80px; }
+.vc-essentials > *, .vc-essentials .input { min-width: 0; max-width: 100%; }
 .vc-stepper { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 20px; padding: 15px 18px 19px; border: 1px solid #e9e9ed; border-radius: 6px; background: #fff; overflow: hidden; }
 .vc-stepper > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .vc-stepper > div > span { display: grid; flex: 0 0 31px; width: 31px; height: 31px; place-items: center; border: 1px solid #dedee3; border-radius: 50%; color: #777780; font-size: .76rem; font-weight: 900; transition: background .25s, border-color .25s, color .25s; }
@@ -17,7 +18,7 @@
 @keyframes vc-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 .vc-essentials { display: grid; gap: 18px; }
-@media (min-width: 820px) { .vc-essentials { grid-template-columns: 300px 1fr; align-items: start; } }
+@media (min-width: 820px) { .vc-essentials { grid-template-columns: 300px minmax(0, 1fr); align-items: start; } }
 .vc-banner { position: relative; display: grid; min-height: 220px; place-content: center; gap: 8px; padding: 18px; border: 2px dashed #dcdce2; border-radius: 8px; background: #fafafb center / cover no-repeat; text-align: center; cursor: pointer; transition: border-color .2s, background-color .2s; }
 .vc-banner:hover, .vc-banner:focus-within { border-color: #d71920; background-color: #fff5f5; }
 .vc-banner.has-image { min-height: 260px; border-style: solid; border-color: transparent; }
@@ -25,7 +26,7 @@
 .vc-banner-cta { color: #29292f; font-size: .82rem; font-weight: 850; }
 .vc-banner small { color: #888890; font-size: .78rem; line-height: 1.5; }
 @media (min-width: 820px) { .vc-banner { min-height: 100%; } }
-.vc-fields { display: grid; gap: 14px; }
+.vc-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .vc-fields .field, .vc-block .field { margin: 0; }
 
 .vc-block { margin: 0 0 20px; padding: 0; border: 0; }

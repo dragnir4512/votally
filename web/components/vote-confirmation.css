@@ -1,5 +1,5 @@
 /* Écran « Vote enregistré » (après confirmation du paiement ET comptage des votes) */
-.vc { --vc-accent: #17704A; --vc-on-accent: #fff; --vc-ink: #17704A; text-align: center; padding: 28px 4px 4px; color: var(--vt-ink, #17171B); }
+.vc.vc-done { --vc-accent: #17704A; --vc-on-accent: #fff; --vc-ink: #17704A; text-align: center; padding: 28px 4px 4px; color: var(--vt-ink, #17171B); }
 .vc-check { width: 76px; height: 76px; margin: 4px auto 18px; border-radius: 50%; display: grid; place-items: center;
   background: var(--vc-accent); color: var(--vc-on-accent); box-shadow: 0 10px 24px color-mix(in srgb, var(--vc-accent) 28%, transparent); animation: vc-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
 @keyframes vc-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -10,7 +10,7 @@
 .vc-added { margin: 0 0 18px; color: var(--vt-ink-2, #34343B); line-height: 1.5; overflow-wrap: anywhere; }
 .vc-added strong { color: var(--vt-ink, #17171B); }
 .vc-counts { display: grid; gap: 10px; justify-items: center; margin: 0 0 20px; }
-.vc-row { width: 100%; max-width: 300px; }
+.vc-done .vc-row { display: block; width: 100%; max-width: 300px; padding: 0; border: 0; background: none; animation: none; }
 .vc-row-name { margin: 0 0 6px; font-weight: 650; font-size: .92rem; text-align: left; display: flex; justify-content: space-between; gap: 8px; }
 .vc-row-name span { color: var(--vc-ink); white-space: nowrap; }
 .vc-ba { display: flex; width: 100%; box-sizing: border-box; align-items: center; justify-content: center; gap: 18px; padding: 14px 22px; border-radius: 14px; background: color-mix(in srgb, var(--vc-accent) 9%, #F4F3F0); }

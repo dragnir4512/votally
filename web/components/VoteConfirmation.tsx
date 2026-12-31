@@ -72,7 +72,7 @@ export default function VoteConfirmation({ data, lang, reference, rankingHref, s
   };
 
   return (
-    <div className="vc" role="status" aria-live="polite" style={confirmationVars(accent)}>
+    <div className="vc vc-done" role="status" aria-live="polite" style={confirmationVars(accent)}>
       <div className="vc-check" aria-hidden="true"><Tally percent={25} groups={1} height={44} draw /></div>
       <p className="vc-kicker">{x.kicker}</p>
       <h2 className="vc-title">{single ? x.thanksFor.replace('{name}', thanksName(single)) : x.thanks}</h2>

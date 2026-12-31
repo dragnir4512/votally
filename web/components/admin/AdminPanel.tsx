@@ -157,7 +157,7 @@ export default function AdminPanel() {
     <div className="admin-page">
       <header className="admin-heading">
         <div>
-          <p className="admin-kicker">VOTALLY / CONTRÔLE DE LA PLATEFORME</p>
+          <p className="admin-kicker">Contrôle de la plateforme</p>
           <h1>Centre d’administration</h1>
           <p className="admin-intro">Comptes, événements, finances, litiges, modération et paramètres de la plateforme.</p>
         </div>
@@ -171,7 +171,7 @@ export default function AdminPanel() {
           </div>))}
       </nav>
       {current && <section className="admin-module" id="admin-module" role="tabpanel" aria-labelledby={`admin-tab-${current.key}`}>
-        <div className="admin-module-heading"><div><p className="admin-kicker">{current.group.toUpperCase()}  /  {current.label.toUpperCase()}</p><h2>{current.label}</h2><p>{current.description}</p></div></div>
+        <div className="admin-module-heading"><div><p className="admin-kicker">{current.group}</p><h2>{current.label}</h2><p>{current.description}</p></div></div>
         <div className="admin-module-content">{current.render(can)}</div>
       </section>}
       <footer className="admin-foot"><span>Administration</span><span>Accès selon le rôle · Les actions sensibles sont journalisées par le serveur.</span></footer>

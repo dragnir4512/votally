@@ -22,3 +22,25 @@
 - Page profil candidat (`/c/<n>`) : garde le style historique.
 - Libellés selon le type d'événement (`event_types`, prévu en phase types/modules).
 - Glisser-déposer au doigt sur tablette (les flèches ↑ ↓ fonctionnent partout).
+
+## Les quatre thèmes principaux (migration 043)
+
+Seuls **Signature** (par défaut), **Spotlight**, **Horizon** et **Glamour** (cadres en forme de porte) sont proposés. Les 18 thématiques d'avant restent dans le code (`web/lib/site/thematiques.ts`) : un site qui en utilise une garde son apparence. Le code en base de Spotlight est `cinematic`, car `spotlight` désignait déjà une ancienne structure.
+
+| Élément | Où |
+|---|---|
+| Réglages d'un thème (couleurs, polices, dispositions, palettes) | `web/lib/site/themes/<theme>.ts` |
+| Liste et ordre des thèmes proposés | `web/lib/site/themes/registry.ts` |
+| Mise en page propre au thème | `web/styles/site/<theme>.css` |
+| Fenêtres de vote et de paiement aux couleurs du thème | `web/styles/site/sheets.css` |
+| Couleurs des billets et des reçus | `api/src/ticketing/look.ts` |
+
+**Changer de thème ne perd rien** : textes, images, sections et votes ne dépendent pas du thème. L'apparence du thème quitté est gardée dans `settings.looks` et revient si on le reprend.
+
+**Un thème ne calcule rien** : il affiche les prix, les votes et les classements reçus de l'API. Aucune règle de vote ou de paiement dans ces fichiers.
+
+### Ajouter un thème
+1. Créer `web/lib/site/themes/<theme>.ts` sur le modèle d'un thème existant, et l'ajouter à `registry.ts`.
+2. Créer sa feuille `web/styles/site/<theme>.css` et l'importer à côté des autres.
+3. Ajouter son code au schéma de l'API (`api/src/website/schema.ts`), à `api/src/ticketing/look.ts` et à une nouvelle migration qui l'insère dans `website_themes` (avec son retour arrière, ajouté à la CI).
+4. Lancer `web/test/themes.test.ts`, `web/test/ticket-look.test.ts` et `node scripts/e2e/refonte-ux.mjs captures/`.
