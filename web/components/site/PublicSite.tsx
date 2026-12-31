@@ -29,6 +29,8 @@ export async function siteMetadata(slug: string, section: PublicSection = 'home'
   return {
     title, description, metadataBase: new URL(origin),
     alternates: { canonical: `${base}${PAGE_PATH[section]}` || '/' },
+    // Mini-site sur sa propre adresse : ajouté à l'écran d'accueil, il porte son nom et non celui de VOTALLY.
+    ...(base ? {} : { appleWebApp: { capable: true, title: contest.name, statusBarStyle: 'default' as const } }),
     robots: site?.seo.noIndex ? { index: false, follow: false } : undefined,
     openGraph: { title, description, type: 'website', siteName: name, locale: contest.defaultLocale === 'fr' ? 'fr_CM' : 'en_CM', images: image ? [{ url: image }] : undefined },
     twitter: { card: image ? 'summary_large_image' : 'summary', title, description, images: image ? [image] : undefined },

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#D71920">
+<meta name="robots" content="noindex">
+<title>Hors connexion — VOTALLY</title>
+<!-- Page autonome (aucun fichier externe) : c'est la seule page gardée sur le téléphone, voir sw.js. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:1.5rem;background:#F6F6F7;color:#17171B;font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{width:min(100%,440px);background:#fff;border:1px solid #E5E5E8;border-radius:22px;padding:2rem 1.5rem;text-align:center}
+.mark{width:56px;height:56px;border-radius:16px;background:#D71920;display:grid;place-items:center;margin:0 auto 1.2rem}
+h1{font-size:1.45rem;line-height:1.25;margin:0 0 .6rem;letter-spacing:-.02em}
+p{margin:0 0 1rem;color:#34343B}
+.note{background:#FDEDED;border:1px solid #F6C6C8;border-radius:14px;padding:.85rem 1rem;text-align:left;font-size:.93rem}
+button{width:100%;min-height:50px;border:0;border-radius:999px;background:#D71920;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:focus-visible{outline:3px solid #17171B;outline-offset:2px}
+small{display:block;margin-top:1.1rem;color:#66666F}
+</style>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true"><svg viewBox="100 120 312 272" width="30" height="26"><path fill="#fff" d="M124 140h84l48 152 48-152h84l-87 232h-90z"/></svg></div>
+  <h1>Vous êtes hors connexion</h1>
+  <p>VOTALLY a besoin d’Internet pour afficher les votes, les classements et les billets à jour. Vérifiez vos données mobiles ou votre Wi-Fi.</p>
+  <p class="note"><strong>Un paiement était en cours ?</strong> Ne payez pas une deuxième fois. Reconnectez-vous d’abord : cette page affichera où en est votre paiement.</p>
+  <button type="button" id="retry">Réessayer</button>
+  <small lang="en">You are offline. Reconnect to the internet, then try again. If a payment was in progress, do not pay twice.</small>
+</main>
+<script>
+var reload = function () { location.reload(); };
+document.getElementById('retry').addEventListener('click', reload);
+// Le téléphone annonce souvent le retour du réseau avant qu'il ne fonctionne : on vérifie que VOTALLY répond, puis on recharge.
+var delay = 2000, timer;
+function probe() {
+  clearTimeout(timer);
+  fetch('/offline.html', { method: 'HEAD', cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; reload(); }).catch(function () {
+    delay = Math.min(delay * 1.5, 30000); timer = setTimeout(probe, delay);
+  });
+}
+timer = setTimeout(probe, delay);
+addEventListener('online', function () { delay = 2000; probe(); });
+</script>
+</body>
+</html>
