@@ -61,8 +61,12 @@ export default function Results({ slug, realtime, t, err }: { slug: string; real
 function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; total: number; contestStatus: 'active' | 'paused' | 'closed'; updatedAt: number | null; t: T['t'] }) {
   if (!total || !rows.length) return <div className="results-empty"><span className="results-empty-mark">—</span><strong>{t('noResults')}</strong><p>Le classement apparaîtra dès l'enregistrement des premiers votes validés.</p></div>;
 
-  const podium = rows.filter((r) => r.rank <= 3).sort((a, b) => a.rank - b.rank);
-  const rest = rows.filter((r) => r.rank > 3);
+  // Podium : les trois premiers qui ont des votes. Tous les autres sont dans la liste, y compris les ex æquo :
+  // chercher « le » candidat de rang 1, 2 ou 3 en cachait dès que deux candidats partageaient un rang.
+  const podium = rows.filter((r) => r.rank <= 3 && r.validVotes > 0).sort((a, b) => a.rank - b.rank || a.number - b.number).slice(0, 3);
+  const shown = new Set(podium.map((r) => r.candidateId));
+  const rest = rows.filter((r) => !shown.has(r.candidateId));
+  const tied = (row: Row) => row.validVotes > 0 && rows.filter((r) => r.rank === row.rank).length > 1;
   const refreshLabel = updatedAt ? new Date(updatedAt).toLocaleTimeString('fr-FR', { timeZone: 'Africa/Douala', hour: '2-digit', minute: '2-digit' }) : null;
   const renderPhoto = (row: Row, className: string) => {
     const src = mediaUrl(row.imageKey);
@@ -77,19 +81,20 @@ function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; tota
         <span className={`results-state ${contestStatus === 'closed' ? 'is-final' : 'is-live'}`}><i />{contestStatus === 'closed' ? 'Résultats définitifs' : 'Classement provisoire'}</span>
       </div>
       <div className="results-podium" aria-label="Podium des trois premiers candidats">
-        {([1, 2, 3] as const).map((rank) => {
-          const row = podium.find((candidate) => candidate.rank === rank);
+        {([1, 2, 3] as const).map((place) => {   // place : position à l'écran ; rank : rang réel, partagé en cas d'égalité
+          const row = podium[place - 1];
+          const rank = row?.rank ?? place;
           return row ? (
-            <article className={`results-podium-card rank-${rank}`} key={row.candidateId}>
+            <article className={`results-podium-card place-${place} rank-${rank}`} key={row.candidateId}>
               <span className="results-podium-rank">{String(rank).padStart(2, '0')}</span>
               <div className="results-podium-photo">{renderPhoto(row, 'results-podium-image')}</div>
-              <span className="results-podium-label">{rank === 1 ? 'PREMIÈRE PLACE' : rank === 2 ? 'DEUXIÈME PLACE' : 'TROISIÈME PLACE'}</span>
+              <span className="results-podium-label">{rank === 1 ? 'PREMIÈRE PLACE' : rank === 2 ? 'DEUXIÈME PLACE' : 'TROISIÈME PLACE'}{tied(row) && ' · EX ÆQUO'}</span>
               <strong className="results-podium-name">{row.name}</strong>
               <span className="results-podium-number">Candidat N° {row.number}</span>
               <strong className="results-podium-votes">{row.validVotes.toLocaleString('fr-FR')} <small>votes</small></strong>
               <div className="results-podium-bar"><span style={{ height: `${Math.max(5, row.percent)}%` }} /></div>
             </article>
-          ) : <div className="results-podium-card is-empty" key={rank}><span className="results-podium-rank">{String(rank).padStart(2, '0')}</span><span>En attente des résultats</span></div>;
+          ) : <div className={`results-podium-card place-${place} is-empty`} key={place}><span className="results-podium-rank">{String(rank).padStart(2, '0')}</span><span>En attente des résultats</span></div>;
         })}
       </div>
       {rest.length > 0 && <section className="results-table-section">
@@ -97,7 +102,7 @@ function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; tota
         <ol className="results-table">
           {rest.map((row) => <li className="results-row" key={row.candidateId}>
             <span className="results-row-rank">{row.rank}</span>{renderPhoto(row, 'results-row-image')}
-            <div className="results-row-person"><strong>{row.name}</strong><span>Candidat N° {row.number}</span><div className="results-row-track"><i style={{ width: `${Math.max(0, Math.min(100, row.percent))}%` }} /></div></div>
+            <div className="results-row-person"><strong>{row.name}</strong><span>Candidat N° {row.number}{tied(row) && ' · ex æquo'}</span><div className="results-row-track"><i style={{ width: `${Math.max(0, Math.min(100, row.percent))}%` }} /></div></div>
             <div className="results-row-score"><strong>{row.validVotes.toLocaleString('fr-FR')}</strong><span>{row.percent.toLocaleString('fr-FR')} %</span></div>
           </li>)}
         </ol>
