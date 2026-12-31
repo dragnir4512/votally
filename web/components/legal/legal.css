@@ -12,7 +12,7 @@
 .lg-grid { display: grid; grid-template-columns: 240px minmax(0, 760px); gap: 56px; align-items: start; }
 @media (max-width: 900px) { .lg-grid { grid-template-columns: 1fr; gap: 24px; } }
 .lg-toc { position: sticky; top: 96px; font-size: .88rem; border-left: 2px solid var(--vt-line); padding-left: 16px; }
-.lg-toc strong { display: block; text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; color: var(--vt-subtle); margin-bottom: 10px; }
+.lg-toc strong { display: block; text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; color: var(--vt-muted); margin-bottom: 10px; }
 .lg-toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; counter-reset: toc; }
 .lg-toc li { counter-increment: toc; }
 .lg-toc a { color: var(--vt-ink-2); text-decoration: none; line-height: 1.35; display: block; }

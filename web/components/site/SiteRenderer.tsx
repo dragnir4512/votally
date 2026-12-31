@@ -82,7 +82,7 @@ export function siteLook(site: ResolvedSite, data: SiteData) {
 }
 
 /** Toutes les variables CSS d'un site : design, thème et teintes de texte toujours lisibles sur ses fonds. */
-function lookVars(th: Thematique, d: ReturnType<typeof thematiqueDesign>): Record<string, string> {
+export function lookVars(th: Thematique, d: ReturnType<typeof thematiqueDesign>): Record<string, string> {
   const { primary, accent, background, surface, text } = d.colors;
   const vars = { ...(designVars(d) as Record<string, string>), ...thematiqueVars(th) };
   // Texte lisible sur la couleur secondaire (bandeaux, cartes) quelle qu'elle soit.

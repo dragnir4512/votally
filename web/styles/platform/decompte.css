@@ -255,3 +255,4 @@ h1, h2 { font-family: var(--vt-display); font-stretch: 75%; font-weight: 800; le
 @media (max-width: 720px) { .creator-nav { overflow-x: auto; scrollbar-width: none; } .creator-top .creator-nav a { flex: 1 0 auto; margin: 0; padding-inline: 8px; white-space: nowrap; font-size: .86rem; } }
 .vt-tally-mark { display: grid; justify-content: center; margin: .4rem 0 1rem; }
 @media (max-width: 720px) { .create-stepper { grid-template-columns: auto auto auto !important; justify-content: space-between; gap: 8px; } .create-stepper > div { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: flex-start; gap: 6px; } .create-stepper > div > div { min-width: 0; } .create-stepper strong { font-size: .8rem; } .create-stepper > i { display: none; } }
+.vt-band .vt-kicker { color: #fff; }

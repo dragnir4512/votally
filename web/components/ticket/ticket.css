@@ -60,7 +60,7 @@
 .tk-hint { margin: 0; font-size: 11.5px; font-weight: 600; color: #55555c; text-align: center; }
 .tk-codes { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 4px 0 0; padding-top: 12px; border-top: 1px solid #ececef; font-size: 12px; }
 .tk-codes .is-wide { grid-column: 1 / -1; }
-.tk-codes dt { font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: #8e8e96; margin-bottom: 2px; }
+.tk-codes dt { font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: #5F6068; margin-bottom: 2px; }
 .tk-codes dd { margin: 0; font-weight: 500; word-break: break-all; }
 .tk-codes .is-main dd { font-size: 15px; font-weight: 750; word-break: normal; overflow-wrap: anywhere; }
 .tk-codes div:nth-child(2) { text-align: right; }

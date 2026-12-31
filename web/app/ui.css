@@ -6,7 +6,7 @@
    ========================================================================== */
 :root {
   --vt-red: #D71920; --vt-red-hover: #B9151B; --vt-red-press: #9E1217; --vt-red-soft: #FBEAEA; --vt-red-line: #EDBFC1; --vt-red-ink: #A3141A;
-  --vt-black: #15151A; --vt-ink: #15151A; --vt-ink-2: #34343B; --vt-muted: #5C5F66; --vt-subtle: #6F727A;
+  --vt-black: #15151A; --vt-ink: #15151A; --vt-ink-2: #34343B; --vt-muted: #5C5F66; --vt-subtle: #666970;
   --vt-line: #D9DBD8; --vt-line-strong: #B9BCB8; --vt-bg: #FFFFFF; --vt-bg-soft: #F3F4F2; --vt-bg-sunken: #E8EAE7;
   /* Papiers des bulletins : un par famille d'événements (lib/events-ui.ts, paperOf) */
   --paper-rose: #F6D5D6; --paper-jaune: #F5E2A0; --paper-vert: #CBE3D2; --paper-bleu: #C9DDEE; --paper-gris: #E4E6E3;
