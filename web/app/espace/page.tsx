@@ -89,7 +89,7 @@ export default function MesEvenements() {
     <div className="organizer-dashboard">
       <section className="organizer-welcome">
         <div>
-          <p className="organizer-eyebrow"><span /> ESPACE ORGANISATEUR</p>
+          <p className="organizer-eyebrow"><span /> Espace organisateur</p>
           <h1>Pilotez vos événements.</h1>
           <p>Retrouvez tous vos événements, leurs votes, leur billetterie, leurs recettes et leur mini-site depuis un seul espace.</p>
         </div>
@@ -114,7 +114,7 @@ export default function MesEvenements() {
 
       <section className="organizer-list-section">
         <div className="organizer-section-heading">
-          <div><p className="organizer-eyebrow">VOTRE ACTIVITÉ</p><h2>Vos événements</h2><p>Chaque événement a son propre espace de gestion.</p></div>
+          <div><p className="organizer-eyebrow">Votre activité</p><h2>Vos événements</h2><p>Chaque événement a son propre espace de gestion.</p></div>
           {items && items.length > 0 && (
             <div className="tabs vk-filter-tabs" role="tablist" aria-label="Filtrer par statut">
               {FILTERS.map((f) => (
@@ -169,7 +169,7 @@ export default function MesEvenements() {
                   )}
                   <footer className="vk-event-actions">
                     <Link className="vt-btn vt-btn-dark vt-btn-sm" href={`/espace/${c.id}`}><BarChart3 size={16} aria-hidden="true" />Gérer</Link>
-                    {c.myRole !== 'viewer' && <Link className="vt-btn vt-btn-outline vt-btn-sm" href={`/espace/${c.id}/site`}>Personnaliser le mini-site</Link>}
+                    {c.myRole !== 'viewer' && <Link className="vt-btn vt-btn-outline vt-btn-sm" href={`/espace/${c.id}/site`}>Apparence</Link>}
                     {isPublic && <a className="vt-btn vt-btn-ghost vt-btn-sm" href={`/${c.slug}`} target="_blank" rel="noopener noreferrer" aria-label={`Voir la page publique de ${c.name}`}><ExternalLink size={16} aria-hidden="true" />Voir</a>}
                   </footer>
                 </article>

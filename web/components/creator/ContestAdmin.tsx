@@ -5,6 +5,7 @@ import { Activity, Armchair, BarChart3, CalendarDays, CheckCircle2, ChevronRight
   Settings, Share2, ShieldAlert, Ticket, Trophy, Users, Vote, Wallet, Zap, type LucideIcon } from 'lucide-react';
 import { api, ApiError } from '../../lib/client';
 import { IconTile, Panel, StatTile, StatusPill, useConfirm } from '../ui/Kit';
+import { paperOf } from '../../lib/events-ui';
 import { groupsFromRows, isByCategory } from '../../lib/ranking';
 import { eventDateText, eventInfoOf, eventModules, eventTypeName, isTicketingOnly, participantsLabel, publicUrls, publishChecklist, ROLE_LABEL, STATUS_LABEL, VOTE_TYPE_LABEL, xaf,
   type Dashboard, type MyCandidate, type MyContest, type Role } from '../../lib/creator';
@@ -40,7 +41,7 @@ export function tabsFor(contest: MyContest, role: Role): TabDef[] {
     { key: 'payments', label: 'Paiements', hint: 'Revenus, commissions, solde', icon: Wallet, show: role === 'owner' && money },
     { key: 'stats', label: 'Statistiques', hint: 'Évolution et répartition', icon: BarChart3, show: voting || ticketing },
     // Facultatif : la page standard de l'événement est prête sans rien concevoir ; le mini-site est une option.
-    { key: 'site', label: 'Mini-site (option)', hint: 'Page personnalisée, facultative', icon: LayoutTemplate, show: true },
+    { key: 'site', label: 'Apparence', hint: 'Thème, couleurs et sections de la page', icon: LayoutTemplate, show: true },
     { key: 'settings', label: 'Paramètres', hint: 'Type, équipe et accès', icon: Settings, show: true },
   ];
   if (isTicketingOnly(contest)) {
@@ -165,7 +166,7 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
     { key: 'participants', icon: Users, label: pLabel, hint: 'Ajouter, modifier, affiches', onClick: () => goTo('participants'), show: !ticketingOnly && canEdit },
     { key: 'votes', icon: Vote, label: 'Votes et packs', hint: 'Commandes, packs de votes', onClick: () => goTo('votes'), show: voting },
     { key: 'tickets', icon: Ticket, label: 'Billetterie', hint: 'Offres, ventes, contrôle', onClick: () => goTo('tickets'), show: ticketing },
-    { key: 'site', icon: LayoutTemplate, label: 'Mini-site', hint: contest.sitePublished ? 'Publié · modifier' : 'Facultatif', href: canEdit ? `/espace/${contest.id}/site` : undefined, onClick: canEdit ? undefined : () => goTo('site'), show: true },
+    { key: 'site', icon: LayoutTemplate, label: 'Apparence', hint: contest.sitePublished ? 'Publiée · modifier' : 'Facultatif', href: canEdit ? `/espace/${contest.id}/site` : undefined, onClick: canEdit ? undefined : () => goTo('site'), show: true },
     { key: 'stats', icon: BarChart3, label: 'Statistiques', hint: 'Évolution et répartition', onClick: () => goTo('stats'), show: voting || ticketing },
     { key: 'info', icon: PenSquare, label: 'Informations', hint: 'Identité, textes, règles', onClick: () => goTo('info'), show: canEdit },
   ];
@@ -187,7 +188,7 @@ export function Overview({ contest, candidates, role, reload, goTo }: { contest:
         </Panel>
       )}
 
-      <div className="contest-section-title"><div><span className="contest-kicker">PERFORMANCE</span><h3>Indicateurs de l’événement</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
+      <div className="contest-section-title"><div><span className="contest-kicker">Performance</span><h3>Indicateurs de l’événement</h3></div><span className="contest-live-note"><i /> Actualisation automatique</span></div>
       {ticketingOnly ? (
         <div className="vk-stats">
           <StatTile icon={Ticket} tone="brand" label="Billets vendus" value={tk ? fmt(tk.sold) : '…'} hint={tk ? `${fmt(tk.buyers)} acheteur(s)` : 'Commandes confirmées'} />
@@ -355,9 +356,9 @@ export default function ContestAdmin({ id }: { id: string }) {
         <a className="btn btn-primary sm" href={publicUrls(contest.slug).best} target="_blank" rel="noreferrer">Voir la page</a>
         <button type="button" className="btn btn-ghost sm" onClick={() => setTab('participants')}>Affiches des {participantsLabel(contest).toLowerCase()}</button>
       </div>}
-      <header className="contest-hero">
+      <header className={`contest-hero paper-${paperOf(contest.eventType)}`}>
         <div className="contest-hero-copy">
-          <span className="contest-kicker">ESPACE ORGANISATEUR / {eventTypeName(contest).toUpperCase()}</span>
+          <span className="contest-kicker">{eventTypeName(contest)}</span>
           <div className="contest-title-line"><h1>{contest.name}</h1><StatusPill tone={contest.status === 'active' ? 'success' : contest.status === 'paused' ? 'warning' : contest.status === 'draft' ? 'info' : 'neutral'}>{contest.status === 'draft' ? 'En préparation' : contest.status === 'paused' ? 'Suspendu' : STATUS_LABEL[contest.status]}</StatusPill></div>
           <p>{contest.description || (isTicketingOnly(contest) ? 'Pilote ta billetterie, suis les ventes et contrôle les entrées depuis cet espace.' : 'Pilote ton événement, suis les participations et configure son fonctionnement depuis cet espace.')}</p>
           {contest.moderationHiddenAt && <p className="error small" role="alert">Événement masqué par la modération VOTALLY : {contest.moderationReason}</p>}
@@ -367,7 +368,7 @@ export default function ContestAdmin({ id }: { id: string }) {
           {contest.status !== 'draft' && contest.status !== 'archived'
             ? <a className="vt-btn vt-btn-primary vt-btn-sm" href={`/${contest.slug}`} target="_blank" rel="noreferrer">Voir la page publique</a>
             : <span className="contest-hero-hint">{contest.status === 'draft' ? 'Page publique visible après publication' : 'Événement archivé'}</span>}
-          {contest.sitePublished && <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Éditer le mini-site</a>}
+          {contest.sitePublished && <a className="vt-btn vt-btn-inverse vt-btn-sm" href={`/espace/${contest.id}/site`}>Modifier l’apparence</a>}
         </div>
       </header>
 
@@ -389,14 +390,14 @@ export default function ContestAdmin({ id }: { id: string }) {
 
       <div className="contest-workspace">
         <nav className="contest-sidebar" aria-label="Navigation de l’événement">
-          <span className="contest-sidebar-label">GESTION DE L’ÉVÉNEMENT</span>
+          <span className="contest-sidebar-label">Gestion de l’événement</span>
           {tabs.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => { setTab(item.key); reload(); }} aria-current={tab === item.key ? 'page' : undefined}>
             <span className="contest-tab-icon"><item.icon size={17} aria-hidden="true" /></span><span className="contest-tab-copy"><strong>{item.label}</strong><small>{item.hint}</small></span><span className="contest-tab-arrow"><ChevronRight size={16} aria-hidden="true" /></span>
           </button>)}
           <div className="contest-sidebar-foot"><span className="contest-sidebar-dot" /> Espace sécurisé</div>
         </nav>
         <main className="contest-content">
-          <div className="contest-content-heading"><div><span className="contest-kicker">GESTION</span><h2>{currentTab.label}</h2><p>{currentTab.hint}</p></div><span className="contest-role-chip">{ROLE_LABEL[role]}</span></div>
+          <div className="contest-content-heading"><div><span className="contest-kicker">Gestion</span><h2>{currentTab.label}</h2><p>{currentTab.hint}</p></div><span className="contest-role-chip">{ROLE_LABEL[role]}</span></div>
           {currentTab.key === 'overview' && <Overview contest={contest} candidates={cands} role={role} reload={reload} goTo={(t) => { setTab(t); reload(); }} />}
           {currentTab.key === 'info' && <SettingsTab contest={contest} canEdit={canEdit} isOwner={role === 'owner'} reload={reload} />}
           {currentTab.key === 'participants' && <CandidatesTab contest={contest} candidates={cands} canEdit={canEdit} reload={reload} />}

@@ -48,7 +48,7 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
   const media = mediaLink(candidate.profile);
 
   return (
-    <div className={`ev-page ev-profile-page${skin ? ` ev-skinned ${skin.dark ? 'ev-skin-dark' : 'ev-skin-light'}` : ''}`} style={style}>
+    <div className={`ev-page ev-profile-page${skin ? ` ev-skinned ${skin.dark ? 'ev-skin-dark' : 'ev-skin-light'}${skin.kit ? ` ev-kit ev-kit-${skin.kit}` : ''}` : ''}`} style={style}>
       {skin?.fonts && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" /><link rel="stylesheet" href={skin.fonts} precedence="default" /></>}
       <EventHeader contest={contest} base={base} current="profile" participantsLabel={pLabel} lang={lang} setLang={setLang} shareHref="#profil-partager" />
       <main id="ev-main" className="ev-wrap ev-profile">
@@ -96,7 +96,7 @@ export default function CandidateProfileView({ contest, candidates, packs, base,
       <EventFooter contest={contest} lang={lang} />
 
       {sheet && <VoteSheet contest={contest} packs={packs} selected={selected} lang={lang} tt={{ t, err }}
-        shareUrl={shareUrl || ''} eventUrl={origin ? `${origin}${base}` : undefined} accent={color} rankingHref={`${base}/classement${candidate.categoryId ? `?categorie=${encodeURIComponent(candidate.categoryId)}` : ''}`} onClose={() => setSheet(false)} />}
+        shareUrl={shareUrl || ''} eventUrl={origin ? `${origin}${base}` : undefined} accent={color} skin={skin?.sheet} rankingHref={`${base}/classement${candidate.categoryId ? `?categorie=${encodeURIComponent(candidate.categoryId)}` : ''}`} onClose={() => setSheet(false)} />}
     </div>
   );
 }

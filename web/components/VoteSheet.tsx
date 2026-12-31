@@ -4,8 +4,10 @@ import { api, ApiError } from '../lib/client';
 import { platformHref } from '../lib/legal';
 import { CARD_MIN_XAF, distribute, formatXaf, inferCameroonPaymentMethod, uuid, validPhone } from '../lib/format';
 import type { T } from '../lib/i18n';
+import type { SheetSkin } from '../lib/site/thematiques';
 import type { Candidate, ContestPublic, Lang, Pack, PayMethod } from '../lib/types';
 import ShareBar from './ShareBar';
+import Tally from './ui/Tally';
 import VoteConfirmation, { confirmationVars, type VoteConfirmationData } from './VoteConfirmation';
 import { OperatorMark } from './ui/Operator';
 
@@ -25,12 +27,14 @@ export function sheetVars(accent?: string | null): React.CSSProperties {
   return { '--payment-red': v['--vc-ink'], '--payment-accent': v['--vc-accent'], '--payment-on': v['--vc-on-accent'] } as React.CSSProperties;
 }
 
-export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, eventUrl, accent, rankingHref, onClose }:
+export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl, eventUrl, accent, skin, rankingHref, onClose }:
   { contest: ContestPublic; packs: Pack[]; selected: Candidate[]; lang: Lang; tt: T; shareUrl: string;
     /** Adresse absolue de l'événement (sert à construire le lien du profil du candidat soutenu). */
     eventUrl?: string;
     /** Couleur principale de l'événement (mini-site publié) ; à défaut celle de l'événement. */
     accent?: string | null;
+    /** Habillage du thème du mini-site ; absent sur la page standard. */
+    skin?: SheetSkin | null;
     /** Adresse du classement de l'événement (bouton « Voir le classement » de l'écran de confirmation). */
     rankingHref?: string; onClose: () => void }) {
   const { t, err } = tt;
@@ -153,7 +157,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
   return (
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet payment-sheet" role="dialog" aria-modal="true" aria-label={t('vote')} style={sheetVars(accentColor)}>
+      <div className={`sheet payment-sheet${skin ? ` sheet-kit sheet-${skin.kit}` : ''}`} role="dialog" aria-modal="true" aria-label={t('vote')} style={{ ...sheetVars(accentColor), ...skin?.style } as React.CSSProperties}>
         {!(step === 'done' && confirmation) && <div className="payment-sheet-head">
           <span className="payment-kicker">{contest.name} · {lang === 'fr' ? 'vote sécurisé' : 'secure voting'}</span>
           <h2>{t('vote')}</h2>
@@ -169,7 +173,7 @@ export default function VoteSheet({ contest, packs, selected, lang, tt, shareUrl
 
         {step === 'done' && !confirmation && (
           <div className="center">
-            <div className="ok">✓</div>
+            <div className="vt-tally-mark"><Tally percent={25} groups={1} height={48} draw /></div>
             <h2>{t('doneTitle')}</h2>
             <p className="muted">{t('doneBody', { ref: receipt })}</p>
             <p><strong>{t('shareTitle')}</strong></p>

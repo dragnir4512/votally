@@ -104,9 +104,9 @@ await step('Création : billets et publication directe', p, async () => {
   const hero = await p.locator('.contest-hero').innerText();
   check('Gestion · plus de bouton « Éditer le mini-site » en tête (aucun mini-site publié)', !/Éditer le mini-site/.test(hero));
   const nav = await p.locator('.contest-sidebar').innerText();
-  check('Gestion · rubrique « Mini-site (option) » en fin de liste', /Mini-site \(option\)\s*Page personnalisée, facultative\s*›?\s*Paramètres/.test(nav.replace(/\s+/g, ' ')) || /Mini-site \(option\)[\s\S]*Paramètres/.test(nav));
+  check('Gestion · rubrique « Apparence » en fin de liste', /Apparence[\s\S]*Paramètres/.test(nav));
   await shot(p, 'gestion-publie');
-  await p.locator('.contest-sidebar').getByRole('button', { name: /Mini-site/ }).click();
+  await p.locator('.contest-sidebar').getByRole('button', { name: /Apparence/ }).click();
   await p.getByText(/Tu n’as rien à faire ici/).waitFor();
   await shot(p, 'gestion-mini-site-option');
 });
@@ -142,8 +142,8 @@ await step('Accueil', v, async () => {
   await v.getByRole('button', { name: 'Choisir' }).first().waitFor();
   const page = await text(v);
   check('Page standard · date, lieu et billet affichés, aucun mini-site', /Cabaret Le Bunker/.test(page) && /21h00/.test(page) && /Standard/.test(page) && (await v.locator('.vs-site').count()) === 0);
-  const hero = await v.locator('.ev-hero').evaluate((el) => getComputedStyle(el).getPropertyValue('--ev-banner'));
-  check('Page standard · l’image de l’événement en tête de page', /url\(/.test(hero));
+  const hero = await v.locator('.ev-hero img.ev-hero-photo').evaluate((el) => (el.complete && el.naturalWidth > 0 ? el.src : ''));
+  check('Page standard · l’image de l’événement en tête de page', /\/media\//.test(hero));
   check('Page standard · barre « Réserver » masquée sur ordinateur', !(await v.locator('.tk-buybar').isVisible()));
   await shot(v, 'page-evenement');
 });

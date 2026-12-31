@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/client';
 import { initials, mediaUrl } from '../lib/format';
 import type { T } from '../lib/i18n';
+import Tally from './ui/Tally';
 import { groupsFromApi, isByCategory, type RankGroup } from '../lib/ranking';
 
 interface Row { candidateId: string; number: number; name: string; imageKey: string | null; validVotes: number; rank: number; percent: number; categoryRank?: number }
@@ -77,7 +78,7 @@ function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; tota
   return (
     <div className="results-showcase" aria-live="polite">
       <div className="results-overview">
-        <div><span className="results-kicker">PERFORMANCES</span><strong>{total.toLocaleString('fr-FR')}</strong><span>votes validés</span></div>
+        <div><strong>{total.toLocaleString('fr-FR')}</strong><span>votes validés</span></div>
         <span className={`results-state ${contestStatus === 'closed' ? 'is-final' : 'is-live'}`}><i />{contestStatus === 'closed' ? 'Résultats définitifs' : 'Classement provisoire'}</span>
       </div>
       <div className="results-podium" aria-label="Podium des trois premiers candidats">
@@ -86,27 +87,29 @@ function Board({ rows, total, contestStatus, updatedAt, t }: { rows: Row[]; tota
           const rank = row?.rank ?? place;
           return row ? (
             <article className={`results-podium-card place-${place} rank-${rank}`} key={row.candidateId}>
-              <span className="results-podium-rank">{String(rank).padStart(2, '0')}</span>
+              <span className="results-podium-rank">{rank}</span>
               <div className="results-podium-photo">{renderPhoto(row, 'results-podium-image')}</div>
-              <span className="results-podium-label">{rank === 1 ? 'PREMIÈRE PLACE' : rank === 2 ? 'DEUXIÈME PLACE' : 'TROISIÈME PLACE'}{tied(row) && ' · EX ÆQUO'}</span>
+              <span className="results-podium-label">{rank === 1 ? 'Première place' : rank === 2 ? 'Deuxième place' : 'Troisième place'}{tied(row) && ' · ex æquo'}</span>
               <strong className="results-podium-name">{row.name}</strong>
               <span className="results-podium-number">Candidat N° {row.number}</span>
               <strong className="results-podium-votes">{row.validVotes.toLocaleString('fr-FR')} <small>votes</small></strong>
-              <div className="results-podium-bar"><span style={{ height: `${Math.max(5, row.percent)}%` }} /></div>
+              <span className="results-share"><Tally percent={row.percent} /><b>{row.percent.toLocaleString('fr-FR')} %</b></span>
             </article>
-          ) : <div className={`results-podium-card place-${place} is-empty`} key={place}><span className="results-podium-rank">{String(rank).padStart(2, '0')}</span><span>En attente des résultats</span></div>;
+          ) : <div className={`results-podium-card place-${place} is-empty`} key={place}><span className="results-podium-rank">{rank}</span><span>En attente des résultats</span></div>;
         })}
       </div>
       {rest.length > 0 && <section className="results-table-section">
-        <div className="results-table-heading"><div><span className="results-kicker">CLASSEMENT GÉNÉRAL</span><h4>Les autres candidats</h4></div><span>{rows.length} candidats</span></div>
+        <div className="results-table-heading"><div><h4>Les autres candidats</h4></div><span>{rows.length} candidats</span></div>
         <ol className="results-table">
           {rest.map((row) => <li className="results-row" key={row.candidateId}>
             <span className="results-row-rank">{row.rank}</span>{renderPhoto(row, 'results-row-image')}
-            <div className="results-row-person"><strong>{row.name}</strong><span>Candidat N° {row.number}{tied(row) && ' · ex æquo'}</span><div className="results-row-track"><i style={{ width: `${Math.max(0, Math.min(100, row.percent))}%` }} /></div></div>
+            <div className="results-row-person"><strong>{row.name}</strong><span>Candidat N° {row.number}{tied(row) && ' · ex æquo'}</span></div>
+            <Tally percent={row.percent} height={20} />
             <div className="results-row-score"><strong>{row.validVotes.toLocaleString('fr-FR')}</strong><span>{row.percent.toLocaleString('fr-FR')} %</span></div>
           </li>)}
         </ol>
       </section>}
+      <p className="results-legend">1 trait = 5 % des voix. Le pourcentage exact est écrit à côté.</p>
       {refreshLabel && <p className="results-updated">Dernière actualisation : {refreshLabel} · Fuseau horaire de Yaoundé</p>}
     </div>
   );

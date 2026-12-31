@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 /**
- * Identité visuelle des billets : la thématique du mini-site (18 thématiques, 3 par univers), ses couleurs et son
+ * Identité visuelle des billets : le thème du mini-site (les quatre thèmes proposés, ou l'une des 18 anciennes thématiques), ses couleurs et son
  * logo, puis la personnalisation facultative de l'organisateur (contests.ticket_settings, migration 033).
- * La table ci-dessous est la copie serveur de web/lib/site/thematiques.ts ; web/test/ticket-look.test.ts vérifie
+ * Les tables ci-dessous sont la copie serveur de web/lib/site/themes et web/lib/site/thematiques.ts ; web/test/ticket-look.test.ts vérifie
  * qu'elles restent identiques.
  */
 
@@ -15,6 +15,15 @@ export interface ThematiqueLook {
   heading: string; body: string; upper: boolean; italic: boolean;
 }
 
+/** Thèmes proposés aux organisateurs, communs à tous les types d'événements. */
+export const MAIN_THEME_LOOKS: ThematiqueLook[] = [
+  {id: 'signature',universe: 'tous',code: 'signature',hero: 'offset',mode: 'light',primary: '#D71920',accent: '#171717',light: {background: '#FFFFFF',surface: '#F6F5F2',text: '#171717'},dark: {background: '#171717',surface: '#222220',text: '#F6F5F2'},heading: 'Playfair Display',body: 'Inter',upper: false,italic: false},
+  {id: 'spotlight',universe: 'tous',code: 'cinematic',hero: 'cinema',mode: 'dark',primary: '#E02028',accent: '#A5A5AE',light: {background: '#101013',surface: '#1A1A20',text: '#FFFFFF'},dark: {background: '#101013',surface: '#1A1A20',text: '#FFFFFF'},heading: 'Sora',body: 'Manrope',upper: false,italic: false},
+  {id: 'horizon',universe: 'tous',code: 'horizon',hero: 'grid',mode: 'light',primary: '#D71920',accent: '#2463A6',light: {background: '#F8F9FB',surface: '#FFFFFF',text: '#171C25'},dark: {background: '#171C25',surface: '#212835',text: '#F8F9FB'},heading: 'IBM Plex Sans',body: 'IBM Plex Sans',upper: false,italic: false},
+  {id: 'glamour',universe: 'tous',code: 'glamour',hero: 'arch',mode: 'dark',primary: '#D9B26F',accent: '#E8C4B0',light: {background: '#FBF6EF',surface: '#FFFFFF',text: '#2A1A1E'},dark: {background: '#1C1013',surface: '#2A1A1F',text: '#F6ECE3'},heading: 'Playfair Display',body: 'Outfit',upper: false,italic: true},
+];
+
+/** Anciennes thématiques, gardées pour les sites qui les utilisent. */
 export const THEMATIQUE_LOOKS: ThematiqueLook[] = [
   {id: 'beaute-normal',universe: 'beaute',code: 'minimal',hero: 'split',mode: 'light',primary: '#C2185B',accent: '#E07A5F',light: {background: '#FFFFFF',surface: '#FBF1F2',text: '#1E1416'},dark: {background: '#1A1214',surface: '#271B1E',text: '#F8EEF0'},heading: 'Montserrat',body: 'Inter',upper: false,italic: false},
   {id: 'beaute-chic',universe: 'beaute',code: 'editorial',hero: 'masthead',mode: 'light',primary: '#7A1F2B',accent: '#A9835A',light: {background: '#F7F3EC',surface: '#FFFFFF',text: '#1F1A17'},dark: {background: '#17120F',surface: '#221B17',text: '#F2EBE1'},heading: 'Cormorant Garamond',body: 'Manrope',upper: false,italic: true},
@@ -60,6 +69,8 @@ export function universeOf(eventType?: string | null, category?: string | null):
 }
 
 export function thematiqueLookFor(universe: Universe, themeCode: string | null | undefined): ThematiqueLook {
+  const main = MAIN_THEME_LOOKS.find((t) => t.code === themeCode);
+  if (main) return main;
   const list = THEMATIQUE_LOOKS.filter((t) => t.universe === universe);
   return list.find((t) => t.code === themeCode) ?? list[0]!;
 }
@@ -132,8 +143,8 @@ export interface TicketIdentitySource {
 
 /** Disposition par défaut : celle qui prolonge le hero de la thématique. */
 export function defaultLayout(hero: string): TicketLayout {
-  if (hero === 'masthead' || hero === 'seal') return 'editorial';
-  if (hero === 'split') return 'classique';
+  if (hero === 'masthead' || hero === 'seal' || hero === 'offset') return 'editorial';
+  if (hero === 'split' || hero === 'grid') return 'classique';
   return 'affiche';
 }
 

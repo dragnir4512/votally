@@ -31,7 +31,7 @@ export default function MesFinances() {
     <div className="organizer-dashboard finance-page">
       <section className="organizer-welcome">
         <div>
-          <p className="organizer-eyebrow"><span /> ESPACE ORGANISATEUR</p>
+          <p className="organizer-eyebrow"><span /> Espace organisateur</p>
           <h1>Mes finances</h1>
           <p>Ce que tu as gagné, ce que tu peux retirer et où en sont tes retraits, pour tous les événements dont tu es propriétaire.</p>
         </div>

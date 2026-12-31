@@ -1,19 +1,19 @@
 import Link from 'next/link';
+import Tally from '../ui/Tally';
 import type { EventSummary } from '../../lib/discovery';
-import { mediaUrl, sanitizeColor } from '../../lib/format';
-import { PHASE_LABEL, TICKET_PHASE_LABEL, count, eventDateLabel, fcfa, plural, timingLabel, voteLabel } from '../../lib/events-ui';
+import { mediaUrl } from '../../lib/format';
+import { PHASE_LABEL, TICKET_PHASE_LABEL, count, eventDateLabel, fcfa, paperOf, plural, timingLabel, voteLabel } from '../../lib/events-ui';
 
 /** Carte d'événement (découverte, catégories, accueil). Toutes les valeurs viennent de l'API publique. */
-export default function EventCard({ e }: { e: EventSummary }) {
+export default function EventCard({ e, leader }: { e: EventSummary; leader?: { name: string; percent: number; tied: boolean; category: string | null } | null }) {
   if (e.mode === 'ticketing_only') return <TicketingEventCard e={e} />;
   const banner = mediaUrl(e.bannerKey);
-  const accent = sanitizeColor(e.primaryColor, '#D71920');
   const timing = e.cancelled ? 'Événement annulé' : timingLabel(e.phase, e.voting);
   const vote = voteLabel(e.voting);
   return (
-    <article className={`vt-event-card phase-${e.phase}`}>
+    <article className={`vt-event-card bul paper-${paperOf(e.eventType.code)} phase-${e.phase}`}>
       <Link href={`/${e.slug}`} className="vt-event-link" aria-label={`${e.name}, ${e.cancelled ? 'Annulé' : PHASE_LABEL[e.phase]}`}>
-        <div className="vt-event-media" style={banner ? { backgroundImage: `url("${banner}")` } : { ['--accent' as string]: accent }}>
+        <div className="vt-event-media" style={banner ? { backgroundImage: `url("${banner}")` } : undefined}>
           {!banner && <span className="vt-event-monogram" aria-hidden="true">{e.name.trim().charAt(0).toUpperCase()}</span>}
           <span className={`vt-phase vt-phase-${e.phase}`}><i aria-hidden="true" />{e.cancelled ? 'Annulé' : PHASE_LABEL[e.phase]}</span>
         </div>
@@ -26,9 +26,9 @@ export default function EventCard({ e }: { e: EventSummary }) {
             {e.totalVotes !== null && <div><dt>Votes</dt><dd>{count(e.totalVotes)}</dd></div>}
             {vote && <div><dt>Vote</dt><dd>{vote}</dd></div>}
           </dl>
+          {leader && <p className="vt-event-leader"><span><Tally percent={leader.percent} /><b>{leader.percent.toLocaleString('fr-FR')} %</b></span>{leader.tied ? `${leader.name} à égalité en tête` : `${leader.name} est en tête`}{leader.category ? `, ${leader.category}` : ''}</p>}
           <p className="vt-event-foot">
             <span>{[timing ?? e.location, e.ticketing && e.ticketing.open !== false ? (e.ticketing.fromXaf ? `Billets dès ${fcfa(e.ticketing.fromXaf)}` : e.ticketing.fromXaf === 0 ? 'Billets gratuits' : 'Billetterie ouverte') : null].filter(Boolean).join(' · ')}</span>
-            <span className="vt-event-go" aria-hidden="true">→</span>
           </p>
         </div>
       </Link>
@@ -39,14 +39,13 @@ export default function EventCard({ e }: { e: EventSummary }) {
 /** Carte d'un événement en billetterie seule : date, lieu et prix des billets (aucun indicateur de vote). */
 function TicketingEventCard({ e }: { e: EventSummary }) {
   const banner = mediaUrl(e.bannerKey);
-  const accent = sanitizeColor(e.primaryColor, '#D71920');
   const label = e.cancelled ? 'Annulé' : TICKET_PHASE_LABEL[e.phase];
   const when = eventDateLabel(e.eventDate);
   const price = e.ticketing?.fromXaf ? `Dès ${fcfa(e.ticketing.fromXaf)}` : e.ticketing?.fromXaf === 0 ? 'Gratuit' : null;
   return (
-    <article className={`vt-event-card is-ticketing phase-${e.phase}`}>
+    <article className={`vt-event-card bul paper-${paperOf(e.eventType.code)} is-ticketing phase-${e.phase}`}>
       <Link href={`/${e.slug}`} className="vt-event-link" aria-label={`${e.name}, ${label}`}>
-        <div className="vt-event-media" style={banner ? { backgroundImage: `url("${banner}")` } : { ['--accent' as string]: accent }}>
+        <div className="vt-event-media" style={banner ? { backgroundImage: `url("${banner}")` } : undefined}>
           {!banner && <span className="vt-event-monogram" aria-hidden="true">{e.name.trim().charAt(0).toUpperCase()}</span>}
           <span className={`vt-phase vt-phase-${e.phase}`}><i aria-hidden="true" />{label}</span>
         </div>
@@ -61,7 +60,6 @@ function TicketingEventCard({ e }: { e: EventSummary }) {
           </dl>
           <p className="vt-event-foot">
             <span>{e.phase === 'live' ? 'Réserver mes billets' : label}</span>
-            <span className="vt-event-go" aria-hidden="true">→</span>
           </p>
         </div>
       </Link>

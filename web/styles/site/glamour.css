@@ -1,0 +1,24 @@
+/* Glamour : le thème aux cadres en forme de porte. Son apparence reste celle de app/site.css (arche) ;
+   cette feuille corrige le numéro coupé et habille ce qui ne l'était pas encore (onglets, billets, programme). */
+/* Le numéro est posé à cheval sur le bas du cadre : le cadre ne doit plus le couper. */
+.vs-cards-arch .vs-person-media { overflow: visible; }
+.vs-cards-arch .vs-person-media img { overflow: hidden; }
+.th-kit-glamour .vs-chips { justify-content: center; }
+.th-kit-glamour .vs-cards-arch h3, .th-kit-glamour .vs-podium-text strong { overflow-wrap: anywhere; }
+/* Billets : cartons d'invitation à double filet */
+.th-kit-glamour .vs-tickets { justify-content: center; grid-template-columns: repeat(auto-fit, minmax(230px, 320px)); }
+.th-kit-glamour .vs-ticket { text-align: center; border: 1px solid color-mix(in srgb, var(--vs-primary) 55%, transparent); outline: 1px solid color-mix(in srgb, var(--vs-primary) 30%, transparent); outline-offset: -9px; padding: 2rem 1.6rem; border-radius: 6px !important; }
+.th-kit-glamour .vs-ticket::before, .th-kit-glamour .vs-ticket::after { content: none; }
+.th-kit-glamour .vs-ticket h3 { font-weight: 500; font-size: 1.4rem; }
+.th-kit-glamour .vs-ticket-action { text-align: center; }
+/* Programme de la soirée, centré */
+.th-kit-glamour .vs-schedule { max-width: 40rem; margin-inline: auto; gap: 0; }
+.th-kit-glamour .vs-schedule li { grid-template-columns: 1fr; gap: .3rem; justify-items: center; text-align: center; background: none; border: 0; border-radius: 0; padding: 1.6rem 1rem; }
+.th-kit-glamour .vs-schedule li + li::before { content: ""; width: 44px; height: 1px; background: var(--vs-primary); margin-bottom: 1.4rem; }
+.th-kit-glamour .vs-meta { justify-content: center; }
+.th-kit-glamour .vs-faq { margin-inline: auto; }
+/* Bandeau doré : le dernier mot en italique reste lisible (il était de la couleur du bandeau). */
+.th-kit-glamour .vs-band .vs-h2 em { color: inherit; }
+/* Podium : les trois portes gardent leur alignement quand un nom passe sur deux lignes. */
+.th-kit-glamour .vs-podium.is-centered { align-items: start; }
+.th-kit-glamour .vs-cards-arch .vs-person-body { width: 100%; }

@@ -16,7 +16,7 @@ import {
  * Création simplifiée d'un événement avec vote (16/12/2026), en trois écrans courts après le choix du type :
  *  1. l'essentiel (nom, affiche, dates, lieu) ;
  *  2. catégories et candidats, proposés selon le type (Miss / Mister au choix pour un concours de beauté) ;
- *  3. thématique du mini-site (vrais aperçus avec le contenu de l'événement, couleur principale) ;
+ *  3. thème du mini-site (vrais aperçus avec le contenu de l'événement, couleur principale) ;
  *  4. votes et publication (prix en un clic, règlement pré-rempli, options avancées repliées).
  * Le brouillon est enregistré dès l'étape 1 : rien n'est perdu si l'organisateur s'arrête en route.
  */
@@ -72,7 +72,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   const pLabel = (audience && setup.audiences?.[audience]?.participant.fr_pl) || vocabulary?.fr_pl || 'Participants';
   const pOne = (audience && setup.audiences?.[audience]?.participant.fr) || vocabulary?.fr || 'Participant';
 
-  // ---------- Étape 4 : votes et publication (l'étape 3, thématique, est CreateThemeStep) ----------
+  // ---------- Étape 4 : votes et publication (l'étape 3, thème, est CreateThemeStep) ----------
   const [voteType, setVoteType] = useState<'free' | 'paid' | 'mixed'>(setup.voteType ?? 'paid');
   const [price, setPrice] = useState(100);
   const [customPrice, setCustomPrice] = useState('');
@@ -233,7 +233,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
   const steps: { n: Step; t: string; s: string }[] = [
     { n: 1, t: 'L’essentiel', s: 'Nom, logo, affiche, dates' },
     { n: 2, t: pLabel, s: 'Catégories et fiches' },
-    { n: 3, t: 'Thématique', s: 'Apparence du mini-site' },
+    { n: 3, t: 'Thème', s: 'Apparence de la page' },
     { n: 4, t: 'Publication', s: 'Prix du vote et règlement' },
   ];
 
@@ -390,7 +390,7 @@ export default function VotingCreateFlow({ eventType, onChangeType }: { eventTyp
           {named.length > 0 && shortCats.length > 0 && <p className="notice small" role="status">Pour publier, il faudra au moins 2 {pLabel.toLowerCase()} par catégorie. À compléter ou à décocher : {shortText}.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="actions create-flow-actions">
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={saveCandidates}>{busy ? 'Enregistrement…' : 'Continuer : la thématique'}</button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={saveCandidates}>{busy ? 'Enregistrement…' : 'Continuer : le thème'}</button>
             <button type="button" className="btn btn-outline" disabled={busy} onClick={() => go(1)}>Retour</button>
           </div>
           <p className="muted small create-flow-footnote">Il faut au moins deux {pLabel.toLowerCase()} pour publier. Chacun aura sa page, son lien et son affiche avec QR code à partager.</p>

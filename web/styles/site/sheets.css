@@ -1,0 +1,109 @@
+/* Fenêtres de vote et de billetterie aux couleurs du thème (.sheet-kit), profil d'un participant (.ev-kit).
+   Les prix, quotas et états viennent toujours du serveur : ici, seulement l'habillage. */
+.sheet-kit { color-scheme: var(--sk-scheme); background: var(--sk-bg) !important; color: var(--sk-text) !important; border: 1px solid var(--sk-line) !important; box-shadow: none !important; font-family: var(--sk-font-b);
+  --primary: var(--sk-ink) !important; --muted: var(--sk-muted); --text: var(--sk-text); --line: var(--sk-line); --err: var(--sk-error);
+  --payment-red: var(--sk-ink) !important; --payment-accent: var(--sk-primary) !important; --payment-on: var(--sk-on) !important;
+  --ts-ink: var(--sk-ink) !important; --ts-accent: var(--sk-primary) !important;
+  --vt-ink: var(--sk-text); --vt-ink-2: var(--sk-text); --vt-muted: var(--sk-muted); --vt-subtle: var(--sk-muted); --r: 6px; border-radius: var(--r2, 10px) !important; }
+@media (max-width: 639px) { .sheet-kit.payment-sheet { border-radius: var(--r2, 10px) var(--r2, 10px) 0 0 !important; } }
+.sheet-kit :is(h2, .ticket-sheet-success h3, .ticket-sheet-pending h3, .vc-title) { font-family: var(--sk-font-h) !important; color: var(--sk-text) !important; letter-spacing: -.02em !important; font-weight: var(--hw, 700) !important; }
+.sheet-kit .vc { --vc-accent: var(--sk-primary) !important; --vc-on-accent: var(--sk-on) !important; --vc-ink: var(--sk-ink) !important; }
+.sheet-kit .vc-check, .sheet-kit .vc-primary { box-shadow: none; }
+.sheet-kit .vc-ba { background: var(--sk-panel); border-radius: var(--r); }
+.sheet-kit .payment-sheet-head, .sheet-kit .ticket-sheet-head, .sheet-kit .ticket-type-row, .sheet-kit .qty { border-color: var(--sk-line) !important; }
+.sheet-kit :is(.payment-kicker, .ticket-sheet-kicker, .vc-kicker) { letter-spacing: 0; text-transform: none; font-size: .86rem; font-weight: 600; color: var(--sk-muted); }
+.sheet-kit :is(.payment-sheet-head p, .payment-section-heading p, .payment-method-copy small, .payment-price-note span, .payment-totals dt, .ticket-sheet-intro, .ticket-type-copy p, .ticket-type-copy small, .ticket-sheet-total > div, .ticket-sheet-footnote, .ticket-sheet-success p, .ticket-sheet-pending p, .muted, .field > span, .ticket-sheet-form > label, .ticket-methods legend, .ticket-type-conditions, .ticket-access-code small) { color: var(--sk-muted) !important; }
+.sheet-kit :is(.payment-section-heading p, .payment-method-copy small, .payment-price-note span, .payment-totals dt, .payment-totals dd, .ticket-sheet-footnote, .field > span, .qty-name, .payment-legal) { font-size: .84rem !important; }
+.sheet-kit :is(.payment-section-heading h3, .payment-price-note strong, .qty-name, .payment-method-copy strong, .payment-totals dd, .payment-totals .grand dt, .ticket-type-copy strong, .ticket-type-copy span, .ticket-sheet-total strong, .ticket-total-grand, .ticket-access-code label, .chip) { color: var(--sk-text) !important; }
+.sheet-kit .payment-section-heading h3 { font-size: 1.05rem; font-weight: 600; }
+.sheet-kit :is(.payment-sheet .btn-primary, .btn) { font-size: .95rem !important; font-weight: 600; border-radius: var(--r); }
+.sheet-kit .btn-primary { background: var(--sk-primary) !important; color: var(--sk-on) !important; border-color: var(--sk-primary) !important; min-height: 52px; }
+.sheet-kit :is(.btn-outline, .btn-ghost) { background: transparent !important; color: var(--sk-text) !important; border-color: var(--sk-line) !important; }
+.sheet-kit :is(.x, .ticket-sheet-close) { background: var(--sk-panel) !important; color: var(--sk-text) !important; border: 1px solid var(--sk-line) !important; border-radius: var(--r) !important; width: 44px !important; height: 44px !important; flex-basis: 44px; }
+.sheet-kit .payment-step { background: var(--sk-panel); color: var(--sk-text); font-weight: 600; font-size: .9rem; border-radius: var(--r); }
+.sheet-kit :is(.chip, .payment-price-note, .payment-totals, .ticket-sheet-total, .ticket-sheet-codes > div) { background: var(--sk-panel) !important; border-color: var(--sk-line) !important; border-radius: var(--r) !important; }
+.sheet-kit .chip { font-size: .86rem !important; font-weight: 600 !important; }
+.sheet-kit .payment-totals .grand, .sheet-kit .ticket-total-grand, .sheet-kit .ticket-access-code { border-color: var(--sk-line) !important; }
+.sheet-kit :is(.payment-totals .grand dd, .ticket-total-grand strong) { color: var(--sk-ink) !important; font-size: 1.2rem !important; }
+.sheet-kit :is(.pack, .stepper button, .ticket-quantity button, .methods label, .ticket-methods label) { background: var(--sk-bg) !important; color: var(--sk-text) !important; border-color: var(--sk-line) !important; border-radius: var(--r) !important; }
+.sheet-kit :is(.stepper button, .ticket-quantity button) { width: 44px !important; height: 44px !important; }
+.sheet-kit .stepper input { min-height: 44px !important; width: 60px !important; font-size: 1rem !important; }
+.sheet-kit .pack { min-height: 62px; font-size: .92rem !important; font-variant-numeric: tabular-nums; } .sheet-kit .pack strong { font-size: 1.15rem; } .sheet-kit .pack small { font-size: .84rem; }
+.sheet-kit :is(.pack.on, .methods label.on, .ticket-methods label.selected) { border-color: var(--sk-ink) !important; background: color-mix(in srgb, var(--sk-primary) 9%, var(--sk-bg)) !important; color: var(--sk-text) !important; box-shadow: inset 0 0 0 1px var(--sk-ink); }
+.sheet-kit .payment-tabs { background: var(--sk-panel) !important; border-radius: var(--r); padding: 4px; } .sheet-kit .payment-tabs button { font-size: .92rem !important; color: var(--sk-muted); min-height: 44px; }
+.sheet-kit .payment-tabs button.on { background: var(--sk-bg) !important; color: var(--sk-text) !important; box-shadow: none; border: 1px solid var(--sk-line); }
+.sheet-kit :is(input:not([type="radio"]), .prefix, .ticket-phone-field) { background: var(--sk-bg) !important; color: var(--sk-text) !important; border-color: var(--sk-line) !important; font-size: 1rem !important; }
+.sheet-kit input::placeholder { color: var(--sk-muted); opacity: 1; }
+.sheet-kit .prefix, .sheet-kit .ticket-phone-field span { background: var(--sk-panel) !important; color: var(--sk-muted) !important; border-color: var(--sk-line) !important; }
+.sheet-kit :is(.error, .ticket-sheet-error) { color: var(--sk-error) !important; font-size: .9rem !important; }
+.sheet-kit a:not(.btn):not(.vc-btn) { color: var(--sk-ink); }
+.sheet-kit :focus-visible { outline: 3px solid var(--sk-ink) !important; outline-offset: 2px; }
+.sheet-kit :is(.ok, .ticket-success-mark) { background: var(--sk-primary) !important; color: var(--sk-on) !important; }
+/* Signature : lignes de prix façon carte, pas de panneaux */
+.sheet-kit.sheet-signature { --r: 3px; --r2: 4px; --hw: 600; }
+.sheet-kit.sheet-signature :is(.payment-price-note, .payment-totals, .ticket-sheet-total) { background: none !important; border-width: 1px 0 !important; border-radius: 0 !important; padding-inline: 0; }
+.sheet-kit.sheet-signature .payment-step { background: none; width: auto; flex-basis: auto; font-family: var(--sk-font-h); font-size: 1.3rem; font-weight: 500; }
+/* Spotlight : passes, l'accent sur la tranche */
+.sheet-kit.sheet-spotlight { --r: 6px; --r2: 12px; }
+.sheet-kit.sheet-spotlight .pack { background: var(--sk-panel) !important; }
+.sheet-kit.sheet-spotlight .ticket-type-row { background: var(--sk-panel); border: 0; border-radius: 8px; padding: 16px 16px 16px 20px; margin-bottom: 10px; box-shadow: inset 6px 0 0 var(--sk-primary); }
+/* Horizon : offres comparables, une par ligne */
+.sheet-kit.sheet-horizon { --r: 6px; --r2: 8px; }
+.sheet-kit.sheet-horizon .packs { grid-template-columns: 1fr !important; gap: 0 !important; border: 1px solid var(--sk-line); border-radius: 6px; overflow: hidden; }
+.sheet-kit.sheet-horizon .pack { display: flex; align-items: baseline; gap: .4rem; min-height: 50px; padding: 12px 16px !important; border-width: 0 0 1px !important; border-radius: 0 !important; text-align: left; } .sheet-kit.sheet-horizon .pack:last-child { border-bottom: 0 !important; }
+.sheet-kit.sheet-horizon .pack br { display: none; } .sheet-kit.sheet-horizon .pack small { margin-left: auto; font-weight: 600; font-size: .95rem; }
+/* Glamour : carton d'invitation, filets dorés */
+.sheet-kit.sheet-glamour { --r: 12px; --r2: 18px; --hw: 500; outline: 1px solid color-mix(in srgb, var(--sk-primary) 40%, transparent); outline-offset: -8px; }
+.sheet-kit.sheet-glamour .payment-sheet-head, .sheet-kit.sheet-glamour .ticket-sheet-head { text-align: center; }
+.sheet-kit.sheet-glamour .payment-sheet-head { padding-inline: 48px; }
+.sheet-kit.sheet-glamour .ticket-sheet-head > div { flex: 1; padding-left: 44px; }
+.sheet-kit.sheet-glamour .payment-tabs { border-radius: 999px; } .sheet-kit.sheet-glamour .payment-tabs button { border-radius: 999px; }
+.sheet-kit.sheet-glamour .btn { border-radius: 999px; }
+.sheet-kit.sheet-glamour .pack { background: none !important; border-width: 1px 0 !important; border-radius: 0 !important; border-color: color-mix(in srgb, var(--sk-primary) 45%, transparent) !important; }
+.sheet-kit.sheet-glamour .pack strong { font-family: var(--sk-font-h); font-weight: 500; font-size: 1.5rem; }
+.sheet-kit.sheet-glamour .ticket-type-row { border: 1px solid color-mix(in srgb, var(--sk-primary) 45%, transparent) !important; padding: 18px; margin-bottom: 12px; }
+
+/* ---------- Profil d'un participant ---------- */
+.ev-kit { --ev-line: var(--vs-line, color-mix(in srgb, var(--vs-text) 16%, transparent)); --vt-muted: var(--vs-muted, color-mix(in srgb, var(--vs-text) 74%, var(--vs-bg))) !important; }
+.ev-kit h1, .ev-kit h2 { font-weight: var(--th-h-weight); letter-spacing: var(--th-h-track); }
+.ev-kit .ev-profile-card { background: none; border: 0; box-shadow: none; padding: 0; overflow: visible; }
+.ev-kit .vt-kicker { color: var(--vt-muted); letter-spacing: 0; text-transform: none; font-size: .95rem; font-weight: 600; }
+.ev-kit .vt-btn { border-radius: min(var(--th-radius), 28px); box-shadow: none !important; }
+.ev-kit .vt-btn-primary:hover { background: color-mix(in srgb, var(--vs-primary) 86%, #000); transform: none; }
+.ev-kit .ev-profile-cat { background: none; padding: 0; color: var(--vs-link, var(--vs-text)); font-weight: 600; }
+.ev-kit .ev-profile-placeholder { background: var(--vs-surface); color: var(--vt-muted); font-family: var(--vs-font-h); box-shadow: none; }
+.ev-kit .ev-profile-others a { border-radius: min(var(--th-card-radius), 10px); box-shadow: none; }
+.ev-kit :is(.ev-identity-mark, .ev-lang button[aria-pressed="true"], .ev-nav a[aria-current="page"]) { color: var(--vs-bg); }
+.ev-kit .ev-nav a:hover { background: var(--vs-surface); }
+.ev-kit .ev-nav.is-open, .ev-kit .ev-menu-toggle { background: var(--vs-bg); }
+.ev-kit h1 { overflow-wrap: anywhere; text-wrap: balance; }
+.ev-kit .ev-profile-photo img { object-position: 50% 20%; }
+/* Signature : page de magazine, photo haute et texte aligné en bas */
+.ev-kit-signature .ev-profile-photo { border-radius: 3px; aspect-ratio: 3 / 4; }
+.ev-kit-signature .ev-profile-number { top: auto; right: auto; left: 0; bottom: 0; border-radius: 0; background: var(--vs-bg); color: var(--vs-text); font-family: var(--vs-font-h); font-size: 1.6rem; font-weight: 500; padding: .5rem 1rem .2rem 0; }
+.ev-kit-signature h1 { font-size: clamp(2.6rem, 6vw, 4.8rem); line-height: 1.02; }
+.ev-kit-signature .ev-prose { font-size: 1.12rem; }
+.ev-kit-signature .ev-profile-facts { gap: 1rem 2.4rem; }
+@media (min-width: 900px) { .ev-kit-signature .ev-profile-info { align-self: end; padding: 0 0 1rem 2rem; } }
+/* Spotlight : deux zones, la photo plein cadre et un panneau */
+.ev-kit-spotlight .ev-profile-photo { border-radius: 10px; }
+.ev-kit-spotlight .ev-profile-number { background: rgba(16,16,19,.84); color: #fff; border-radius: 6px; }
+.ev-kit-spotlight h1 { font-size: clamp(2.4rem, 6vw, 5rem); line-height: 1; }
+.ev-kit-spotlight .ev-profile-facts { border: 0; gap: .6rem; padding: 0; } .ev-kit-spotlight .ev-profile-facts > div { background: var(--vs-surface); border-radius: 6px; padding: .7rem 1rem; }
+@media (min-width: 900px) { .ev-kit-spotlight .ev-profile-card { background: var(--vs-surface); border-radius: 10px; overflow: hidden; gap: 0; align-items: stretch; } .ev-kit-spotlight .ev-profile-photo { border-radius: 0; height: 100%; min-height: 640px; } .ev-kit-spotlight .ev-profile-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .ev-kit-spotlight .ev-profile-info { padding: 3rem; } .ev-kit-spotlight .ev-profile-facts > div { background: #24242B; } }
+/* Horizon : colonnes, repères en tableau */
+.ev-kit-horizon .ev-profile-photo { border-radius: 6px; aspect-ratio: 1; }
+.ev-kit-horizon .ev-profile-number { top: 0; left: 0; border-radius: 0 0 6px 0; background: var(--vs-surface); color: var(--vs-text); font-weight: 600; }
+.ev-kit-horizon h1 { font-size: clamp(2rem, 4vw, 3rem); }
+.ev-kit-horizon .ev-profile-facts { display: block; padding: 0; border: 1px solid var(--ev-line); border-radius: 6px; background: var(--vs-surface); }
+.ev-kit-horizon .ev-profile-facts > div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; } .ev-kit-horizon .ev-profile-facts dd { font-weight: 600; font-size: 1rem; text-align: right; } .ev-kit-horizon .ev-profile-facts > div + div { border-top: 1px solid var(--ev-line); }
+@media (min-width: 900px) { .ev-kit-horizon .ev-profile-card { grid-template-columns: minmax(260px, .7fr) 1.3fr; } }
+/* Glamour : le portrait sous la porte, tout est centré */
+.ev-kit-glamour .ev-profile-photo { width: min(100%, 440px); margin-inline: auto; aspect-ratio: 3 / 4; border-radius: 999px 999px 18px 18px; border: 1.5px solid var(--vs-primary); padding: 9px; background: none; overflow: visible; }
+.ev-kit-glamour .ev-profile-photo img, .ev-kit-glamour .ev-profile-placeholder { width: 100%; height: 100%; object-fit: cover; border-radius: 999px 999px 11px 11px; }
+.ev-kit-glamour .ev-profile-number { top: auto; right: auto; bottom: -16px; left: 50%; translate: -50% 0; white-space: nowrap; box-shadow: 0 0 0 5px var(--vs-bg); }
+.ev-kit-glamour .ev-profile-info { text-align: center; }
+.ev-kit-glamour .ev-meta-line, .ev-kit-glamour .share { justify-content: center; }
+.ev-kit-glamour .ev-profile-cat { align-self: center; justify-self: center; }
+.ev-kit-glamour h1 { font-size: clamp(2.4rem, 5vw, 4rem); line-height: 1.05; }
+.ev-kit-glamour .ev-profile-facts { justify-content: center; border-color: color-mix(in srgb, var(--vs-primary) 45%, transparent); }

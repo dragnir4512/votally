@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { OperatorMark } from './ui/Operator';
 import { confirmationVars } from './VoteConfirmation';
 import { api, ApiError } from '../lib/client';
+import type { SheetSkin } from '../lib/site/thematiques';
 import { CARD_MIN_XAF, formatXaf, inferCameroonPaymentMethod, ticketPrice, validPhone, uuid } from '../lib/format';
 
 export type TicketType = {
@@ -33,10 +34,12 @@ function ticketVars(accent?: string | null): React.CSSProperties | undefined {
   return { '--primary': v['--vc-ink'], '--ts-ink': v['--vc-ink'], '--ts-accent': v['--vc-accent'] } as React.CSSProperties;
 }
 
-export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'experience-secondary-action ticket-open-button', label, preselectTypeId, disabled = false, preloaded, accent }:
+export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'experience-secondary-action ticket-open-button', label, preselectTypeId, disabled = false, preloaded, accent, skin }:
   { slug: string; lang?: 'fr' | 'en'; buttonClassName?: string; label?: string;
     /** Refonte (capture 17) : couleur de l'événement (la fenêtre s'ouvre hors de la page, elle n'hérite pas de ses couleurs). */
     accent?: string | null;
+    /** Habillage du thème du mini-site ; absent sur la page standard. */
+    skin?: SheetSkin | null;
     /** Offre choisie depuis la page (billetterie seule) : ajoutée au panier à l'ouverture, au minimum de commande. */
     preselectTypeId?: string; disabled?: boolean;
     /** Offres déjà chargées par la page (billetterie seule) : évite un second appel tant qu'aucun code n'est saisi. */
@@ -218,9 +221,9 @@ export default function TicketSheet({ slug, lang = 'fr', buttonClassName = 'expe
         <div className="ticket-sheet-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !busy) setOpen(false);
         }}>
-          <section className="ticket-sheet" role="dialog" aria-modal="true" aria-labelledby="ticket-sheet-title" style={ticketVars(accent)}>
+          <section className={`ticket-sheet${skin ? ` sheet-kit sheet-${skin.kit}` : ''}`} role="dialog" aria-modal="true" aria-labelledby="ticket-sheet-title" style={{ ...ticketVars(accent), ...skin?.style } as React.CSSProperties}>
             <header className="ticket-sheet-head">
-              <div><span className="ticket-sheet-kicker">VOTALLY TICKETING</span><h2 id="ticket-sheet-title">{confirmed ? (isFrench ? 'Tes billets' : 'Your tickets') : (isFrench ? 'Réserver des billets' : 'Book tickets')}</h2></div>
+              <div><span className="ticket-sheet-kicker">Billetterie VOTALLY</span><h2 id="ticket-sheet-title">{confirmed ? (isFrench ? 'Tes billets' : 'Your tickets') : (isFrench ? 'Réserver des billets' : 'Book tickets')}</h2></div>
               <button type="button" className="ticket-sheet-close" onClick={() => setOpen(false)} aria-label={isFrench ? 'Fermer' : 'Close'} disabled={busy}>×</button>
             </header>
 

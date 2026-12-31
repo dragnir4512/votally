@@ -40,6 +40,17 @@ class ConsoleSms implements SmsProvider {
 export const sms: SmsProvider = config.SMS_PROVIDER === 'smspro' ? new SmsProProvider() : new ConsoleSms();
 
 
+const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** Habillage VOTALLY des e-mails : même texte que la version brute, liens cliquables, aucune image ni police externe. */
+export function emailHtml(message: { subject: string; text: string }): string {
+  const body = message.text.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 16px">${esc(p).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:#A3141A;word-break:break-all">${u}</a>`).replace(/\n/g, '<br>')}</p>`).join('');
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(message.subject)}</title></head>`
+    + '<body style="margin:0;padding:24px 12px;background:#F3F4F2;color:#15151A;font:16px/1.6 \'Public Sans\',\'Segoe UI\',Roboto,Arial,sans-serif"><table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto">'
+    + '<tr><td style="padding:0 0 16px;font:900 20px Arial,sans-serif"><span style="display:inline-block;width:32px;line-height:32px;margin-right:10px;border-radius:6px;background:#D71920;color:#fff;text-align:center">V</span>VOTALLY</td></tr>'
+    + `<tr><td style="background:#fff;border:1px solid #D9DBD8;border-top:6px solid #F6D5D6;border-radius:4px;padding:28px 24px 12px"><h1 style="margin:0 0 16px;font:800 26px/1.15 Archivo,'Arial Narrow',Arial,sans-serif">${esc(message.subject)}</h1>${body}</td></tr>`
+    + '<tr><td style="padding:16px 0;font-size:13px;color:#5C5F66">VOTALLY, votes et billetterie pour vos événements.</td></tr></table></body></html>';
+}
+
 export interface EmailMessage { to: string; subject: string; text: string; }
 export const email = {
   async send(message: EmailMessage): Promise<void> {
@@ -54,7 +65,7 @@ export const email = {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${config.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: config.EMAIL_FROM, to: [message.to], subject: message.subject, text: message.text }),
+      body: JSON.stringify({ from: config.EMAIL_FROM, to: [message.to], subject: message.subject, text: message.text, html: emailHtml(message) }),
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');

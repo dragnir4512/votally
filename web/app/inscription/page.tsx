@@ -39,7 +39,7 @@ export default function Inscription() {
     <div className="auth-forms">
       {step === 'form' ? (
         <form className="panel auth-card" onSubmit={register}>
-          <span className="auth-eyebrow">ÉTAPE 1 SUR 2 · VOTRE COMPTE</span><h1>Créez votre compte.</h1><p className="auth-intro">Lancez et gérez vos événements depuis un espace unique.</p>
+          <span className="auth-eyebrow">Étape 1 sur 2, votre compte</span><h1>Créez votre compte.</h1><p className="auth-intro">Lancez et gérez vos événements depuis un espace unique.</p>
           <div className="tabs"><button type="button" className={by === 'email' ? 'on' : ''} onClick={() => setBy('email')}>Email</button>
             <button type="button" className={by === 'phone' ? 'on' : ''} onClick={() => setBy('phone')}>Téléphone</button></div>
           <label className="field"><span>Nom complet</span><input className="input" required minLength={2} autoComplete="name" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></label>
@@ -55,7 +55,7 @@ export default function Inscription() {
         </form>
       ) : (
         <form className="panel auth-card" onSubmit={verify}>
-          <span className="auth-eyebrow">ÉTAPE 2 SUR 2 · VÉRIFICATION</span><h1>Vérifiez votre identité.</h1><p className="auth-intro">Une dernière étape avant d’accéder à votre espace.</p>
+          <span className="auth-eyebrow">Étape 2 sur 2, vérification</span><h1>Vérifiez votre identité.</h1><p className="auth-intro">Une dernière étape avant d’accéder à votre espace.</p>
           <p className="muted">Saisis le code à 6 chiffres envoyé à <strong>{f.contact}</strong>.</p>
           {devCode && <p className="devhint">Mode test : code {devCode}</p>}
           <input className="input code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-label="Code de vérification" />

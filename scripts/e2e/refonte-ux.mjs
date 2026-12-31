@@ -103,7 +103,7 @@ await step('Création : cartes à icônes', p, async () => {
     await row.locator('select').selectOption(catNames[i < 2 ? 0 : 1].trim());
     await row.locator('.vc-photo input[type=file]').setInputFiles(`${IMG}/p${i + 1}.jpg`);
   }
-  await p.getByRole('button', { name: /Continuer : la thématique/ }).click();
+  await p.getByRole('button', { name: /Continuer : le thème/ }).click();
   await p.locator('.vc-th-card').first().waitFor({ timeout: 20000 });
   const cards = await p.locator('.vc-th-card').count();
   await p.locator('.vc-th-card .se-th-live-canvas').first().waitFor({ timeout: 20000 });
@@ -113,7 +113,7 @@ await step('Création : cartes à icônes', p, async () => {
   pickedName = (await pick.locator('.vc-th-title strong').innerText()).trim();
   await pick.click();
   check('Création : thématique sélectionnée', (await p.locator('.vc-th-card.is-on .vc-th-title strong').innerText()).trim() === pickedName, pickedName);
-  await p.getByRole('button', { name: 'Couleur #9A6B1F' }).click();
+  await p.getByRole('button', { name: 'Or', exact: true }).click();
   await shot(p, 'creation-thematique', true);
   await p.getByRole('button', { name: /Continuer : la publication/ }).click();
   await p.getByText('Comment vote-t-on ?').waitFor({ timeout: 20000 });
@@ -130,7 +130,7 @@ await step('Création : cartes à icônes', p, async () => {
   check('Logo de l’étape 1 enregistré sur l’événement', typeof contestRow.theme?.logoKey === 'string');
   const site = await json(p, `/contests/${contestId}/website`);
   check('Mini-site publié dès la création', site.website.publishedVersion != null, `${site.website.themeCode} v${site.website.publishedVersion}`);
-  check('Couleur choisie à la création reprise par l’événement', String(contestRow.theme?.primaryColor).toLowerCase() === '#9a6b1f', contestRow.theme?.primaryColor);
+  check('Couleur choisie à la création reprise par l’événement', String(contestRow.theme?.primaryColor).toLowerCase() === '#e0a32e', contestRow.theme?.primaryColor);
 });
 
 await step('Tableau de bord de gestion', p, async () => {
@@ -166,7 +166,7 @@ let sitePrimary = '';
 await step('Éditeur en 3 étapes avec vrais aperçus', p, async () => {
   const steps = await p.locator('.se-steps button').allInnerTexts();
   check('Étapes : thématique, personnaliser, prévisualiser', steps.length === 3, steps.join(' | '));
-  await p.getByRole('tab', { name: 'Thématique' }).click();
+  await p.getByRole('tab', { name: 'Thème' }).click();
   await p.locator('.se-th-live').first().waitFor();
   const applied = (await p.locator('.se-th-card.is-current .se-th-title b').innerText()).trim();
   check('Éditeur : thématique choisie à la création appliquée', applied === pickedName, applied);
@@ -180,12 +180,12 @@ await step('Éditeur en 3 étapes avec vrais aperçus', p, async () => {
   await shot(p, 'editeur-etape1-thematiques');
   const apply = p.locator('.se-th-card:not(.is-current)').first().getByRole('button', { name: 'Appliquer' });
   await apply.click();
-  await p.getByText(/appliquée/).first().waitFor();
+  await p.getByText(/appliquée?\b|appliqué/).first().waitFor();
   await p.getByRole('button', { name: /Étape suivante : personnaliser/ }).click();
   await p.getByRole('tab', { name: 'Identité', selected: true }).waitFor();
-  // Couleur principale du concours : or (pas le rouge VOTALLY), pour vérifier ensuite qu'elle est reprise partout.
+  // Palette du thème : vert sapin (pas le rouge VOTALLY), pour vérifier ensuite qu'elle est reprise partout.
   await p.getByRole('tab', { name: 'Couleurs' }).click();
-  await p.getByLabel('Principale (hexadécimal)').fill('#9A6B1F');
+  await p.getByRole('button', { name: /Vert sapin/ }).first().click();
   await p.waitForTimeout(400);
   await shot(p, 'editeur-etape2-personnaliser');
   await p.locator('.se-steps button').nth(2).click();
@@ -206,7 +206,7 @@ await step('Éditeur en 3 étapes avec vrais aperçus', p, async () => {
   const site = (await json(p, `/public/contests/${slug}/site`)).site;
   sitePrimary = site.design.colors.primary.toLowerCase();
   const contestColor = String((await json(p, `/contests/${contestId}`)).contest.theme.primaryColor).toLowerCase();
-  check('Publication : la couleur du site devient celle de l’événement', contestColor === sitePrimary && sitePrimary === '#9a6b1f', `${contestColor} / ${sitePrimary}`);
+  check('Publication : la couleur du site devient celle de l’événement', contestColor === sitePrimary && sitePrimary === '#23523f', `${contestColor} / ${sitePrimary}`);
 });
 
 await step('Informations générales : couleur en lecture seule', p, async () => {
@@ -263,8 +263,8 @@ await step('Vote aux couleurs du concours, confirmation et partage du profil', v
   await vc.waitFor({ timeout: 20000 });
   const vcAccent = (await vc.evaluate((el) => el.style.getPropertyValue('--vc-accent'))).toLowerCase();
   check('Confirmation : couleur du concours (plus de vert imposé)', vcAccent === sitePrimary, `${vcAccent}`);
-  const checkBg = rgbToHex(await v.locator('.vc-check').evaluate((el) => getComputedStyle(el).backgroundColor));
-  check('Confirmation : pastille à la couleur du concours', checkBg === sitePrimary, checkBg);
+  const checkBg = rgbToHex(await v.locator('.vc-primary').evaluate((el) => getComputedStyle(el).backgroundColor));
+  check('Confirmation : bouton à la couleur du concours', checkBg === sitePrimary, checkBg);
   await shot(v, 'public-confirmation-vote');
   await vc.getByRole('button', { name: 'Partager' }).click();
   const fb = decodeURIComponent(await vc.getByText('Facebook').getAttribute('href'));

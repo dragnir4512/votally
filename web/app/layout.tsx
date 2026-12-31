@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './site.css';
+import '../styles/site/base.css';
+import '../styles/site/signature.css';
+import '../styles/site/spotlight.css';
+import '../styles/site/horizon.css';
+import '../styles/site/glamour.css';
 import './ui.css';
 import './home.css';
 import './event.css';
@@ -8,6 +13,8 @@ import './organizer.css';
 import './vote-setup.css';
 import './kit.css';
 import './pwa.css';
+import '../styles/platform/decompte.css';
+import '../styles/site/sheets.css';
 import PwaRuntime from '../components/pwa/PwaRuntime';
 import { INSTALL_SCRIPT } from '../lib/pwa';
 

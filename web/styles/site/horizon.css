@@ -1,0 +1,83 @@
+/* Horizon : l'information d'abord. Grille, chiffres, tableaux, en-tête sur deux lignes. */
+.th-kit-horizon .vs-header { background: var(--vs-surface); }
+.th-kit-horizon .vs-header-in { flex-wrap: wrap; row-gap: 0; padding-top: .7rem; }
+.th-kit-horizon .vs-header-links { order: 3; flex: 0 0 100%; margin: .6rem 0 0; border-top: 1px solid var(--vs-line); }
+.th-kit-horizon .vs-header-links ul { gap: 1.6rem; }
+.th-kit-horizon .vs-header-links a { padding: .75rem 0; border-radius: 0; font-weight: 500; }
+.th-kit-horizon .vs-header-links a[aria-current="page"] { font-weight: 600; box-shadow: inset 0 -3px 0 var(--vs-primary); }
+@container vs (max-width: 900px) { .th-kit-horizon .vs-header-in { padding-block: .4rem; } }
+.th-kit-horizon .vs-head { margin-bottom: 1.4rem; }
+.th-kit-horizon .vs-eyebrow { color: var(--vs-muted); font-size: .9rem; margin-bottom: .4rem; }
+.th-kit-horizon .vs-sub { margin-top: .4rem; font-size: 1rem; }
+/* Accueil en grille */
+.vs-hero-grid { padding-block: clamp(1.4rem, 3cqi, 2.6rem) 1rem; }
+.vs-hero-grid .vs-hero-in { gap: 1.2rem; align-items: stretch; }
+.vs-hero-grid .vs-hero-copy { align-self: center; padding-block: 1rem; min-width: 0; }
+.vs-hero-grid .vs-h1 { font-size: clamp(2.1rem, 4.6cqi, 3.7rem); line-height: 1.06; overflow-wrap: break-word; }
+.vs-hero-grid .vs-hero-media { aspect-ratio: 16 / 10; }
+.vs-hero-grid .vs-hero-media .vs-mono { background: var(--vs-raised); color: var(--vs-muted); }
+.vs-grid-facts { display: grid; border: 1px solid var(--vs-line); border-radius: 6px; background: var(--vs-surface); }
+.vs-grid-facts .vs-hero-stats { margin: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.vs-grid-facts .vs-hero-stats div { margin: 0; padding: 1rem 1.2rem; }
+.vs-grid-facts .vs-hero-stats dd { font-size: 1.35rem; line-height: 1.2; }
+.vs-grid-facts .vs-hero-count { margin: 0; padding: 1rem 1.2rem; border-top: 1px solid var(--vs-line); align-content: center; }
+.th-kit-horizon .vs-countdown > div { background: none; border: 0; min-width: 0; padding: 0; text-align: left; }
+.th-kit-horizon .vs-countdown { gap: 1.2rem; }
+@container vs (min-width: 820px) {
+  .vs-hero-grid .vs-hero-in { grid-template-columns: 1.05fr .95fr; column-gap: 3rem; }
+  .vs-grid-facts { grid-column: 1 / -1; grid-template-columns: 1fr auto; }
+  .vs-grid-facts:not(:has(.vs-hero-count)), .vs-grid-facts:not(:has(.vs-hero-stats)) { grid-template-columns: 1fr; }
+  .vs-grid-facts .vs-hero-stats ~ .vs-hero-count { border-top: 0; border-left: 1px solid var(--vs-line); }
+}
+/* Cartes modulaires */
+.vs-cards-module { gap: 1rem !important; }
+.vs-cards-module .vs-person { background: var(--vs-surface); border: 1px solid var(--vs-line); border-radius: 6px; overflow: hidden; }
+.vs-cards-module .vs-person-media { aspect-ratio: 1; border-radius: 0; background: var(--vs-raised); }
+.vs-cards-module .vs-person-ph { background: var(--vs-raised); color: var(--vs-muted); }
+.vs-cards-module .vs-person-num { top: 0; left: 0; border-radius: 0 0 6px 0; background: var(--vs-surface); color: var(--vs-text); height: 34px; min-width: 42px; font-weight: 600; font-size: .95rem; }
+.vs-cards-module .vs-person-body { padding: .9rem 1rem 1rem; }
+.vs-cards-module h3 { font-size: 1.08rem; font-weight: 600; }
+.vs-cards-module .vs-person-votes b { color: var(--vs-text); }
+.vs-cards-module .vs-person.is-on { outline: 2px solid var(--vs-primary); }
+.vs-cards-module .vs-person.is-on .vs-person-media { box-shadow: none; }
+.th-kit-horizon .vs-chips { gap: 0; border: 1px solid var(--vs-line); border-radius: 6px; background: var(--vs-surface); width: fit-content; max-width: 100%; overflow-x: auto; flex-wrap: nowrap; margin-inline: 0; padding: 0; }
+.th-kit-horizon .vs-chips button { border: 0; border-radius: 0; flex: none; border-right: 1px solid var(--vs-line); }
+.th-kit-horizon .vs-chips button:last-child { border-right: 0; }
+.th-kit-horizon .vs-chips button[aria-pressed="true"] { background: var(--vs-text); color: var(--vs-bg); }
+/* Classement en tableau */
+.vs-podium-table .vs-rank-list { gap: 0; border: 1px solid var(--vs-line); border-radius: 6px; background: var(--vs-surface); overflow: hidden; }
+.vs-podium-table .vs-rank-list li { border-width: 0 0 1px; border-radius: 0; background: none; grid-template-columns: 2.6rem 44px minmax(0, 1.2fr) minmax(0, 1fr) minmax(9rem, auto); padding: .6rem 1.2rem; }
+.vs-podium-table .vs-rank-list li:last-child { border-bottom: 0; }
+.vs-podium-table .vs-rank-n { font-weight: 600; font-size: 1.1rem; color: var(--vs-text); }
+.vs-podium-table .vs-rank-av { width: 44px; height: 44px; border-radius: 4px; }
+.vs-podium-table li[data-rank="1"] { box-shadow: inset 4px 0 0 var(--vs-primary); }
+.vs-podium-table .vs-rank-name { grid-column: 3; }
+.vs-rank-share { grid-column: 4; height: 8px; border-radius: 2px; background: var(--vs-raised, var(--vs-line)); overflow: hidden; }
+.vs-rank-share i { display: block; height: 100%; background: var(--vs-accent); }
+.vs-podium-table li[data-rank="1"] .vs-rank-share i { background: var(--vs-primary); }
+.vs-podium-table .vs-rank-list em { grid-column: 5; text-align: right; font-weight: 600; display: grid; }
+.vs-podium-table .vs-rank-list em small { font-weight: 500; color: var(--vs-muted); }
+@container vs (max-width: 620px) {
+  .vs-podium-table .vs-rank-list li { grid-template-columns: 1.9rem 40px minmax(0, 1fr) auto; padding: .6rem .8rem; row-gap: .4rem; }
+  .vs-podium-table .vs-rank-share { grid-column: 3 / -1; grid-row: 2; height: 6px; }
+  .vs-podium-table .vs-rank-list em { grid-column: 4; grid-row: 1; }
+}
+/* Offres de billets en tableau, programme chronologique */
+.th-kit-horizon .vs-tickets { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--vs-line); border-radius: 6px; background: var(--vs-surface); }
+.th-kit-horizon .vs-ticket { border: 0; border-radius: 0; background: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; padding: 1.1rem 1.2rem; }
+.th-kit-horizon .vs-ticket + .vs-ticket { border-top: 1px solid var(--vs-line); }
+.th-kit-horizon .vs-ticket > * { grid-column: 1; }
+.th-kit-horizon .vs-ticket .vs-price { grid-column: 2; grid-row: 1 / span 4; align-self: center; margin: 0; font-size: 1.35rem; font-weight: 600; color: var(--vs-text); }
+.th-kit-horizon .vs-schedule { gap: 0; border-left: 2px solid var(--vs-line); margin-left: 6px; }
+.th-kit-horizon .vs-schedule li { position: relative; background: none; border: 0; border-radius: 0; padding: 0 0 1.8rem 1.8rem; }
+.th-kit-horizon .vs-schedule li::before { content: ""; position: absolute; left: -7px; top: .45rem; width: 12px; height: 12px; border-radius: 50%; background: var(--vs-surface); border: 2px solid var(--vs-text); }
+.th-kit-horizon .vs-schedule li:last-child { padding-bottom: 0; }
+.th-kit-horizon .vs-cats .vs-card { display: grid; grid-template-columns: 2.4rem 1fr; column-gap: .6rem; align-content: start; }
+.th-kit-horizon .vs-cats .vs-card > * { grid-column: 2; } .th-kit-horizon .vs-cats .vs-cat-num { grid-column: 1; grid-row: 1 / span 4; font-size: 1.15rem; font-weight: 600; color: var(--vs-muted); }
+.th-kit-horizon .vs-faq { max-width: none; gap: 0; border: 1px solid var(--vs-line); border-radius: 6px; background: var(--vs-surface); }
+.th-kit-horizon .vs-faq details { border: 0; border-radius: 0; background: none; } .th-kit-horizon .vs-faq details + details { border-top: 1px solid var(--vs-line); }
+.th-kit-horizon .vs-howto { border: 1px solid var(--vs-line); border-radius: 6px; background: var(--vs-surface); }
+.th-kit-horizon .vs-howto .vs-card { padding: 1rem 1.2rem !important; }
+.th-kit-horizon .vs-band { background: #171C25; color: #fff; --th-title: #fff; --th-eyebrow: #C6CDD8; --vs-muted: #C6CDD8; --vs-line: #3B4454; }
+.th-kit-horizon .vs-band .vs-btn-main { --b-bg: var(--vs-primary); --b-fg: var(--vs-on-primary); }
+.th-kit-horizon .vs-band :is(.btn-ghost, .btn) { background: transparent; color: #fff; border-color: #6B7587; }

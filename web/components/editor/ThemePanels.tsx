@@ -1,12 +1,12 @@
 'use client';
-// Panneaux de personnalisation liés à la thématique : identité, médias du site, choix de la thématique,
+// Panneaux de la section « Apparence » liés au thème : identité, médias du site, choix du thème,
 // couleurs et typographie, arrière-plan, navigation, participants et classement.
 // Tout passe par le document de l'éditeur (enregistrement automatique existant) : aucun champ n'est enregistré seul.
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/client';
 import { contrast, fontStack, KIND_LABEL, type Section, type SectionContent, type SiteData } from '../../lib/site/model';
 import { addSection, patchSection, setContent, setSetting, type Doc } from '../../lib/site/editor-state';
-import { ownChoices, thematiqueDesign, UNIVERSES, type Thematique } from '../../lib/site/thematiques';
+import { applyPalette, isMainTheme, ownChoices, paletteInUse, palettesOf, thematiqueDesign, type Thematique } from '../../lib/site/thematiques';
 import { ImageField, type Change, type Upload } from './SiteEditor';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -18,13 +18,13 @@ import { ThematiqueThumb } from '../site/ThematiqueThumb';
 // ---------- Thématique ----------
 export function ThematiquePanel({ list, current, previewing, canEdit, onPreview, onApply, renderPreview }: {
   list: Thematique[]; current: Thematique; previewing: string | null; canEdit: boolean; onPreview: (id: string | null) => void; onApply: (th: Thematique) => void;
-  /** Vrai aperçu du site dans la thématique (sinon : vignette schématique). */
+  /** Vrai aperçu du site dans ce thème (sinon : vignette schématique). */
   renderPreview?: (th: Thematique) => React.ReactNode;
 }) {
-  const u = UNIVERSES[current.universe];
   return (
     <div className="se-thematiques">
-      <p className="se-intro">Étape 1 sur 3. Univers <b>{u.label}</b> ({u.hint.toLowerCase()}) : des thématiques pensées pour ce type d’événement, montrées avec votre vrai contenu. Chacune change la composition complète du site — accueil, cartes, classement, navigation. Vos contenus, logo, images, couleurs et sections sont conservés.</p>
+      <p className="se-intro">Étape 1 sur 3. Chaque thème est montré avec votre vrai contenu et change tout le site : accueil, participants, vote, classement, billets. Vos contenus, images et réglages sont conservés, et vous retrouvez l’apparence d’un thème si vous y revenez.</p>
+      {!isMainTheme(current) && current.kit !== 'glamour' && <p className="se-shared">Votre site utilise « {current.name} », une ancienne thématique. Elle continue de fonctionner sans changement ; vous pouvez passer à l’un des quatre thèmes quand vous voulez.</p>}
       <ul className="se-th-list" role="list">
         {list.map((th) => {
           const isCurrent = th.id === current.id; const isPreview = previewing === th.id;
@@ -32,7 +32,7 @@ export function ThematiquePanel({ list, current, previewing, canEdit, onPreview,
             <li key={th.id} className={`se-th-card${isCurrent ? ' is-current' : ''}${isPreview ? ' is-preview' : ''}`}>
               {renderPreview ? renderPreview(th) : <ThematiqueThumb th={th} />}
               <div className="se-th-info">
-                <div className="se-th-title"><b>{th.name}</b>{isCurrent && <span className="se-badge" aria-label="Thématique appliquée">Appliquée</span>}</div>
+                <div className="se-th-title"><b>{th.name}</b>{isCurrent && <span className="se-badge" aria-label="Thème appliqué">Appliquée</span>}</div>
                 <p>{th.description}</p>
                 <ul className="se-th-traits">{th.traits.map((t) => <li key={t}>{t}</li>)}</ul>
                 <div className="se-th-fonts" aria-hidden><span style={{ fontFamily: fontStack(th.fonts[0]!.heading) }}>Aa</span>{th.fonts[0]!.heading} · {th.fonts[0]!.body}</div>
@@ -117,13 +117,30 @@ export function ColorsPanel({ doc, change, th, canEdit }: { doc: Doc; change: Ch
   const set = (k: 'primary' | 'accent' | 'surface', v: string) => change((x) => setSetting(x, ['design', 'colors', k], v), `color-${k}`);
   const disabled = !canEdit;
   const primaryOnBg = contrast(d.colors.primary, d.colors.background);
+  const palettes = palettesOf(th);
+  const strict = isMainTheme(th);   // les quatre thèmes n'acceptent que leurs palettes : le contraste est garanti
+  const inUse = paletteInUse(th, d.colors);
+  if (strict) return (
+    <div>
+      <p className="se-intro">Le thème <b>{th.name}</b> fixe ses fonds et ses textes pour rester lisible partout. Vous choisissez la palette : elle colore les boutons, les repères et les liens.</p>
+      <fieldset className="se-group se-group-first"><legend>Palette</legend>
+        <div className="se-palettes2">
+          {palettes.map((p) => <button key={p.name} type="button" disabled={disabled} aria-pressed={inUse === p} onClick={() => change((x) => applyPalette(x, th, p))}>
+            <span className="se-swatch"><i style={{ background: p.primary }} /><i style={{ background: p.background ?? (th.mode === 'dark' ? th.dark : th.light).background }} /><i style={{ background: p.surface }} /></span>{p.name}</button>)}
+          {!inUse && <button type="button" aria-pressed disabled><span className="se-swatch"><i style={{ background: d.colors.primary }} /><i style={{ background: d.colors.background }} /><i style={{ background: d.colors.surface }} /></span>Votre couleur actuelle</button>}
+        </div>
+        {!inUse && <p className="se-hint">Votre couleur d’origine est conservée. Elle sera remplacée seulement si vous choisissez une palette.</p>}
+      </fieldset>
+      <FontPairs th={th} current={d.fonts} change={change} disabled={disabled} />
+    </div>
+  );
   return (
     <div>
       <p className="se-intro">Dans la thématique <b>{th.name}</b>, la couleur principale colore {th.roles.title === 'primary' ? 'les titres, ' : ''}les boutons et les bandeaux ; l’accent colore {th.roles.number === 'accent' ? 'les numéros, ' : ''}les filets et les détails ; la couleur secondaire habille les cartes, le menu et le pied de page.</p>
       <fieldset className="se-group se-group-first"><legend>Palettes recommandées</legend>
-        <div className="se-palettes2">{th.palettes.map((p) => {
+        <div className="se-palettes2">{palettes.map((p) => {
           const on = d.colors.primary.toLowerCase() === p.primary.toLowerCase() && d.colors.accent.toLowerCase() === p.accent.toLowerCase();
-          return <button key={p.name} type="button" disabled={disabled} aria-pressed={on} onClick={() => change((x) => setSetting(setSetting(setSetting(x, ['design', 'colors', 'primary'], p.primary), ['design', 'colors', 'accent'], p.accent), ['design', 'colors', 'surface'], p.surface))}>
+          return <button key={p.name} type="button" disabled={disabled} aria-pressed={on} onClick={() => change((x) => th.kit === 'glamour' ? applyPalette(x, th, p) : setSetting(setSetting(setSetting(x, ['design', 'colors', 'primary'], p.primary), ['design', 'colors', 'accent'], p.accent), ['design', 'colors', 'surface'], p.surface))}>
             <span className="se-swatch"><i style={{ background: p.primary }} /><i style={{ background: p.surface }} /><i style={{ background: p.accent }} /></span>{p.name}</button>;
         })}</div>
       </fieldset>
@@ -134,16 +151,21 @@ export function ColorsPanel({ doc, change, th, canEdit }: { doc: Doc; change: Ch
         {primaryOnBg < 2 && <p className="se-warn">La couleur principale se distingue mal du fond : choisissez une teinte plus contrastée.</p>}
         {canEdit && <button type="button" className="btn btn-link sm" onClick={() => change((x) => { let y = setSetting(x, ['design', 'colors', 'primary'], undefined); y = setSetting(y, ['design', 'colors', 'accent'], undefined); return setSetting(y, ['design', 'colors', 'surface'], undefined); })}>Revenir aux couleurs de la thématique</button>}
       </fieldset>
+      <FontPairs th={th} current={d.fonts} change={change} disabled={disabled} />
+    </div>
+  );
+}
+function FontPairs({ th, current, change, disabled }: { th: Thematique; current: { heading: string; body: string }; change: Change; disabled: boolean }) {
+  return (
       <fieldset className="se-group"><legend>Typographie</legend>
         <div className="se-pairs2" role="radiogroup" aria-label="Typographie">{th.fonts.map((p, i) => (
-          <button key={p.heading + p.body} type="button" role="radio" aria-checked={d.fonts.heading === p.heading && d.fonts.body === p.body} disabled={disabled}
+          <button key={p.heading + p.body} type="button" role="radio" aria-checked={current.heading === p.heading && current.body === p.body} disabled={disabled}
             onClick={() => change((x) => setSetting(x, ['design', 'fonts'], i === 0 ? undefined : { heading: p.heading, body: p.body }))}>
-            <b style={{ fontFamily: fontStack(p.heading), textTransform: th.heading.case === 'upper' ? 'uppercase' : undefined }}>Titre</b><span style={{ fontFamily: fontStack(p.body) }}>{p.heading} · {p.body}</span>
+            <b style={{ fontFamily: fontStack(p.heading), textTransform: th.heading.case === 'upper' ? 'uppercase' : undefined }}>Titre</b><span style={{ fontFamily: fontStack(p.body) }}>{p.heading === p.body ? p.heading : `${p.heading} · ${p.body}`}</span>
           </button>
         ))}</div>
-        <p className="se-hint">Trois associations choisies pour cette thématique ; elles restent lisibles sur mobile.</p>
+        <p className="se-hint">Trois associations choisies pour ce thème ; elles restent lisibles sur mobile.</p>
       </fieldset>
-    </div>
   );
 }
 
@@ -160,6 +182,10 @@ export function BackgroundPanel({ doc, change, th, upload, canEdit }: { doc: Doc
     const surf = own.colors.surface;
     return setSetting(y, ['design', 'colors', 'surface'], surf && contrast(surf, t.text) >= 4.5 ? surf : m === th.mode ? undefined : t.surface);
   });
+  const image = (
+        <ImageField label="Image derrière toute la page" value={d.backgroundImageKey ?? null} upload={upload} canEdit={canEdit} onChange={(k) => change((x) => setSetting(x, ['design', 'backgroundImageKey'], k))} hint="Elle est voilée par la couleur du fond pour garder le texte lisible." />
+  );
+  if (isMainTheme(th)) return <div><p className="se-intro">Le thème <b>{th.name}</b> fixe la couleur du fond. Vous pouvez y ajouter une image discrète.</p>{image}</div>;
   return (
     <div>
       <p className="se-intro">La thématique <b>{th.name}</b> est prévue en mode {th.mode === 'dark' ? 'sombre' : 'clair'}. Le texte s’ajuste automatiquement pour rester lisible.</p>
@@ -182,7 +208,7 @@ export function BackgroundPanel({ doc, change, th, upload, canEdit }: { doc: Doc
         {canEdit && own.colors.background && <button type="button" className="btn btn-link sm" onClick={() => change((x) => setSetting(setSetting(x, ['design', 'colors', 'background'], undefined), ['design', 'colors', 'text'], undefined))}>Fond de la thématique</button>}
       </fieldset>
       <fieldset className="se-group"><legend>Image de fond</legend>
-        <ImageField label="Image derrière toute la page" value={d.backgroundImageKey ?? null} upload={upload} canEdit={canEdit} onChange={(k) => change((x) => setSetting(x, ['design', 'backgroundImageKey'], k))} hint="Elle est voilée par la couleur du fond pour garder le texte lisible." />
+        {image}
       </fieldset>
     </div>
   );
@@ -193,10 +219,10 @@ export function NavPanel({ doc, change, canEdit, th }: { doc: Doc; change: Chang
   const nav = doc.settings.nav ?? {};
   const disabled = !canEdit;
   const header = doc.sections.find((s) => s.kind === 'header');
-  const style = { bar: 'barre de liens en haut sur ordinateur, menu plein écran sur mobile', overlay: 'logo centré et menu plein écran, sur tous les écrans', tabs: 'menu plein écran et barre d’onglets en bas de l’écran sur mobile' }[th.nav];
+  const style = { bar: 'barre de liens en haut sur ordinateur, menu plein écran sur mobile', overlay: 'logo centré et menu plein écran, sur tous les écrans', tabs: 'menu plein écran et barre d’onglets en bas de l’écran sur mobile', clear: 'barre de liens posée sur la photo d’accueil, opaque dès que la page défile, menu plein écran sur mobile', double: 'en-tête sur deux lignes sur ordinateur, menu plein écran sur mobile' }[th.nav];
   return (
     <div>
-      <p className="se-intro">Navigation de la thématique {th.name} : {style}. Le menu ne propose que les rubriques qui ont un contenu.</p>
+      <p className="se-intro">Navigation du thème {th.name} : {style}. Le menu ne propose que les rubriques qui ont un contenu.</p>
       {!header && canEdit && <p className="se-warn">L’en-tête est absent : le site n’a pas de menu. <button type="button" className="btn btn-link sm" onClick={() => change((d) => ({ ...d, sections: [{ key: 'en-tete', kind: 'header', isVisible: true, layout: 'default', content: {} }, ...d.sections] }))}>Ajouter l’en-tête</button></p>}
       <fieldset className="se-group se-group-first"><legend>En-tête</legend>
         <label className="se-toggle"><input type="checkbox" checked={nav.sticky !== false} disabled={disabled} onChange={(e) => change((d) => setSetting(d, ['nav', 'sticky'], e.target.checked))} /><span>Fixé en haut pendant le défilement</span></label>
@@ -234,11 +260,11 @@ export function ParticipantsPanel({ doc, change, canEdit, data, th }: { doc: Doc
   const s = doc.sections.find((x) => x.kind === 'participants');
   const { show, setShow, set } = useSectionTools(doc, change, s);
   const disabled = !canEdit;
-  const cardName = { portrait: 'portrait 3:4', frame: 'portrait encadré « N° »', arch: 'portrait en arche', jersey: 'maillot à grand numéro', poster: 'affiche à photo pleine', row: 'ligne claire avec vignette' }[th.card];
+  const cardName = { portrait: 'portrait 3:4', frame: 'portrait encadré « N° »', arch: 'portrait en arche', jersey: 'maillot à grand numéro', poster: 'affiche à photo pleine', row: 'ligne claire avec vignette', magazine: 'grand portrait vertical, légende dessous', immersive: 'photo pleine, nom sur l’image', module: 'carte modulaire' }[th.card];
   if (!s) return <MissingSection kind="participants" preset="participants" change={change} canEdit={canEdit} />;
   return (
     <div>
-      <p className="se-intro">Cartes de la thématique {th.name} : {cardName}. Chaque carte montre la photo, le nom, le numéro, la catégorie, les votes (si le classement est public) et les boutons Voter et Profil.</p>
+      <p className="se-intro">Cartes du thème {th.name} : {cardName}. Chaque carte montre la photo, le nom, le numéro, la catégorie, les votes (si le classement est public) et les boutons Voter et Profil.</p>
       <fieldset className="se-group se-group-first"><legend>Affichage</legend>
         <VisibleToggle s={s} change={change} canEdit={canEdit} />
         <Toggle label="Numéros" on={show.number !== false} set={(v) => setShow('number', v)} disabled={disabled} />
@@ -260,11 +286,11 @@ export function ParticipantsPanel({ doc, change, canEdit, data, th }: { doc: Doc
 export function RankingPanel({ doc, change, canEdit, data, th }: { doc: Doc; change: Change; canEdit: boolean; data: SiteData; th: Thematique }) {
   const s = doc.sections.find((x) => x.kind === 'ranking');
   const { set } = useSectionTools(doc, change, s);
-  const podium = { medals: 'trois cartes à médaille', numerals: 'grands chiffres éditoriaux', arches: 'arches de gala, couronne du premier', steps: 'marches de podium' }[th.podium];
+  const podium = { medals: 'trois cartes à médaille', numerals: 'grands chiffres éditoriaux', arches: 'arches de gala, couronne du premier', steps: 'marches de podium', sober: 'trois portraits, le premier plus grand', stagelight: 'podium de scène, le premier au centre', table: 'tableau dès la première place' }[th.podium];
   const rd = data.contest.resultsDisplay;
   return (
     <div>
-      <p className="se-intro">Podium de la thématique {th.name} : {podium}, puis la liste. La page Classement du site affiche toujours la liste complète.</p>
+      <p className="se-intro">Classement du thème {th.name} : {podium}{th.podium === 'table' ? '' : ', puis la liste'}. La page Classement du site affiche toujours la liste complète.</p>
       <p className={rd === 'hidden' ? 'se-warn' : 'se-hint'}>Affichage des résultats de l’événement : <b>{rd === 'realtime' ? 'en temps réel' : rd === 'on_close' ? 'à la clôture' : 'masqués'}</b>{rd === 'hidden' ? ' — le classement n’apparaît ni dans le menu ni sur le site public.' : '.'} Ce réglage se modifie dans la configuration des votes.</p>
       {!s ? <MissingSection kind="ranking" preset="ranking" change={change} canEdit={canEdit} /> : <fieldset className="se-group"><legend>Sur l’accueil</legend>
         <VisibleToggle s={s} change={change} canEdit={canEdit} />

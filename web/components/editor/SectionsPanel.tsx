@@ -131,7 +131,7 @@ function Inspector({ s, doc, change, back, upload, data, canEdit, themeLayout }:
       <button type="button" className="se-back-link" onClick={back}>← Toutes les sections</button>
       <h3>{KIND_LABEL[s.kind]}</h3>
 
-      {THEMATIQUE_KINDS.includes(s.kind) ? <p className="se-hint">La composition de cette section vient de la thématique (onglet <b>Thématique</b>).</p> : <div className="se-field"><span className="se-label">Disposition</span>
+      {THEMATIQUE_KINDS.includes(s.kind) ? <p className="se-hint">La composition de cette section vient du thème (rubrique <b>Thème</b>).</p> : <div className="se-field"><span className="se-label">Disposition</span>
         <div className="se-seg se-seg-wrap" role="radiogroup" aria-label="Disposition">
           {['default', ...LAYOUTS[s.kind]].map((l) => <button key={l} type="button" role="radio" aria-checked={s.layout === l} disabled={disabled} onClick={() => change((d) => patchSection(d, s.key, { layout: l }))}>{l === 'default' ? `Du thème (${LAYOUT_LABEL[themeLayout ?? LAYOUTS[s.kind][0]!]})` : LAYOUT_LABEL[l] ?? l}</button>)}
         </div>

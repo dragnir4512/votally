@@ -17,6 +17,8 @@ const CODES = ['editorial', 'premium', 'minimal', 'sport', 'artistic', 'institut
 const themes: Theme[] = CODES.map((code, i) => ({ code, label: { fr: code }, description: { fr: `Thème ${code}` }, sortOrder: i,
   defaults: { design: design({ buttonStyle: i % 2 ? 'pill' : 'sharp' }), layouts: { hero: ['editorial', 'centered', 'centered', 'poster', 'split', 'split', 'fullscreen', 'split'][i]!, participants: 'grid' } } }));
 
+const mainThemes: Theme[] = ['signature', 'cinematic', 'horizon', 'glamour'].map((code, i) => ({ ...themes[0]!, code, label: { fr: code }, sortOrder: i - 4 }));
+
 const data: SiteData = {
   contest: { id: 'c1', name: 'Miss Douala 2027', slug: 'miss-douala', description: 'La plus belle soirée de l’année.', rules: 'Un vote par jour.', organizerName: 'Agence Lumière',
     status: 'active', voteType: 'paid', votePriceXaf: 100, currency: 'XAF', startsAt: null, endsAt: null, maxChoicesPerVote: 1, freeVotesPerPeriod: 0, freeVotePeriodHours: 24,
@@ -130,7 +132,7 @@ describe('Éditeur', () => {
     let version = 1;
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const key = `${init?.method ?? 'GET'} ${url.replace(/^\/api/, '')}`;
-      if (key === 'GET /contests/c1/website') return new Response(JSON.stringify({ website: { ...doc, publishedVersion: null, publishedAt: null, customDomain: null, domainToken: null, domainVerifiedAt: null, hasUnpublishedChanges: true }, themes, data, myRole: 'owner' }));
+      if (key === 'GET /contests/c1/website') return new Response(JSON.stringify({ website: { ...doc, publishedVersion: null, publishedAt: null, customDomain: null, domainToken: null, domainVerifiedAt: null, hasUnpublishedChanges: true }, themes: [...mainThemes, ...themes], data, myRole: 'owner' }));
       if (key === 'PUT /contests/c1/website') { saved.push(JSON.parse(String(init!.body))); return new Response(JSON.stringify({ version: ++version })); }
       if (key === 'POST /contests/c1/website/publish') return new Response(JSON.stringify({ publishedVersion: version, publishedAt: new Date().toISOString() }));
       return new Response(JSON.stringify({ error: { code: 'nf', message: key } }), { status: 404 });
@@ -138,7 +140,7 @@ describe('Éditeur', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it('modifie un titre, enregistre automatiquement, annule, prévisualise puis applique une thématique et publie', async () => {
+  it('modifie un titre, enregistre automatiquement, annule, prévisualise puis applique un thème et publie', async () => {
     render(<SiteEditor id="c1" />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Sections' }));
     await screen.findByText('Glissez pour réorganiser, cliquez pour modifier. Les champs laissés vides se remplissent avec les données de l’événement.');
@@ -148,24 +150,24 @@ describe('Éditeur', () => {
     await waitFor(() => expect(saved.at(-1)?.sections[1].content.title).toBe('La grande finale'), { timeout: 3000 });
     fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
     expect(document.querySelector('.se-canvas h1')!.textContent).toBe('Miss Douala 2027');
-    fireEvent.click(screen.getByRole('tab', { name: 'Thématique' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Thème' }));
     const page = () => document.querySelector('.se-canvas .vs-page')!;
     expect(page().getAttribute('data-thematique')).toBe('evenement-classique');
     // Aperçu : le canevas change, le document enregistré non.
     fireEvent.click(screen.getAllByRole('button', { name: 'Prévisualiser' })[0]!);
-    expect(page().getAttribute('data-thematique')).toBe('evenement-gala');
+    expect(page().getAttribute('data-thematique')).toBe('signature');
     fireEvent.click(screen.getByRole('button', { name: 'Fermer l’aperçu' }));
     expect(page().getAttribute('data-thematique')).toBe('evenement-classique');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Appliquer' })[1]!);    // Énergie (code dynamic) ; la carte appliquée n'a pas de boutons
-    expect(page().getAttribute('data-thematique')).toBe('evenement-energie');
-    expect(page().className).toContain('vs-theme-dynamic');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Appliquer' })[1]!);    // Spotlight (code cinematic) ; la carte appliquée n'a pas de boutons
+    expect(page().getAttribute('data-thematique')).toBe('spotlight');
+    expect(page().className).toContain('vs-theme-cinematic');
     fireEvent.click(screen.getByRole('tab', { name: 'Publier' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Mobile' })[0]!);
     expect((document.querySelector('.se-canvas') as HTMLElement).style.width).toBe('390px');
     fireEvent.click(screen.getByRole('button', { name: 'Publier' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publier le site' }));
     expect((await screen.findAllByText('Site publié')).length).toBeGreaterThan(0);
-    expect(saved.at(-1).themeCode).toBe('dynamic');
+    expect(saved.at(-1).themeCode).toBe('cinematic');
   }, 10_000);
 });
 

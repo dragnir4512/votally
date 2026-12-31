@@ -34,8 +34,8 @@ describe('Mini-site : brouillon et thèmes', () => {
     const agent = await signup();
     const c = await contest(agent);
     const r = (await agent.get(`/contests/${c.id}/website`).expect(200)).body;
-    expect(r.themes.map((t: any) => t.code)).toEqual(['editorial', 'premium', 'minimal', 'sport', 'artistic', 'institutional', 'spotlight', 'dynamic']);
-    expect(r.website.themeCode).toBe('premium');                  // catégorie « Miss »
+    expect(r.themes.map((t: any) => t.code)).toEqual(['signature', 'cinematic', 'horizon', 'glamour', 'editorial', 'premium', 'minimal', 'sport', 'artistic', 'institutional', 'spotlight', 'dynamic']);
+    expect(r.website.themeCode).toBe('signature');                // thème par défaut, quel que soit le type
     const kinds = r.website.sections.map((s: any) => s.kind);
     expect(kinds[0]).toBe('header'); expect(kinds.at(-1)).toBe('footer');
     expect(kinds).toEqual(expect.arrayContaining(['hero', 'about', 'participants', 'ranking', 'contact']));
