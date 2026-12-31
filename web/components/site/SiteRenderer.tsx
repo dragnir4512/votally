@@ -3,6 +3,7 @@
 // d'une section est rempli automatiquement avec les données de l'événement.
 // L'apparence vient de la thématique (lib/site/thematiques.ts) : composition de l'accueil, cartes, podium,
 // navigation et tokens ; l'organisateur l'ajuste dans son cadre (couleurs, polices, fond, logo, images).
+import { participantWords } from '../../lib/site/words';
 import type { CSSProperties, ReactNode } from 'react';
 import { platformHref } from '../../lib/legal';
 import { formatXaf, initials, mediaUrl } from '../../lib/format';
@@ -15,10 +16,6 @@ export type SitePage = 'home' | 'candidates' | 'ranking' | 'rules' | 'about';
 
 type Props = { site: ResolvedSite; data: SiteData; base: string; page?: SitePage; preview?: boolean };
 
-const KIND_PLURAL: Record<string, string> = {
-  person: 'personnes', candidate: 'candidats', team: 'équipes', group: 'groupes', artist: 'artistes', project: 'projets',
-  artwork: 'œuvres', participant: 'participants', list: 'listes', other: 'participants',
-};
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { timeZone: 'Africa/Douala', day: 'numeric', month: 'long', year: 'numeric' });
 const fmtDateTime = (iso: string) => new Date(iso).toLocaleString('fr-FR', { timeZone: 'Africa/Douala', dateStyle: 'long', timeStyle: 'short' });
 
@@ -84,13 +81,26 @@ export function siteLook(site: ResolvedSite, data: SiteData) {
   return { th, d };
 }
 
+/** Toutes les variables CSS d'un site : design, thème et teintes de texte toujours lisibles sur ses fonds. */
+export function lookVars(th: Thematique, d: ReturnType<typeof thematiqueDesign>): Record<string, string> {
+  const { primary, accent, background, surface, text } = d.colors;
+  const vars = { ...(designVars(d) as Record<string, string>), ...thematiqueVars(th) };
+  // Texte lisible sur la couleur secondaire (bandeaux, cartes) quelle qu'elle soit.
+  vars['--vs-on-surface'] = contrast(text, surface) >= 4.5 ? text : onColor(surface);
+  vars['--vs-link'] = readableTone(primary, background, surface);
+  // Anciennes thématiques : petits textes et chiffres colorés foncés (ou éclaircis) juste assez pour être lus.
+  if (!th.kit) {
+    const tone = { primary: vars['--vs-link'], accent: readableTone(accent, background, surface), text: 'var(--vs-text)' };
+    vars['--th-eyebrow'] = tone[th.roles.eyebrow]; vars['--th-number'] = tone[th.roles.number];
+  }
+  return vars;
+}
+
 /** Refonte (capture 18) : apparence du mini-site publiée, réutilisée par les pages hors sections (profil d'un candidat). */
 export interface SiteSkin { style: Record<string, string>; fonts: string | null; dark: boolean; primary: string; kit?: KitId; sheet?: SheetSkin | null }
 export function siteSkin(site: ResolvedSite, data: SiteData): SiteSkin {
   const { th, d } = siteLook(site, data);
-  const style = { ...(designVars(d) as Record<string, string>), ...thematiqueVars(th) };
-  style['--vs-on-surface'] = contrast(d.colors.text, d.colors.surface) >= 4.5 ? d.colors.text : onColor(d.colors.surface);
-  if (th.kit) style['--vs-link'] = readableTone(d.colors.primary, d.colors.background, d.colors.surface);
+  const style = lookVars(th, d);
   return { style, kit: th.kit, sheet: sheetSkin(th, d), fonts: fontsHref(d), dark: contrast(d.colors.background, '#000000') < 7, primary: style['--vs-primary'] ?? d.colors.primary };
 }
 
@@ -119,13 +129,17 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     ? (closed ? 'Événement terminé' : contest.status === 'paused' || data.ticketingEnabled === false ? 'Ventes en pause' : 'Billets en vente')
     : closed ? 'Votes clôturés' : contest.status === 'paused' ? 'Votes en pause' : upcoming && contest.startsAt ? `Ouverture le ${fmtDate(contest.startsAt)}` : 'Les votes sont ouverts';
   const ticketFrom = data.ticketTypes.length ? Math.min(...data.ticketTypes.map((t) => t.priceXaf)) : null;
-  const kindWord = (() => { const kinds = new Set(candidates.map((c) => c.kind ?? 'candidate')); return kinds.size === 1 ? KIND_PLURAL[[...kinds][0]!] ?? 'participants' : (data.eventType?.participantLabelPlural?.toLowerCase() ?? 'participants'); })();
+  const words = participantWords(candidates.map((c) => c.kind), data.eventType);
+  const kindWord = words.many;
   const priceText = ticketingOnly ? (ticketFrom ? `billets dès ${formatXaf(ticketFrom, 'fr')}` : ticketFrom === 0 ? 'billets gratuits' : 'billetterie') : contest.voteType === 'free' ? 'Vote gratuit' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote`;
   const resultsPublic = contest.resultsDisplay !== 'hidden';
   // Un lien « Billets » n'est proposé que si le site a réellement une section Billets où acheter (sinon : bouton sans effet).
-  const canBuyTickets = data.ticketTypes.length > 0 && site.sections.some((s) => s.kind === 'tickets');
-  const ctaTarget = site.nav.ctaTarget ?? (canBuyTickets && (ticketingOnly || !site.sections.some((s) => s.kind === 'participants')) ? 'tickets' : ticketingOnly ? 'none' : 'vote');
-  const ctaLabel = site.nav.ctaLabel || (ctaTarget === 'tickets' ? 'Billets' : ctaTarget === 'ranking' ? 'Classement' : closed ? 'Résultats' : 'Voter');
+  const canBuyTickets = data.ticketTypes.length > 0 && (preview || ticketSalesOpen(contest)) && site.sections.some((s) => s.kind === 'tickets');
+  const wantedCta = site.nav.ctaTarget ?? (canBuyTickets && (ticketingOnly || !site.sections.some((s) => s.kind === 'participants')) ? 'tickets' : ticketingOnly ? 'none' : 'vote');
+  // Le bouton suit l'état de l'événement : plus de « Voter » une fois les votes clos, plus de « Billets » une fois la vente fermée.
+  const ctaTarget = wantedCta === 'vote' && closed && resultsPublic ? 'ranking' : wantedCta === 'tickets' && !canBuyTickets ? 'none' : wantedCta;
+  const NAV_PARTICIPANTS = data.eventType?.participantLabelPlural ?? 'Participants';
+  const ctaLabel = (ctaTarget === wantedCta && site.nav.ctaLabel) || (ctaTarget === 'tickets' ? 'Billets' : ctaTarget === 'ranking' ? (closed ? 'Résultats' : 'Classement') : live ? 'Voter' : NAV_PARTICIPANTS);
 
   // Sections affichées selon la page (les anciennes adresses /candidats, /classement, /reglement, /a-propos restent valides)
   const body = site.sections.filter((s) => s.kind !== 'header' && s.kind !== 'footer');
@@ -133,7 +147,9 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   const footer = site.sections.find((s) => s.kind === 'footer');
   const pick = (kind: Section['kind'], fallback: Section): Section[] => { const f = body.filter((s) => s.kind === kind); return f.length ? f.slice(0, 1) : [fallback]; };
   const shown: Section[] = page === 'home' ? body
-    : page === 'candidates' ? pick('participants', { key: 'participants', kind: 'participants', isVisible: true, layout: 'grid', content: {} }).map((s) => ({ ...s, content: { ...s.content, limit: 200 } }))
+    : page === 'candidates' ? pick('participants', { key: 'participants', kind: 'participants', isVisible: true, layout: 'grid', content: {} }).map((s) => ({ ...s, content: s.content.categoryId || (s.content.filterKind && s.content.filterKind !== 'all')
+      // Une section limitée à une catégorie (ou à un genre) ne doit pas cacher les autres participants sur leur page complète.
+      ? { show: s.content.show, limit: 200 } : { ...s.content, limit: 200 } }))
     : page === 'ranking' ? [{ key: 'classement', kind: 'ranking', isVisible: true, layout: 'podium', content: { ...(body.find((s) => s.kind === 'ranking')?.content ?? {}), limit: 200 } }]
     : page === 'rules' ? [{ key: 'reglement', kind: 'custom', isVisible: true, layout: 'text', content: { eyebrow: 'Informations officielles', title: 'Règlement', body: contest.rules || 'Le règlement n’a pas encore été publié.' } }]
     : [...pick('about', { key: 'presentation', kind: 'about', isVisible: true, layout: 'two-columns', content: {} }), ...body.filter((s) => s.kind === 'contact')];
@@ -199,7 +215,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     );
   };
 
-  const countdownTarget = ticketingOnly ? (eventStart && Date.parse(eventStart) > Date.now() ? eventStart : null) : upcoming ? contest.startsAt : !closed ? contest.endsAt : null;
+  const countdownTarget = cancelled ? null : ticketingOnly ? (eventStart && Date.parse(eventStart) > Date.now() ? eventStart : null) : upcoming ? contest.startsAt : !closed ? contest.endsAt : null;
   const countdownLabel = ticketingOnly ? 'L’événement commence dans' : upcoming ? 'Ouverture des votes dans' : 'Clôture des votes dans';
 
   const renderHero = (s: Section): ReactNode => {
@@ -207,16 +223,16 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
     const img = mediaUrl(c.imageKey ?? null) ?? banner;
     const title = c.title || contest.name;
     // Les titres géants (affiche, scène, une) se réduisent pour les noms longs : aucun mot ne déborde.
-    const longest = Math.max(...title.split(/s+/).map((w) => w.length), 1);
+    const longest = Math.max(...title.split(/\s+/).map((w) => w.length), 1);
     const fit = { '--fit': Math.min(1, 7 / longest, title.length > 24 ? 24 / title.length + .15 : 1).toFixed(3) } as CSSProperties;
     const sub = c.subtitle ?? sc.tagline ?? contest.description;
     const overlay = (c.overlay ?? 50) / 100;
     const primary = ticketingOnly
       ? <a className="vs-btn vs-btn-main lg" href={href(c.ctaHref, canBuyTickets && !closed ? 'tickets' : 'about')}>{c.ctaLabel || (canBuyTickets && !closed ? 'Réserver mes billets' : 'Infos pratiques')}</a>
-      : <a className="vs-btn vs-btn-main lg" href={href(c.ctaHref, closed ? 'ranking' : 'vote')}>{c.ctaLabel || (closed ? 'Voir les résultats' : upcoming ? `Découvrir les ${kindWord}` : 'Voter maintenant')}</a>;
+      : <a className="vs-btn vs-btn-main lg" href={href(c.ctaHref, closed && resultsPublic && !cancelled ? 'ranking' : 'vote')}>{c.ctaLabel || (closed && resultsPublic && !cancelled ? 'Voir les résultats' : live ? 'Voter maintenant' : `Découvrir les ${kindWord}`)}</a>;
     const secondary = show.secondary !== false && (ticketingOnly
       ? <a className="vs-btn vs-btn-ghost lg" href={href(c.secondaryHref, 'about')}>{c.secondaryLabel || 'L’événement'}</a>
-      : <a className="vs-btn vs-btn-ghost lg" href={href(c.secondaryHref, canBuyTickets ? 'tickets' : 'ranking')}>{c.secondaryLabel || (canBuyTickets ? 'Acheter un billet' : 'Le classement')}</a>);
+      : <a className="vs-btn vs-btn-ghost lg" href={href(c.secondaryHref, canBuyTickets ? 'tickets' : resultsPublic ? 'ranking' : 'about')}>{c.secondaryLabel || (canBuyTickets ? 'Acheter un billet' : resultsPublic ? 'Le classement' : 'L’événement')}</a>);
     const status = <p className="vs-status"><span className={`vs-dot${live ? ' is-live' : ''}`} aria-hidden />{c.eyebrow || statusText}</p>;
     const cd = countdownTarget && show.countdown !== false
       ? <div className="vs-hero-count"><small>{countdownLabel}</small><Countdown target={countdownTarget} label={countdownLabel} compact /></div> : null;
@@ -375,9 +391,10 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
       }
       case 'participants': {
         const list = candidates.filter((x) => (!c.filterKind || c.filterKind === 'all' || (x.kind ?? 'candidate') === c.filterKind) && (!c.categoryId || x.categoryId === c.categoryId)).slice(0, c.limit ?? 200);
-        const word = c.filterKind && c.filterKind !== 'all' ? KIND_PLURAL[c.filterKind] ?? kindWord : kindWord;
+        const w = c.filterKind && c.filterKind !== 'all' && page === 'home' ? participantWords([c.filterKind], data.eventType) : words;
+        const word = w.many;
         // Mini-site (choix de Dorcas, 18/12) : bloc « Comment voter » en 3 étapes avant les participants, tant que les votes ne sont pas clos.
-        const howto = page === 'home' && !ticketingOnly && !closed && show.howto !== false && (
+        const howto = page === 'home' && !ticketingOnly && !closed && !cancelled && show.howto !== false && (
           <ol className="vs-howto" aria-label="Comment voter">
             <li className="vs-card"><b aria-hidden="true">1</b><span><strong>Choisis ton favori</strong><small>Ouvre sa fiche ou sélectionne-le dans la liste.</small></span></li>
             <li className="vs-card"><b aria-hidden="true">2</b><span><strong>{contest.voteType === 'free' ? 'Vote avec ton numéro' : 'Paie ton vote'}</strong><small>{contest.voteType === 'free' ? 'Gratuit, sans inscription.' : `${formatXaf(contest.votePriceXaf, 'fr')} le vote, par Mobile Money.`}</small></span></li>
@@ -385,8 +402,8 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
           </ol>);
         return wrap(<>
           {howto}
-          {heading(s, { eyebrow: `${String(list.length).padStart(2, '0')} ${word}`, title: page === 'candidates' ? `Tous les ${word}` : `Les ${word}`, subtitle: closed ? null : 'Choisissez vos favoris et soutenez-les.' })}
-          <ParticipantsBlock candidates={list} categories={categories} card={th.card} kindLabel={word} maxChoices={contest.maxChoicesPerVote}
+          {heading(s, { eyebrow: `${String(list.length).padStart(2, '0')} ${word}`, title: page === 'candidates' ? `${w.all} les ${word}` : `Les ${word}`, subtitle: live ? 'Choisissez vos favoris et soutenez-les.' : null })}
+          <ParticipantsBlock candidates={list} categories={categories} card={th.card} kindLabel={word} allLabel={w.all} maxChoices={contest.maxChoicesPerVote}
             show={{ number: show.number !== false, description: show.description !== false, search: show.search !== false && list.length > 6, categories: show.categories !== false, vote: show.vote !== false, votes: show.votes !== false && contest.resultsDisplay === 'realtime' }} />
         </>);
       }
@@ -396,7 +413,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
           {heading(s, { eyebrow: 'Catégories', title: 'Les catégories' })}
           {categories.length ? <ul className="vs-cats">{categories.map((k, i) => {
             const n = candidates.filter((x) => x.categoryId === k.id).length;
-            const inner = <><span className="vs-cat-num">{String(i + 1).padStart(2, '0')}</span><h3>{k.name}</h3>{k.description && <p>{k.description}</p>}<small>{n} {n > 1 ? kindWord : kindWord.replace(/s$/, '')}</small></>;
+            const inner = <><span className="vs-cat-num">{String(i + 1).padStart(2, '0')}</span><h3>{k.name}</h3>{k.description && <p>{k.description}</p>}<small>{n} {n > 1 ? kindWord : words.one}</small></>;
             // Une catégorie avec des participants ouvre leur liste filtrée ; une catégorie vide reste une simple information.
             const pk = site.sections.find((x) => x.kind === 'participants')?.key;
             const to = pk && page === 'home' ? `#${pk}` : `${base}/candidats?categorie=${encodeURIComponent(k.id)}`;
@@ -412,7 +429,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         if (!list.length && !preview) return null;
         return wrap(<>
           {heading(s, { eyebrow: 'Album', title: 'En images' })}
-          {list.length ? <ul className="vs-gallery">{list.map((m) => { const src = mediaUrl(m.uploadKey)!; return <li key={m.id}><a href={src} target="_blank" rel="noopener"><img src={src} alt={m.caption ?? ''} loading="lazy" /></a>{m.caption && <span>{m.caption}</span>}</li>; })}</ul>
+          {list.length ? <ul className={`vs-gallery${list.length < 5 ? ' is-few' : ''}`}>{list.map((m) => { const src = mediaUrl(m.uploadKey)!; return <li key={m.id}><a href={src} target="_blank" rel="noopener"><img src={src} alt={m.caption ?? ''} loading="lazy" /></a>{m.caption && <span>{m.caption}</span>}</li>; })}</ul>
             : <p className="vs-empty">Ajoutez des photos dans la médiathèque de l’éditeur.</p>}
         </>);
       }
@@ -429,7 +446,8 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         if (!resultsPublic && !preview && page !== 'ranking') return null;
         const full = page === 'ranking';
         return wrap(<>
-          {heading(s, { eyebrow: closed ? 'Classement final' : 'En temps réel', title: 'Le classement', subtitle: closed ? null : 'Mis à jour avec les votes validés.' })}
+          {heading(s, { eyebrow: !resultsPublic || (!closed && contest.resultsDisplay !== 'realtime') ? 'Classement' : closed ? 'Classement final' : 'En temps réel', title: 'Le classement',
+            subtitle: closed || !resultsPublic ? null : contest.resultsDisplay === 'realtime' ? 'Mis à jour avec les votes validés.' : 'Dévoilé à la clôture des votes.' })}
           <RankingBlock podium={th.podium} limit={c.limit ?? 10} closed={closed} full={full} />
           {!full && <p className="vs-more"><a className="vs-btn vs-btn-ghost" href={`${base}/classement`}>Voir le classement complet</a></p>}
         </>, full ? 'is-page' : '');
@@ -446,7 +464,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
         const from = types.length ? Math.min(...types.map((t) => t.priceXaf)) : null;
         const soon = (t: { salesStartAt?: string | null }) => !!t.salesStartAt && new Date(t.salesStartAt).getTime() > Date.now();
         return wrap(<>
-          {heading(s, { eyebrow: 'Billetterie', title: 'Réservez votre place' })}
+          {heading(s, { eyebrow: 'Billetterie', title: cancelled ? 'Les billets' : 'Réservez votre place', subtitle: cancelled ? 'Événement annulé : la vente est fermée.' : null })}
           {types.length ? <ul className="vs-tickets">{types.map((t) => <li key={t.id} className="vs-card vs-ticket"><h3>{t.name}</h3><p className="vs-price">{t.priceXaf === 0 ? 'Gratuit' : formatXaf(t.priceXaf, 'fr')}</p>{t.description && <p>{t.description}</p>}{t.accessConditions && <p className="vs-ticket-conditions">{t.accessConditions}</p>}{soon(t) && <p className="vs-ticket-soon">Bientôt en vente</p>}</li>)}</ul>
             : <p className="vs-empty">Créez des tarifs dans l’onglet Billetterie : ils apparaîtront ici.</p>}
           {types.length > 0 && ticketSalesOpen(contest) && <TicketButton priceFrom={from} />}
@@ -508,10 +526,7 @@ export default function SiteRenderer({ site, data, base, page = 'home', preview 
   };
 
   const fonts = fontsHref(d);
-  const vars = { ...designVars(d), ...thematiqueVars(th) } as Record<string, string>;
-  // Texte lisible sur la couleur secondaire (bandeaux, cartes) quelle qu'elle soit.
-  vars['--vs-on-surface'] = contrast(d.colors.text, d.colors.surface) >= 4.5 ? d.colors.text : onColor(d.colors.surface);
-  if (th.kit) vars['--vs-link'] = readableTone(d.colors.primary, d.colors.background, d.colors.surface);
+  const vars = lookVars(th, d);
   const brand = (
     <a className="vs-brand" href={base || '/'}>
       {logo ? <img src={logo} alt="" width={48} height={48} /> : <span className="vs-brand-mark" aria-hidden>{initials(siteName)}</span>}

@@ -5,12 +5,12 @@
 .vc-essentials > *, .vc-essentials .input { min-width: 0; max-width: 100%; }
 .vc-stepper { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 20px; padding: 15px 18px 19px; border: 1px solid #e9e9ed; border-radius: 6px; background: #fff; overflow: hidden; }
 .vc-stepper > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.vc-stepper > div > span { display: grid; flex: 0 0 31px; width: 31px; height: 31px; place-items: center; border: 1px solid #dedee3; border-radius: 50%; color: #777780; font-size: .76rem; font-weight: 900; transition: background .25s, border-color .25s, color .25s; }
+.vc-stepper > div > span { display: grid; flex: 0 0 31px; width: 31px; height: 31px; place-items: center; border: 1px solid #dedee3; border-radius: 50%; color: #5F6068; font-size: .76rem; font-weight: 900; transition: background .25s, border-color .25s, color .25s; }
 .vc-stepper > div.active > span { border-color: #d71920; background: #fff; color: #d71920; box-shadow: 0 0 0 4px #d7192018; }
 .vc-stepper > div.done > span { border-color: #d71920; background: #d71920; color: #fff; }
 .vc-stepper strong, .vc-stepper small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vc-stepper strong { color: #29292f; font-size: .76rem; font-weight: 850; }
-.vc-stepper small { margin-top: 3px; color: #888890; font-size: .78rem; }
+.vc-stepper small { margin-top: 3px; color: #5F6068; font-size: .78rem; }
 .vc-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: #d71920; transition: width .45s cubic-bezier(.2,.7,.2,1); }
 .vc-link { padding: 0; border: 0; background: none; color: #d71920; font-size: .78rem; font-weight: 700; cursor: pointer; }
 .vc-link:disabled { color: #888890; cursor: default; }
@@ -24,21 +24,21 @@
 .vc-banner.has-image { min-height: 260px; border-style: solid; border-color: transparent; }
 .vc-banner.has-image .vc-banner-cta { position: absolute; right: 10px; bottom: 10px; padding: 7px 11px; border-radius: 6px; background: #000000b0; color: #fff; }
 .vc-banner-cta { color: #29292f; font-size: .82rem; font-weight: 850; }
-.vc-banner small { color: #888890; font-size: .78rem; line-height: 1.5; }
+.vc-banner small { color: #5F6068; font-size: .78rem; line-height: 1.5; }
 @media (min-width: 820px) { .vc-banner { min-height: 100%; } }
 .vc-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .vc-fields .field, .vc-block .field { margin: 0; }
 
 .vc-block { margin: 0 0 20px; padding: 0; border: 0; }
 .vc-block > legend { margin-bottom: 10px; padding: 0; color: #29292f; font-size: .86rem; font-weight: 900; }
-.vc-block > legend small { margin-left: 6px; color: #888890; font-size: .78rem; font-weight: 600; }
+.vc-block > legend small { margin-left: 6px; color: #5F6068; font-size: .78rem; font-weight: 600; }
 .vc-audience { display: grid; gap: 9px; }
 @media (min-width: 640px) { .vc-audience { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .vc-audience button { display: grid; gap: 4px; padding: 14px; border: 1.5px solid #e3e3e8; border-radius: 6px; background: #fff; text-align: left; cursor: pointer; transition: border-color .2s, box-shadow .2s, transform .2s; }
 .vc-audience button:hover { transform: translateY(-1px); border-color: #c9c9d0; }
 .vc-audience button.on { border-color: #d71920; box-shadow: 0 0 0 3px #d7192018; }
 .vc-audience strong { color: #202026; font-size: .88rem; }
-.vc-audience small { color: #777780; font-size: .78rem; line-height: 1.45; }
+.vc-audience small { color: #5F6068; font-size: .78rem; line-height: 1.45; }
 
 .vc-chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 10px; padding: 0; list-style: none; }
 .vc-chips button { min-height: 36px; padding: 0 13px; border: 1.5px solid #e1e1e6; border-radius: 6px; background: #fff; color: #3b3b42; font-size: .78rem; font-weight: 750; cursor: pointer; transition: all .18s; }
@@ -50,7 +50,7 @@
 
 .vc-rows { display: grid; gap: 9px; margin: 0 0 12px; padding: 0; list-style: none; }
 .vc-row { display: flex; gap: 11px; padding: 10px; border: 1px solid #ececf0; border-radius: 6px; background: #fcfcfd; animation: vc-in .25s ease; }
-.vc-photo { position: relative; display: grid; flex: 0 0 64px; width: 64px; height: 80px; place-items: center; overflow: hidden; border: 1.5px dashed #d6d6dc; border-radius: 8px; background: #fff; color: #9a9aa2; font-size: 1.3rem; cursor: pointer; }
+.vc-photo { position: relative; display: grid; flex: 0 0 64px; width: 64px; height: 80px; place-items: center; overflow: hidden; border: 1.5px dashed #d6d6dc; border-radius: 8px; background: #fff; color: #5F6068; font-size: 1.3rem; cursor: pointer; }
 .vc-photo:hover { border-color: #d71920; color: #d71920; }
 .vc-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vc-photo small { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px; background: #ffffffd9; color: #555; font-size: .78rem; font-weight: 800; text-align: center; }
@@ -103,11 +103,11 @@
 
 .ev-cat-tabs { display: flex; gap: .45rem; margin: 0 0 1.1rem; padding-bottom: .2rem; overflow-x: auto; scrollbar-width: none; }
 .ev-cat-tabs::-webkit-scrollbar { display: none; }
-.ev-cat-tabs button, .results-tabs button { flex: 0 0 auto; min-height: 40px; padding: 0 1rem; border: 1.5px solid var(--vt-line); border-radius: 6px; background: #fff; color: var(--vt-ink); font-weight: 750; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.ev-cat-tabs button, .results-tabs:not(.vs-chips) button { flex: 0 0 auto; min-height: 40px; padding: 0 1rem; border: 1.5px solid var(--vt-line); border-radius: 6px; background: #fff; color: var(--vt-ink); font-weight: 750; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
 .ev-cat-tabs button small { margin-left: .3rem; color: var(--vt-muted); font-weight: 700; }
-.ev-cat-tabs button.on, .results-tabs button.on { border-color: var(--ev-accent, #d71920); background: var(--ev-accent, #d71920); color: #fff; }
+.ev-cat-tabs button.on, .results-tabs:not(.vs-chips) button.on { border-color: var(--ev-accent, #d71920); background: var(--ev-accent, #d71920); color: #fff; }
 .ev-cat-tabs button.on small { color: #ffffffcc; }
-.results-tabs { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1.1rem; }
+.results-tabs:not(.vs-chips) { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1.1rem; }
 
 .ev-cat-blocks { display: grid; gap: 2.2rem; }
 .ev-cat-block header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 0 0 .9rem; padding-bottom: .6rem; border-bottom: 2px solid var(--vt-ink); }
@@ -185,11 +185,11 @@
 @media (min-width: 820px) { .vc-visuals .vc-banner { min-height: 220px; } }
 .vc-logo { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1.5px dashed #dcdce2; border-radius: 8px; background: #fafafb; cursor: pointer; transition: border-color .2s, background-color .2s; }
 .vc-logo:hover, .vc-logo:focus-within { border-color: #d71920; background: #fff5f5; }
-.vc-logo-thumb { display: grid; flex: 0 0 56px; width: 56px; height: 56px; place-items: center; overflow: hidden; border: 1px solid #e6e6ea; border-radius: 6px; background: #fff; color: #77777f; }
+.vc-logo-thumb { display: grid; flex: 0 0 56px; width: 56px; height: 56px; place-items: center; overflow: hidden; border: 1px solid #e6e6ea; border-radius: 6px; background: #fff; color: #5F6068; }
 .vc-logo-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .vc-logo-text { display: grid; gap: 3px; }
 .vc-logo-text strong { color: #29292f; font-size: .82rem; }
-.vc-logo-text small { color: #888890; font-size: .78rem; line-height: 1.45; }
+.vc-logo-text small { color: #5F6068; font-size: .78rem; line-height: 1.45; }
 .vc-summary img.vc-summary-logo { object-fit: contain; background: #fff; }
 .vc-summary-ph { background: #2b2b31; }
 
@@ -207,7 +207,7 @@
 .vc-th-check { display: grid; width: 22px; height: 22px; place-items: center; border: 1.5px solid #d6d6dc; border-radius: 50%; color: transparent; }
 .vc-th-card.is-on .vc-th-check { border-color: #d71920; background: #d71920; color: #fff; }
 .vc-th-desc { color: #5c5c64; font-size: .78rem; line-height: 1.5; }
-.vc-th-font { color: #8a8a92; font-size: .8rem; }
+.vc-th-font { color: #5F6068; font-size: .8rem; }
 .vc-th-colors .vc-chips button { display: inline-flex; align-items: center; gap: 7px; }
 .vc-th-colors .vc-chips button.on { background: #fff; color: #29292f; box-shadow: 0 0 0 2px #29292f inset; border-color: #29292f; }
 .vc-swatch { display: inline-block; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0000001f; }

@@ -127,7 +127,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
                 <div className="ev-actions">
                   <a className="vt-btn vt-btn-primary vt-btn-lg" href={route('/candidats')}>{canVote ? (fr ? 'Voter maintenant' : 'Vote now') : `${fr ? 'Voir les' : 'See the'} ${pLabel.toLowerCase()}`}</a>
                   {ticketSalesOpen(contest) && <TicketSheet slug={contest.slug} lang={lang} accent={color} buttonClassName="vt-btn vt-btn-outline vt-btn-lg" label={fr ? 'Réserver des billets' : 'Get tickets'} />}
-                  <a className="vt-btn vt-btn-outline vt-btn-lg" href={route('/classement')}>{fr ? 'Classement' : 'Ranking'}</a>
+                  {contest.resultsDisplay !== 'hidden' && <a className="vt-btn vt-btn-outline vt-btn-lg" href={route('/classement')}>{fr ? 'Classement' : 'Ranking'}</a>}
                 </div>
               </div>
               <aside className="ev-hero-panel" aria-label={fr ? 'En bref' : 'At a glance'}>
@@ -164,7 +164,7 @@ export default function ContestView({ contest, candidates, packs, base, focusNum
               <ol className="ev-wrap">
                 <li><b>1</b><span><strong>{fr ? `Choisis ton ${pOne.toLowerCase()}` : 'Pick a participant'}</strong><small>{fr ? 'Ouvre sa fiche ou sélectionne-le dans la liste.' : 'Open a profile or select from the list.'}</small></span></li>
                 <li><b>2</b><span><strong>{contest.voteType === 'free' ? (fr ? 'Vote avec ton numéro' : 'Vote with your phone') : (fr ? 'Paie ton vote' : 'Pay for your vote')}</strong><small>{contest.voteType === 'free' ? (fr ? 'Gratuit, sans inscription.' : 'Free, no sign-up.') : (fr ? `${votePrice} le vote · Mobile Money ou carte.` : `${votePrice} per vote · Mobile Money or card.`)}</small></span></li>
-                <li><b>3</b><span><strong>{fr ? 'Suis le classement' : 'Follow the ranking'}</strong><small>{contest.resultsDisplay === 'realtime' ? (fr ? 'Mis à jour en direct.' : 'Updated live.') : (fr ? 'Dévoilé à la clôture.' : 'Revealed at closing.')}</small></span></li>
+                <li><b>3</b><span><strong>{fr ? 'Suis le classement' : 'Follow the ranking'}</strong><small>{contest.resultsDisplay === 'realtime' ? (fr ? 'Mis à jour en direct.' : 'Updated live.') : contest.resultsDisplay === 'hidden' ? (fr ? 'Annoncé par l’organisateur.' : 'Announced by the organiser.') : (fr ? 'Dévoilé à la clôture.' : 'Revealed at closing.')}</small></span></li>
               </ol>
             </section>
             <section className="ev-section">

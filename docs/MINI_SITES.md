@@ -44,3 +44,11 @@ Seuls **Signature** (par défaut), **Spotlight**, **Horizon** et **Glamour** (ca
 2. Créer sa feuille `web/styles/site/<theme>.css` et l'importer à côté des autres.
 3. Ajouter son code au schéma de l'API (`api/src/website/schema.ts`), à `api/src/ticketing/look.ts` et à une nouvelle migration qui l'insère dans `website_themes` (avec son retour arrière, ajouté à la CI).
 4. Lancer `web/test/themes.test.ts`, `web/test/ticket-look.test.ts` et `node scripts/e2e/refonte-ux.mjs captures/`.
+
+## Règles vérifiées sur tous les designs (31/12/2026)
+
+- **Boutons selon l'état** : « Voter » seulement quand les votes sont ouverts ; une fois clos, « Résultats » mène au classement s'il est public ; aucun bouton d'achat si la vente est fermée ou l'événement annulé (`ctaTarget` et `canBuyTickets` dans `SiteRenderer.tsx`).
+- **Sans vote**, le classement affiche un message, jamais un podium où tout le monde serait premier.
+- **Vocabulaire** : `web/lib/site/words.ts` accorde titres, onglets et compteurs avec le type d'événement (candidates, équipes, œuvres…), comme le menu.
+- **Couleurs** : `lookVars` fonce ou éclaircit liens et petits textes jusqu'à 4,5:1, quelle que soit la couleur choisie (`web/test/mini-site-lisible.test.tsx`, 22 designs).
+- `/candidats` montre toujours tous les participants, même si l'accueil a une section par catégorie.

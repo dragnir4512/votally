@@ -22,3 +22,4 @@
 /* Podium : les trois portes gardent leur alignement quand un nom passe sur deux lignes. */
 .th-kit-glamour .vs-podium.is-centered { align-items: start; }
 .th-kit-glamour .vs-cards-arch .vs-person-body { width: 100%; }
+.th-kit-glamour .vs-hint { text-align: center; }
