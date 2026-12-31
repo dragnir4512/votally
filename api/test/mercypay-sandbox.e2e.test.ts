@@ -49,6 +49,14 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
     return { phone: n.phone.replace(/^237/, ''), method: n.provider === 'ORANGE_CMR' ? 'orange_money' : 'mtn_momo' };
   };
 
+  /** Soldes marchands sandbox : un par opérateur. Un retrait part du solde de l'opérateur du bénéficiaire. */
+  const wallets = async (label: string) => {
+    const list = ((await api('/wallets?limit=100')).data as any[]).filter((w) => w.channel === 'mobile_money' && w.country === 'CMR')
+      .map((w) => ({ provider: w.provider as string, available: w.available_balance as number, pending: w.pending_balance as number }));
+    console.info('[sandbox bilan] soldes marchands', label, JSON.stringify(list));
+    return list;
+  };
+
   const rnd = () => Math.random().toString(36).slice(2, 9);
   async function event() {
     const agent = request.agent(app);
@@ -218,6 +226,7 @@ if (enabled) describe('Mercy Pay — sandbox réelle, de bout en bout', async ()
 
     let expectedTotal = 18_400;
     for (const target of targets) {
+      await wallets(`avant retrait vers ${target.method} (votes payés par ${method})`);
       await ev.agent.put('/me/payout-destinations/primary').send({ method: target.method, phone: target.phone, accountName: 'SANDBOX RETRAIT' }).expect(200);
       await q(`UPDATE otp_codes SET created_at = created_at - interval '2 minutes' WHERE purpose IN ('payout_destination','payout')`);
       const ch = await ev.agent.post('/me/payout-destinations/primary/challenge').send({}).expect(200);
